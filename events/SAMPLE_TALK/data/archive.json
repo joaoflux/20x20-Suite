@@ -1,0 +1,93 @@
+{
+  "version": "2.0.0",
+  "siteName": "PechaKucha Live - Single Talk Showcase",
+  "archiveTitle": "Single Talk Showcase",
+  "archiveDescription": "PechaKucha 20x20 presentation event held on 01.01.1970 at Demo Studio.",
+  "theme": "standard",
+  "colorScheme": "red",
+  "startPageOrder": "chronological",
+  "enablePagination": true,
+  "hideFromSearchEngines": false,
+  "languages": [
+    "en",
+    "de",
+    "fr",
+    "es"
+  ],
+  "defaultLanguage": "en",
+  "showMissingAudioIndicator": true,
+  "totalEvents": 1,
+  "totalTalks": 1,
+  "totalSlides": 20,
+  "events": [
+    {
+      "id": "SAMPLE_TALK",
+      "title": "Single Talk Showcase",
+      "date": "01.01.1970",
+      "location": "Demo Studio",
+      "talkCount": 1,
+      "talks": [
+        {
+          "id": "SAMPLE_TALK_01",
+          "eventId": "SAMPLE_TALK",
+          "eventTitle": "Single Talk Showcase",
+          "slot": "01",
+          "speaker": "Speaker Name",
+          "title": "Presentation Title",
+          "date": "01.01.1970",
+          "link": "https://pechakucha.de",
+          "delayMs": 0,
+          "slideCount": 20,
+          "slides": [
+            "media/SAMPLE_TALK/01/01.png",
+            "media/SAMPLE_TALK/01/02.png",
+            "media/SAMPLE_TALK/01/03.png",
+            "media/SAMPLE_TALK/01/04.png",
+            "media/SAMPLE_TALK/01/05.png",
+            "media/SAMPLE_TALK/01/06.png",
+            "media/SAMPLE_TALK/01/07.png",
+            "media/SAMPLE_TALK/01/08.png",
+            "media/SAMPLE_TALK/01/09.png",
+            "media/SAMPLE_TALK/01/10.png",
+            "media/SAMPLE_TALK/01/11.png",
+            "media/SAMPLE_TALK/01/12.png",
+            "media/SAMPLE_TALK/01/13.png",
+            "media/SAMPLE_TALK/01/14.png",
+            "media/SAMPLE_TALK/01/15.png",
+            "media/SAMPLE_TALK/01/16.png",
+            "media/SAMPLE_TALK/01/17.png",
+            "media/SAMPLE_TALK/01/18.png",
+            "media/SAMPLE_TALK/01/19.png",
+            "media/SAMPLE_TALK/01/20.png"
+          ],
+          "thumbnail": "media/SAMPLE_TALK/01/01.png",
+          "hasAudio": true,
+          "audio": "media/SAMPLE_TALK/01/recording.mp3",
+          "hasNotes": true,
+          "notes": [
+            "<h1>CHEAT - A Quick Tour Showing the PK Tools cheat app</h1>\n<p>(and some ideas on good practices for event organizers)</p>\n<ul>\n<li>This is the PK Tools cheat app / timer</li>\n<li>You can play it on a laptop, tablet or phone, while giving the talk</li>\n<li>It shows the current and upcoming slides, clock and counter</li>\n<li>...and your notes</li>\n</ul>",
+            "<ul>\n<li>You can add notes for each slides in the same manner you add images</li>\n<li>The naming convention is 01.html - 20.html</li>\n<li>Theoretically you can style your notes however you like using HTML and inline CSS</li>\n<li>But there is no need to use HTMl at all, if you just want plain, unformatted text</li>\n<li>For this example I used Headline (h1), paragraph (p)</li>\n<li> and a simple list (ul and li tags, no custom styling)</li>\n</ul>",
+            "<ul>\n<li>The PK Tools cheat app requires server side processing (this will hopefully change in future versions)</li>\n<li>The easiest way to run it, is on a web server</li>\n<li>Of course that means you need internet access to use it</li>\n<li>Make sure you sort that out before your talk</li>\n</ul>",
+            "<ul>\n<li>Alternatively you can install PK Tools on your laptop and run it offline</li>\n<li>This is also fairly simple and certainly no rocket science</li>\n<li>...but I wont cover that part here</li>\n</ul>",
+            "<ul>\n<li>The important thing is that you add your cheat notes to the same directory as your slide images</li>\n<li>And that they are well named (01.html, 02.html, etc.)</li>\n<li>In case you're not used to coding: It's a good idea to use plain text editors (Note Pad, Text Edit)</li>\n<li>Using word processers like MS Word, Pages, Libre Office is a bad idea</li>\n<li>Because you may end up with hidden formatting and broken characters</li>\n</ul>",
+            "<ul>\n<li>You start the cheat player just like the PK Tools player for published talks (with audio tracks) using the play / pause button in the lower left corner</li>\n<li>Via the fullscreen button you can toggle fullscreen</li>\n<li>Especially on phone you should probably switch to fullscreen</li>\n</ul>",
+            "<h1>Some Notes for Event Organizers</h1>\n<ul>\n<li>Best practice is to set up the whole event on your web server</li>\n<li>Ask speakers to send you their slides and notes as properly formatted files</li>\n<li>Upload everything to your event directory (name it whatever you like)</li>\n<li>Name the sub directories for the talks 01, 02, 03, etc., depending on how many speakers you have</li>\n<li>Add and edit the _config.jason files in all talk directories</li>\n</ul>",
+            "<ul>\n<li>The cheat app is installed by adding it in subfolder to each talk</li>\n<li>For this example I named it 'cheat', but you can name it whatever you want</li>\n<li>Important is that application path is properly set</li>\n<li>Hint: Create and configure one directory (you must edit the indexfile to specify the path to yur PK TooLs)</li>\n</ul>",
+            "<p>That should be enough for now. The remaining slides only have the notes I created for testing</p>\n\n<p>In case you were wondering about the green and purple slide thumbnails: Those are also just testing slides. If you add real slides, you will see all your slides as thumbnails</p>",
+            "<p>One thing: Make sure your divice doesn't go to sleep mode while you're talking. You don't want to fiddle around with your gadgets on stage</p>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
+            "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>"
+          ]
+        }
+      ]
+    }
+  ]
+}

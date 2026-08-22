@@ -1,0 +1,41 @@
+# ==============================
+# Operating System & Editor Files
+# ==============================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+*~
+*.swp
+*.bak
+
+# ==============================
+# Python Virtual Environments & Cache
+# ==============================
+.venv/
+.venv*/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ==============================
+# Large Data & Media Directories
+# ==============================
+# Ignore all imported raw talk data (keep folder structure)
+import/*
+!import/.gitkeep
+
+# Ignore generated standalone archives (keep folder structure)
+archives/*
+!archives/.gitkeep
+
+# Ignore full live event media (keep demo samples, manifests, and folder structure)
+events/*
+!events/.gitkeep
+!events/events.json
+!events/events-data.js
+!events/SAMPLE_EVENT/
+!events/SAMPLE_TALK/

@@ -1,0 +1,46 @@
+{
+  "version": "2.0.0",
+  "totalEvents": 4,
+  "events": [
+    {
+      "id": "AKL_15",
+      "title": "AKL #15",
+      "date": "09.10.2020",
+      "location": "Online / Zoom",
+      "talkCount": 8,
+      "slideCount": 160,
+      "thumbnail": "events/AKL_15/media/AKL_15/01/01.jpg",
+      "dataPath": "events/AKL_15/data/archive.json"
+    },
+    {
+      "id": "AKL_16",
+      "title": "AKL #16",
+      "date": "13.11.2020",
+      "location": "Online / Zoom",
+      "talkCount": 10,
+      "slideCount": 200,
+      "thumbnail": "events/AKL_16/media/AKL_16/01/01.jpg",
+      "dataPath": "events/AKL_16/data/archive.json"
+    },
+    {
+      "id": "SAMPLE_EVENT",
+      "title": "Sample Event",
+      "date": "06.09.2019",
+      "location": "Demo Venue",
+      "talkCount": 2,
+      "slideCount": 40,
+      "thumbnail": "events/SAMPLE_EVENT/media/SAMPLE_EVENT/01/01.jpg",
+      "dataPath": "events/SAMPLE_EVENT/data/archive.json"
+    },
+    {
+      "id": "SAMPLE_TALK",
+      "title": "Single Talk Showcase",
+      "date": "01.01.1970",
+      "location": "Demo Studio",
+      "talkCount": 1,
+      "slideCount": 20,
+      "thumbnail": "events/SAMPLE_TALK/media/SAMPLE_TALK/01/01.png",
+      "dataPath": "events/SAMPLE_TALK/data/archive.json"
+    }
+  ]
+}

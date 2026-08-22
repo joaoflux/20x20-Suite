@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PechaKucha Tools Suite - 20×20 Presentation &amp; Archive Toolkit</title>
+  <meta name="description" content="Official PechaKucha 20x20 Tools Suite: Live Stage Event Player, Media Importer with ML speech detection, and Standalone Archive Manager.">
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="css/styles.css?v=58">
+  <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+
+  <style>
+    :root {
+      --hub-bg: #0b0f17;
+      --hub-surface: #131b29;
+      --hub-surface-hover: #1a2538;
+      --hub-border: rgba(255, 255, 255, 0.08);
+      --hub-border-active: rgba(230, 57, 70, 0.5);
+      --pk-red: #e63946;
+      --pk-red-glow: rgba(230, 57, 70, 0.25);
+      --accent-blue: #3b82f6;
+      --accent-emerald: #10b981;
+      --accent-purple: #8b5cf6;
+      --accent-amber: #f59e0b;
+    }
+
+    body.tools-hub-body {
+      background-color: var(--hub-bg);
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(230, 57, 70, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.07) 0%, transparent 40%),
+        radial-gradient(circle at 50% 80%, rgba(16, 185, 129, 0.06) 0%, transparent 50%);
+      background-attachment: fixed;
+      color: #f1f5f9;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+      padding: 0;
+    }
+
+    .hub-container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 24px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* Navigation Header */
+    .hub-header {
+      padding: 24px 0;
+      border-bottom: 1px solid var(--hub-border);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 15, 23, 0.85);
+    }
+
+    .hub-header-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .hub-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      text-decoration: none;
+      color: #fff;
+    }
+
+    .hub-badge-20 {
+      background: var(--pk-red);
+      color: #fff;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      box-shadow: 0 0 16px var(--pk-red-glow);
+      letter-spacing: -0.5px;
+    }
+
+    .hub-brand-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+
+    .hub-brand-subtitle {
+      font-size: 12px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+
+    .hub-nav-links {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hub-nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hub-border);
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .hub-nav-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.18);
+      transform: translateY(-1px);
+    }
+
+    /* Hero Section */
+    .hub-hero {
+      padding: 56px 0 40px;
+      text-align: center;
+    }
+
+    .hub-hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      background: rgba(230, 57, 70, 0.12);
+      border: 1px solid rgba(230, 57, 70, 0.3);
+      color: #ff7582;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 20px;
+    }
+
+    .hub-hero-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -1px;
+      color: #ffffff;
+      margin: 0 0 16px 0;
+    }
+
+    .hub-hero-title span {
+      background: linear-gradient(135deg, #ffffff 0%, #ff8a95 60%, var(--pk-red) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hub-hero-desc {
+      font-size: 17px;
+      color: #94a3b8;
+      max-width: 680px;
+      margin: 0 auto 32px auto;
+      line-height: 1.6;
+    }
+
+    .hub-stats-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      background: var(--hub-surface);
+      border: 1px solid var(--hub-border);
+      padding: 10px 24px;
+      border-radius: 40px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .hub-stat-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hub-stat-num {
+      color: #fff;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .hub-stat-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Tools Cards Grid */
+    .hub-tools-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 28px;
+      margin: 40px 0 60px 0;
+    }
+
+    .tool-card {
+      background: var(--hub-surface);
+      border: 1px solid var(--hub-border);
+      border-radius: 16px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .tool-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, transparent, var(--card-accent, var(--pk-red)), transparent);
+      opacity: 0.8;
+    }
+
+    .tool-card:hover {
+      background: var(--hub-surface-hover);
+      border-color: rgba(255, 255, 255, 0.18);
+      transform: translateY(-4px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .tool-card.card-player { --card-accent: #e63946; }
+    .tool-card.card-importer { --card-accent: #3b82f6; }
+    .tool-card.card-manager { --card-accent: #10b981; }
+
+    .tool-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .tool-card-icon {
+      font-size: 38px;
+      line-height: 1;
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--hub-border);
+      border-radius: 14px;
+    }
+
+    .tool-card-badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #94a3b8;
+    }
+
+    .tool-card-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 24px;
+      font-weight: 700;
+      color: #fff;
+      margin: 0 0 8px 0;
+      letter-spacing: -0.4px;
+    }
+
+    .tool-card-subtitle {
+      font-size: 14px;
+      color: #94a3b8;
+      line-height: 1.5;
+      margin-bottom: 24px;
+      flex-grow: 0;
+    }
+
+    .tool-feature-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 28px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-grow: 1;
+    }
+
+    .tool-feature-list li {
+      font-size: 13px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tool-feature-list li .feat-icon {
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    .tool-card-action {
+      margin-top: auto;
+    }
+
+    .btn-tool-launch {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      box-sizing: border-box;
+    }
+
+    .btn-tool-primary {
+      background: var(--pk-red);
+      color: #fff;
+      box-shadow: 0 4px 16px var(--pk-red-glow);
+    }
+
+    .btn-tool-primary:hover {
+      background: #f04856;
+      box-shadow: 0 6px 22px rgba(230, 57, 70, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .btn-tool-blue {
+      background: #2563eb;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(37, 99, 235, 0.3);
+    }
+
+    .btn-tool-blue:hover {
+      background: #3b82f6;
+      box-shadow: 0 6px 22px rgba(37, 99, 235, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .btn-tool-emerald {
+      background: #059669;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(5, 150, 105, 0.3);
+    }
+
+    .btn-tool-emerald:hover {
+      background: #10b981;
+      box-shadow: 0 6px 22px rgba(5, 150, 105, 0.45);
+      transform: translateY(-1px);
+    }
+
+    /* Sub-events pills inside Player card */
+    .quick-events-wrapper {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--hub-border);
+    }
+
+    .quick-events-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #64748b;
+      margin-bottom: 10px;
+    }
+
+    .quick-events-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .quick-event-pill {
+      font-size: 12px;
+      padding: 5px 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--hub-border);
+      border-radius: 6px;
+      color: #cbd5e1;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+
+    .quick-event-pill:hover {
+      background: rgba(230, 57, 70, 0.15);
+      border-color: rgba(230, 57, 70, 0.4);
+      color: #fff;
+    }
+
+    /* Standalone Archives Section */
+    .hub-section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .hub-section-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+    }
+
+    .archives-list-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 18px;
+      margin-bottom: 60px;
+    }
+
+    .archive-preview-card {
+      background: var(--hub-surface);
+      border: 1px solid var(--hub-border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      text-decoration: none;
+      color: inherit;
+      transition: all 0.2s ease;
+    }
+
+    .archive-preview-card:hover {
+      background: var(--hub-surface-hover);
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .archive-preview-title {
+      font-weight: 700;
+      font-size: 15px;
+      color: #fff;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .archive-preview-meta {
+      font-size: 12px;
+      color: #94a3b8;
+      display: flex;
+      gap: 12px;
+    }
+
+    .archive-preview-launch {
+      font-size: 12px;
+      font-weight: 600;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Footer */
+    .hub-footer {
+      margin-top: auto;
+      border-top: 1px solid var(--hub-border);
+      padding: 32px 0;
+      background: rgba(11, 15, 23, 0.95);
+      font-size: 13px;
+      color: #64748b;
+    }
+
+    .hub-footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    @media (max-width: 768px) {
+      .hub-tools-grid {
+        grid-template-columns: 1fr;
+      }
+      .hub-header-inner {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body class="tools-hub-body">
+
+  <!-- Header -->
+  <header class="hub-header">
+    <div class="hub-container hub-header-inner">
+      <a href="index.html" class="hub-brand">
+        <div class="hub-badge-20">20×20</div>
+        <div>
+          <div class="hub-brand-title">PechaKucha Tools Suite</div>
+          <div class="hub-brand-subtitle">Presentation, Importing &amp; Archive Management</div>
+        </div>
+      </a>
+
+      <nav class="hub-nav-links">
+        <a href="eventPlayer.html?select=1&v=62" class="hub-nav-btn">
+          <span>🎪 Live Player</span>
+        </a>
+        <a href="importer.html" class="hub-nav-btn">
+          <span>📥 Importer</span>
+        </a>
+        <a href="manager.html" class="hub-nav-btn">
+          <span>🗂️ Manager</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Hub Content -->
+  <main class="hub-container">
+
+    <!-- Hero Header -->
+    <section class="hub-hero">
+      <div class="hub-hero-pill">⚡ Offline-Ready Toolkit</div>
+      <h1 class="hub-hero-title">
+        Run, Import &amp; Manage <span>PechaKucha</span> Presentations
+      </h1>
+      <p class="hub-hero-desc">
+        A self-contained suite for live stage presentations, media metadata importing with speech language detection, and customizable standalone HTML archive management.
+      </p>
+
+      <div class="hub-stats-bar">
+        <div class="hub-stat-item">
+          <span>Live Events:</span>
+          <span class="hub-stat-num" id="hub-stat-events">4</span>
+        </div>
+        <div class="hub-stat-dot"></div>
+        <div class="hub-stat-item">
+          <span>Compiled Archives:</span>
+          <span class="hub-stat-num" id="hub-stat-archives">6</span>
+        </div>
+        <div class="hub-stat-dot"></div>
+        <div class="hub-stat-item">
+          <span>Status:</span>
+          <span style="color: #10b981; font-weight: 700;">● Ready</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Tools Grid -->
+    <section class="hub-tools-grid">
+
+      <!-- 1. Live Event Player Card -->
+      <div class="tool-card card-player">
+        <div class="tool-card-header">
+          <div class="tool-card-icon">🎪</div>
+          <div class="tool-card-badge">Stage Mode</div>
+        </div>
+        <h2 class="tool-card-title">Live Event Player</h2>
+        <p class="tool-card-subtitle">
+          Fullscreen live stage presentation tool for PechaKucha 20×20 events with precision timers and shortcuts.
+        </p>
+        
+        <ul class="tool-feature-list">
+          <li><span class="feat-icon">⏱️</span> 20-second automatic slide advance with circular HUD</li>
+          <li><span class="feat-icon">☕</span> Intermission &amp; break screen toggle (<kbd>B</kbd>)</li>
+          <li><span class="feat-icon">⌨️</span> Presenter shortcuts (<kbd>Space</kbd>, Arrows, <kbd>M</kbd>, <kbd>F</kbd>)</li>
+          <li><span class="feat-icon">📱</span> Touch swipe support on tablet &amp; mobile</li>
+        </ul>
+
+        <div class="tool-card-action">
+          <a href="eventPlayer.html?select=1&v=62" class="btn-tool-launch btn-tool-primary">
+            <span>Launch Event Player</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+
+          <!-- Quick Event Jump Links -->
+          <div class="quick-events-wrapper">
+            <div class="quick-events-title">Quick Launch Event:</div>
+            <div class="quick-events-list" id="quick-events-list">
+              <a href="eventPlayer.html?event=AKL_15&v=62" class="quick-event-pill">AKL #15</a>
+              <a href="eventPlayer.html?event=AKL_16&v=62" class="quick-event-pill">AKL #16</a>
+              <a href="eventPlayer.html?event=SAMPLE_EVENT&v=62" class="quick-event-pill">Sample Event</a>
+              <a href="eventPlayer.html?event=SAMPLE_TALK&v=62" class="quick-event-pill">Single Talk</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Importer Card -->
+      <div class="tool-card card-importer">
+        <div class="tool-card-header">
+          <div class="tool-card-icon">📥</div>
+          <div class="tool-card-badge">Compiler</div>
+        </div>
+        <h2 class="tool-card-title">Archive Importer</h2>
+        <p class="tool-card-subtitle">
+          Import presentations from raw media directories and compile self-contained standalone HTML archives.
+        </p>
+
+        <ul class="tool-feature-list">
+          <li><span class="feat-icon">📂</span> Automatic media scanning &amp; slide ordering</li>
+          <li><span class="feat-icon">🤖</span> Fast ML speech language detection on recordings</li>
+          <li><span class="feat-icon">🔍</span> Metadata extraction (speaker, title, notes, delay)</li>
+          <li><span class="feat-icon">📦</span> Single-click export to standalone HTML package</li>
+        </ul>
+
+        <div class="tool-card-action">
+          <a href="importer.html" class="btn-tool-launch btn-tool-blue">
+            <span>Open Importer</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+
+          <div class="quick-events-wrapper">
+            <div class="quick-events-title">Import Source:</div>
+            <div style="font-size: 12px; color: #94a3b8; line-height: 1.4;">
+              Scans folder <code>import/</code> or custom folder path
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Manager Card -->
+      <div class="tool-card card-manager">
+        <div class="tool-card-header">
+          <div class="tool-card-icon">🗂️</div>
+          <div class="tool-card-badge">Catalog &amp; Settings</div>
+        </div>
+        <h2 class="tool-card-title">Archive Manager</h2>
+        <p class="tool-card-subtitle">
+          Browse, edit metadata, configure themes, content protection, and legal pages across compiled archives.
+        </p>
+
+        <ul class="tool-feature-list">
+          <li><span class="feat-icon">🎨</span> Standard &amp; Retro themes with 7 color schemes</li>
+          <li><span class="feat-icon">🛡️</span> Content Protection (Canvas, Blob audio, anti-scraping)</li>
+          <li><span class="feat-icon">⚖️</span> Legal Notice (Impressum § 5 DDG) &amp; Privacy Policy</li>
+          <li><span class="feat-icon">🙈</span> Search Engine Visibility (robots.txt &amp; NoIndex)</li>
+        </ul>
+
+        <div class="tool-card-action">
+          <a href="manager.html" class="btn-tool-launch btn-tool-emerald">
+            <span>Manage Archives</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+
+          <div class="quick-events-wrapper">
+            <div class="quick-events-title">Destination Folder:</div>
+            <div style="font-size: 12px; color: #94a3b8; line-height: 1.4;">
+              Compiled packages in <code>archives/</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Standalone Compiled Archives Directory Section -->
+    <section>
+      <div class="hub-section-heading">
+        <h2 class="hub-section-title">
+          <span>📚 Compiled Standalone Archives</span>
+        </h2>
+        <a href="manager.html" class="hub-nav-btn" style="font-size: 12px;">Manage in Editor →</a>
+      </div>
+
+      <div class="archives-list-grid" id="hub-archives-grid">
+        <!-- Static fallbacks (dynamically enriched via JS) -->
+        <a href="archives/pkberlin-archive/index.html" class="archive-preview-card">
+          <div>
+            <div class="archive-preview-title">
+              <span>PechaKucha Berlin Archive</span>
+              <span style="font-size: 11px; padding: 2px 6px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border-radius: 4px;">Standard Cyan</span>
+            </div>
+            <div class="archive-preview-meta">
+              <span>13 Events</span> • <span>73 Talks</span>
+            </div>
+          </div>
+          <div class="archive-preview-launch">Launch Archive ↗</div>
+        </a>
+
+        <a href="archives/pk-berlin-12/index.html" class="archive-preview-card">
+          <div>
+            <div class="archive-preview-title">
+              <span>PK Berlin #12</span>
+              <span style="font-size: 11px; padding: 2px 6px; background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border-radius: 4px;">Retro Slate</span>
+            </div>
+            <div class="archive-preview-meta">
+              <span>1 Event</span> • <span>8 Talks</span>
+            </div>
+          </div>
+          <div class="archive-preview-launch">Launch Archive ↗</div>
+        </a>
+
+        <a href="archives/pkcologne-archive/index.html" class="archive-preview-card">
+          <div>
+            <div class="archive-preview-title">
+              <span>PechaKucha Cologne</span>
+              <span style="font-size: 11px; padding: 2px 6px; background: rgba(245, 158, 11, 0.15); color: #fbbf24; border-radius: 4px;">Retro Amber</span>
+            </div>
+            <div class="archive-preview-meta">
+              <span>1 Event</span> • <span>9 Talks</span>
+            </div>
+          </div>
+          <div class="archive-preview-launch">Launch Archive ↗</div>
+        </a>
+
+        <a href="archives/pkberlin-partnerevents-archive/index.html" class="archive-preview-card">
+          <div>
+            <div class="archive-preview-title">
+              <span>PK Berlin Partner Events</span>
+              <span style="font-size: 11px; padding: 2px 6px; background: rgba(16, 185, 129, 0.15); color: #34d399; border-radius: 4px;">Retro Emerald</span>
+            </div>
+            <div class="archive-preview-meta">
+              <span>1 Event</span> • <span>4 Talks</span>
+            </div>
+          </div>
+          <div class="archive-preview-launch">Launch Archive ↗</div>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="hub-footer">
+    <div class="hub-container hub-footer-inner">
+      <div>
+        <strong>PechaKucha 20×20 Tools Suite</strong> • Built for live events &amp; digital preservation
+      </div>
+      <div>
+        <span>20 images × 20 seconds</span> • <span>Zero server lock-in</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Embedded Events Manifest Bundle -->
+  <script>
+    window.PK_EVENTS_DATA = {
+  "manifest": [
+    {
+      "id": "AKL_15",
+      "title": "AKL #15",
+      "date": "09.10.2020",
+      "location": "Online / Zoom",
+      "talkCount": 8,
+      "slideCount": 160,
+      "thumbnail": "events/AKL_15/media/AKL_15/01/01.jpg",
+      "dataPath": "events/AKL_15/data/archive.json"
+    },
+    {
+      "id": "AKL_16",
+      "title": "AKL #16",
+      "date": "13.11.2020",
+      "location": "Online / Zoom",
+      "talkCount": 10,
+      "slideCount": 200,
+      "thumbnail": "events/AKL_16/media/AKL_16/01/01.jpg",
+      "dataPath": "events/AKL_16/data/archive.json"
+    },
+    {
+      "id": "SAMPLE_EVENT",
+      "title": "Sample Event",
+      "date": "06.09.2019",
+      "location": "Demo Venue",
+      "talkCount": 2,
+      "slideCount": 40,
+      "thumbnail": "events/SAMPLE_EVENT/media/SAMPLE_EVENT/01/01.jpg",
+      "dataPath": "events/SAMPLE_EVENT/data/archive.json"
+    },
+    {
+      "id": "SAMPLE_TALK",
+      "title": "Single Talk Showcase",
+      "date": "01.01.1970",
+      "location": "Demo Studio",
+      "talkCount": 1,
+      "slideCount": 20,
+      "thumbnail": "events/SAMPLE_TALK/media/SAMPLE_TALK/01/01.png",
+      "dataPath": "events/SAMPLE_TALK/data/archive.json"
+    }
+  ]
+};
+  </script>
+
+  <!-- Hub Script for live stats & archive discovery -->
+  <script>
+    function initHub() {
+      // 1. Live Events Stats & Quick Launch
+      let evList = (window.PK_EVENTS_DATA && Array.isArray(window.PK_EVENTS_DATA.manifest)) 
+        ? window.PK_EVENTS_DATA.manifest 
+        : [];
+
+      if (evList.length > 0) {
+        const evCountEl = document.getElementById('hub-stat-events');
+        if (evCountEl) evCountEl.textContent = evList.length;
+        const qList = document.getElementById('quick-events-list');
+        if (qList) {
+          qList.innerHTML = '';
+          evList.forEach(ev => {
+            const a = document.createElement('a');
+            a.href = `eventPlayer.html?event=${encodeURIComponent(ev.id)}&v=62`;
+            a.className = 'quick-event-pill';
+            a.textContent = ev.title;
+            qList.appendChild(a);
+          });
+        }
+      }
+
+      // 2. Fetch standalone archives list if server is active
+      fetch('/api/list-existing-archives')
+        .then(res => res.ok ? res.json() : null)
+        .then(arcData => {
+          if (arcData && arcData.success && Array.isArray(arcData.archives) && arcData.archives.length > 0) {
+            const statArch = document.getElementById('hub-stat-archives');
+            if (statArch) statArch.textContent = arcData.archives.length;
+            const grid = document.getElementById('hub-archives-grid');
+            if (grid) {
+              grid.innerHTML = '';
+              arcData.archives.forEach(arc => {
+                const card = document.createElement('a');
+                card.href = `archives/${arc.slug}/index.html`;
+                card.className = 'archive-preview-card';
+                card.innerHTML = `
+                  <div>
+                    <div class="archive-preview-title">
+                      <span>${escapeHtml(arc.title || arc.slug)}</span>
+                      <span style="font-size: 11px; padding: 2px 6px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border-radius: 4px; text-transform: capitalize;">${arc.theme || 'standard'} ${arc.colorScheme || ''}</span>
+                    </div>
+                    <div class="archive-preview-meta">
+                      <span>${arc.eventCount || 1} Event${(arc.eventCount === 1) ? '' : 's'}</span> • <span>${arc.talkCount || 0} Talks</span>
+                    </div>
+                  </div>
+                  <div class="archive-preview-launch">Launch Archive ↗</div>
+                `;
+                grid.appendChild(card);
+              });
+            }
+          }
+        })
+        .catch(() => {
+          // Static fallback remains active
+        });
+
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initHub);
+    } else {
+      initHub();
+    }
+  </script>
+</body>
+</html>

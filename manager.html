@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PechaKucha Archive Manager & Editor</title>
+  
+  <!-- Modern Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- PK-Tools Styles -->
+  <link rel="stylesheet" href="css/styles.css?v=62">
+  <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+
+  <style>
+    /* Archive Manager specific UI extensions */
+    .manager-container {
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 32px 24px 80px;
+    }
+
+    .archives-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 20px;
+      margin-top: 24px;
+    }
+
+    .archive-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .archive-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-medium);
+      box-shadow: var(--shadow-md);
+    }
+
+    .archive-card-header {
+      margin-bottom: 16px;
+    }
+
+    .archive-card-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 6px;
+      line-height: 1.3;
+    }
+
+    .archive-card-slug {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg-surface-raised);
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      display: inline-block;
+    }
+
+    .archive-card-stats {
+      display: flex;
+      gap: 16px;
+      padding: 12px 0;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 16px;
+    }
+
+    .archive-stat-item {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .archive-stat-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+    }
+
+    .archive-stat-lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .archive-events-preview {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 20px;
+      max-height: 72px;
+      overflow-y: auto;
+    }
+
+    .event-badge-pill {
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--bg-base);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+    }
+
+    .archive-card-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Form Styles matching Importer */
+    .theme-style-card {
+      cursor: pointer;
+      user-select: none;
+      transition: all var(--transition-fast);
+    }
+
+    .theme-style-option input:checked + .theme-style-card {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 1px var(--primary), 0 0 16px var(--primary-glow) !important;
+      background: var(--bg-surface-hover) !important;
+    }
+
+    .theme-style-option:hover .theme-style-card {
+      border-color: var(--border-medium);
+      transform: translateY(-2px);
+    }
+
+    .archive-config-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-medium);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      margin-bottom: 32px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .archive-config-card {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .form-group label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-secondary);
+    }
+
+    .form-input {
+      background-color: var(--bg-surface-raised);
+      color: #fff;
+      border: 1px solid var(--border-subtle);
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .form-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-glow);
+    }
+
+    /* Sticky Footer */
+    .importer-footer {
+      position: sticky;
+      bottom: 0;
+      margin: 32px -24px -80px;
+      padding: 16px 24px;
+      background: rgba(13, 15, 20, 0.95);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+    }
+
+    .toast-notification {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #10b981;
+      color: #fff;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: var(--radius-md);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 99999;
+      animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(15px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="theme-dark">
+
+  <!-- Top App Navigation Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="logo-area" id="nav-home" role="button" tabindex="0" title="Return to Archive List">
+        <div class="logo-badge">20×20</div>
+        <div class="logo-text">
+          <span class="brand-title">Archive Manager</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <a href="index.html" class="btn btn-ghost btn-sm" style="text-decoration: none;">
+          <span>← Tools Hub</span>
+        </a>
+        <button id="btn-open-importer" class="btn btn-ghost btn-sm" title="Import new archive">
+          <span>📥 Open Importer</span>
+        </button>
+        <button id="btn-refresh-archives" class="btn btn-secondary btn-sm" title="Refresh archives list">
+          <span>🔄 Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="manager-container">
+
+    <!-- ========================================== -->
+    <!-- SCREEN 1: ARCHIVES OVERVIEW & LAUNCHER    -->
+    <!-- ========================================== -->
+    <section id="screen-archives-list">
+      
+      <!-- Summary Banner -->
+      <div class="archive-hero" style="margin-bottom: 24px;">
+        <div class="hero-content">
+          <h1>Standalone Archives Manager</h1>
+          <p class="hero-desc">Select an archive from your <code>archives/</code> directory to edit its title, event settings, and talks metadata, or launch it directly.</p>
+        </div>
+        <div class="hero-stats">
+          <div class="stat-card">
+            <span class="stat-num" id="stat-total-archives">0</span>
+            <span class="stat-lbl">Archives</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-num" id="stat-total-events">0</span>
+            <span class="stat-lbl">Events</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-num" id="stat-total-talks">0</span>
+            <span class="stat-lbl">Talks</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filter / Search Row -->
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px;">
+        <div class="search-box" style="flex: 1; max-width: 450px;">
+          <svg class="icon search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="input-search-archives" placeholder="Search archives or events..." aria-label="Search archives">
+          <button id="search-clear-btn" class="search-clear-btn hidden" aria-label="Clear search">×</button>
+        </div>
+        <span id="archives-count-pill" class="event-tag-badge">0 Archives Found</span>
+      </div>
+
+      <!-- Archives Cards Grid -->
+      <div id="archives-grid" class="archives-grid">
+        <!-- Rendered dynamically by js/manager.js -->
+        <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
+          <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
+          <p style="color: var(--text-secondary);">Loading archives from server...</p>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="archives-empty-state" class="empty-state hidden">
+        <div class="empty-icon">📦</div>
+        <h3>No standalone archives found</h3>
+        <p>You can create new standalone archives using the Importer tool.</p>
+        <button id="btn-empty-create" class="btn btn-primary">Open Archive Importer</button>
+      </div>
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 2: ARCHIVE EDITOR WORKSPACE        -->
+    <!-- ========================================== -->
+    <section id="screen-archive-editor" class="hidden">
+      
+      <!-- Top Archive Settings Section (Prominent Tab Navigation) -->
+      <div class="archive-settings-wrapper">
+        
+        <!-- Big Prominent Tab Navigation Bar with Toggle Indicators -->
+        <div class="settings-tabs-bar" id="settings-tabs-bar">
+          <button type="button" class="settings-tab-btn active" data-tab="tab-settings-identity" aria-expanded="true" title="Active section — Click to collapse settings panel">
+            <span>Name &amp; Description</span>
+            <svg class="tab-indicator-icon indicator-up" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="18 15 12 9 6 15"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-ux" aria-expanded="false" title="Switch to UX section and expand">
+            <span>UX</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-site" aria-expanded="false" title="Switch to Site Settings section and expand">
+            <span>Site Settings</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-publish" aria-expanded="false" title="Switch to Publish section and expand">
+            <span>Publish</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Settings Content Card -->
+        <div class="archive-settings-card" id="archive-settings-card">
+          
+          <!-- Tab Pane 1: Name & Description -->
+          <div id="tab-settings-identity" class="settings-tab-pane">
+            <div class="settings-grid-2col">
+              <div class="form-group">
+                <label for="editor-site-name">Site Name <span class="label-hint">(Top Bar &amp; Window Title)</span></label>
+                <input type="text" id="editor-site-name" class="form-input" placeholder="e.g. PechaKucha Berlin">
+              </div>
+
+              <div class="form-group">
+                <label for="editor-archive-title">Archive Title <span class="label-hint">(Catalog Hero Heading)</span></label>
+                <input type="text" id="editor-archive-title" class="form-input" placeholder="e.g. PechaKucha Presentation Archive">
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 24px;">
+              <label for="editor-archive-desc">Archive Description <span class="label-hint">(Catalog Subtitle, 1–3 lines)</span></label>
+              <textarea id="editor-archive-desc" class="form-input" rows="3" placeholder="e.g. 20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive." style="resize: vertical; font-family: inherit; font-size: 14px; line-height: 1.5; padding: 12px 16px;"></textarea>
+            </div>
+
+            <!-- Optional About / More Section -->
+            <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-top: 28px;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
+                <div>
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: #fff;">
+                    <input type="checkbox" id="editor-page-enable-about" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>📖 About / More Section <span class="label-hint" style="font-weight: normal;">(Expandable drawer on the Start Page)</span></span>
+                  </label>
+                  <p style="color: var(--text-secondary); font-size: 13px; margin: 4px 0 0 28px;">Custom introduction to the archive, local PechaKucha organizers, credits, history, and licensing.</p>
+                </div>
+                <button type="button" id="btn-copy-about-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <span>⚡ Auto-Translate / Fill Missing Languages</span>
+                </button>
+              </div>
+
+              <div id="about-fields-container">
+                <!-- About Language Tabs & Markdown Editors -->
+                <div class="page-lang-tabs" style="display: flex; gap: 8px; margin-bottom: 8px;">
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="about" data-lang="de">🇩🇪 Deutsch</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="about" data-lang="en">🇬🇧 English</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="about" data-lang="fr">🇫🇷 Français</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="about" data-lang="es">🇪🇸 Español</button>
+                </div>
+                
+                <textarea id="editor-about-text-de" class="form-input page-editor-textarea" rows="8" placeholder="Über das Archiv (Markdown unterstützt)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-en" class="form-input page-editor-textarea hidden" rows="8" placeholder="About the Archive (Markdown supported)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-fr" class="form-input page-editor-textarea hidden" rows="8" placeholder="À propos de l'archive (Markdown supporté)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-es" class="form-input page-editor-textarea hidden" rows="8" placeholder="Acerca del Archivo (Markdown soportado)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab Pane 2: UX (Theme, Color Scheme, Start Page Order, Pagination Mode, Audio Indicators, Languages) -->
+          <div id="tab-settings-ux" class="settings-tab-pane hidden">
+            
+            <!-- 1. Theme Style Selection (Standard vs Retro 80s) -->
+            <div class="form-group">
+              <label>Theme Style <span class="label-hint">(Choose between modern design or authentic 80s phosphor CRT retro style)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 6px;">
+                
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-theme-style" value="standard" checked>
+                  <div class="theme-style-card" data-style-val="standard">
+                    <div style="font-size: 32px; line-height: 1;">✨</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Standard Theme</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Modern, sleek, and responsive interface with rounded UI accents.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-theme-style" value="retro">
+                  <div class="theme-style-card" data-style-val="retro">
+                    <div style="font-size: 32px; line-height: 1;">📺</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 12px; color: #fff; margin-bottom: 4px; font-family: 'Press Start 2P', monospace;">Retro 80s Theme</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4; font-family: 'JetBrains Mono', monospace;">Phosphor CRT look, pixel headings, terminal prompt &amp; scanlines.</div>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 2. Color Scheme Selection -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Color Scheme <span class="label-hint">(Accent color applied to active buttons, badges, scrubbers, and glowing outlines)</span></label>
+              <div class="color-scheme-picker" id="color-scheme-picker" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;">
+                
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="red" checked>
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #e63946;"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Red</span>
+                      <span class="color-scheme-sub">Classic PK</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="blue">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #2563eb;"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Blue</span>
+                      <span class="color-scheme-sub">Cobalt Ocean</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="emerald">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #00d68f; box-shadow: 0 0 8px rgba(0, 214, 143, 0.4);"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Emerald</span>
+                      <span class="color-scheme-sub">Vibrant Green</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="amber">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #ffb000; box-shadow: 0 0 8px rgba(255, 176, 0, 0.4);"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Amber</span>
+                      <span class="color-scheme-sub">Warm Gold</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="purple">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #8b5cf6;"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Purple</span>
+                      <span class="color-scheme-sub">Modern Violet</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="slate">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #64748b;"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Slate</span>
+                      <span class="color-scheme-sub">Silver Gray</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="cyan">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #00bcd4; box-shadow: 0 0 8px rgba(0, 188, 212, 0.4);"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Cyan</span>
+                      <span class="color-scheme-sub">Electric Teal</span>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 3. Start Page Order Selection -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Start Page Order <span class="label-hint">(How talks and events are arranged when opening the archive)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
+                
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-page-order" value="chronological" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">📅</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Chronological (Newest first)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Groups talks by event, sorted chronologically from newest to oldest.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-page-order" value="random">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🎲</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Randomized (Shuffled)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Shuffles talks across the start page on each page load for spontaneous discovery.</div>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 4. Pagination Mode Selection -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Pagination Mode <span class="label-hint">(Enable or disable page splitting across views)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
+                
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-enable-pagination" value="true" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">📄</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Enable Pagination</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Paginates talks and events (12 / 24 / 96 / All) with event-preserving cuts.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-enable-pagination" value="false">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">📜</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Continuous Scrolling (No Pagination)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Displays all content continuously on one page without pagination controls.</div>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 5. Audio Indicators -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Audio Indicators</label>
+              <div style="margin-top: 8px;">
+                <label class="radio-label" style="cursor: pointer; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-primary);">
+                  <input type="checkbox" id="editor-show-missing-audio" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                  <span>Show "No Audio" warning badge on talks without audio recording</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 6. Language Configuration Subsection -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Languages <span class="label-hint">(Enable interface languages for the archive and pick the default language)</span></label>
+              
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 12px;">
+                
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                    <input type="checkbox" class="editor-lang-check" value="en" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>🇬🇧 English</span>
+                  </label>
+                  <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);">
+                    <input type="radio" name="editor-default-lang" value="en" checked style="accent-color: var(--primary);">
+                    <span>Default</span>
+                  </label>
+                </div>
+
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                    <input type="checkbox" class="editor-lang-check" value="de" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>🇩🇪 German</span>
+                  </label>
+                  <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);">
+                    <input type="radio" name="editor-default-lang" value="de" style="accent-color: var(--primary);">
+                    <span>Default</span>
+                  </label>
+                </div>
+
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                    <input type="checkbox" class="editor-lang-check" value="fr" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>🇫🇷 French</span>
+                  </label>
+                  <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);">
+                    <input type="radio" name="editor-default-lang" value="fr" style="accent-color: var(--primary);">
+                    <span>Default</span>
+                  </label>
+                </div>
+
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                    <input type="checkbox" class="editor-lang-check" value="es" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>🇪🇸 Spanish</span>
+                  </label>
+                  <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);">
+                    <input type="radio" name="editor-default-lang" value="es" style="accent-color: var(--primary);">
+                    <span>Default</span>
+                  </label>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Tab Pane 3: Site Settings (Search Engine Visibility, Content Protection, Legal Notice / Impressum, Data Protection / Privacy) -->
+          <div id="tab-settings-site" class="settings-tab-pane hidden">
+            
+            <!-- 1. Search Engine Visibility -->
+            <div class="form-group">
+              <label>Search Engine Visibility <span class="label-hint">(Control whether web crawlers and search engines index this archive)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
+                
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-hide-search-engines" value="false" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🌐</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Allow Search Engines (Public)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Allows Google, Bing, and other web crawlers to index talks and events.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-hide-search-engines" value="true">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🙈</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Hide from Search Engines (NoIndex)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Sets <code>noindex, nofollow</code> meta tags and creates a blocking <code>robots.txt</code>.</div>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 2. Content Protection & Anti-Scraping -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Content Protection <span class="label-hint">(Deter casual downloading, image saving, and mass scraping)</span></label>
+              
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-content-protection" value="true">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🛡️</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Enable Content Protection</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Renders slides on HTML5 Canvas, loads in-memory Blob audio, and blocks right-click context menu.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-content-protection" value="false" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🔓</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Standard Delivery</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Standard browser image elements and direct audio tags without canvas/blob protection.</div>
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <!-- Content Protection Options Panel -->
+              <div id="content-protection-options" class="hidden" style="margin-top: 16px; padding: 16px 20px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
+                <div style="font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 12px;">
+                  <span>⚙️ Active Protection Features:</span>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                  <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer;">
+                    <input type="checkbox" id="cp-opt-canvas" checked style="accent-color: var(--primary);">
+                    <span>Canvas Slide Rendering</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer;">
+                    <input type="checkbox" id="cp-opt-blob" checked style="accent-color: var(--primary);">
+                    <span>In-Memory Blob Audio</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer;">
+                    <input type="checkbox" id="cp-opt-contextmenu" checked style="accent-color: var(--primary);">
+                    <span>Prevent Right-Click &amp; Drag</span>
+                  </label>
+                </div>
+                <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 6px;">
+                  <label for="cp-opt-watermark" style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Watermark Overlay (Optional):</label>
+                  <input type="text" id="cp-opt-watermark" class="form-input" placeholder="e.g. PechaKucha Berlin Archive" style="padding: 8px 12px; font-size: 13px; max-width: 320px;">
+                </div>
+                <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-muted); line-height: 1.5;">
+                  💡 <strong>Tip for Static Hosting:</strong> Point your domain through Cloudflare (free) and turn on <em>Bot Fight Mode</em> and <em>Rate Limiting</em> for comprehensive automated bot mitigation.
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Legal Notice (Impressum) -->
+            <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-top: 28px;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
+                <div>
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: #fff;">
+                    <input type="checkbox" id="editor-page-enable-impressum" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>⚖️ Legal Notice (German: Impressum)</span>
+                  </label>
+                  <p style="color: var(--text-secondary); font-size: 13px; margin: 4px 0 0 28px;">Legally required disclosure containing contact details of the responsible person/entity according to § 5 DDG.</p>
+                </div>
+                <button type="button" id="btn-generate-impressum" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <span>⚡ Auto-Generate Compliant Impressum</span>
+                </button>
+              </div>
+
+              <div id="impressum-fields-container">
+                <!-- Contact Details Grid -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; background: rgba(0, 0, 0, 0.2); padding: 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 18px;">
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Responsible Person / Name</label>
+                    <input type="text" id="editor-impressum-name" class="form-input" placeholder="e.g. Max Mustermann" style="font-size: 13px; padding: 8px 12px;">
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Organization / Entity (optional)</label>
+                    <input type="text" id="editor-impressum-org" class="form-input" placeholder="e.g. PechaKucha Berlin e.V." style="font-size: 13px; padding: 8px 12px;">
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Address (Street, City, Country)</label>
+                    <input type="text" id="editor-impressum-address" class="form-input" placeholder="e.g. Musterstraße 12, 10115 Berlin, Germany" style="font-size: 13px; padding: 8px 12px;">
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Email Address</label>
+                    <input type="email" id="editor-impressum-email" class="form-input" placeholder="e.g. contact@pechakucha-berlin.de" style="font-size: 13px; padding: 8px 12px;">
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Telephone (optional)</label>
+                    <input type="text" id="editor-impressum-phone" class="form-input" placeholder="e.g. +49 30 1234567" style="font-size: 13px; padding: 8px 12px;">
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Website / URL (optional)</label>
+                    <input type="text" id="editor-impressum-web" class="form-input" placeholder="e.g. https://pechakucha.com" style="font-size: 13px; padding: 8px 12px;">
+                  </div>
+                </div>
+
+                <!-- Impressum Language Tabs & Markdown Editors -->
+                <div>
+                  <div class="page-lang-tabs" style="display: flex; gap: 8px; margin-bottom: 8px;">
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="impressum" data-lang="de">🇩🇪 Deutsch</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="impressum" data-lang="en">🇬🇧 English</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="impressum" data-lang="fr">🇫🇷 Français</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="impressum" data-lang="es">🇪🇸 Español</button>
+                  </div>
+                  
+                  <textarea id="editor-impressum-text-de" class="form-input page-editor-textarea" rows="6" placeholder="Impressum Text (Markdown unterstützt)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                  <textarea id="editor-impressum-text-en" class="form-input page-editor-textarea hidden" rows="6" placeholder="Legal Notice Text (Markdown supported)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                  <textarea id="editor-impressum-text-fr" class="form-input page-editor-textarea hidden" rows="6" placeholder="Mentions Légales (Markdown supporté)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                  <textarea id="editor-impressum-text-es" class="form-input page-editor-textarea hidden" rows="6" placeholder="Aviso Legal (Markdown soportado)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Data Protection (Datenschutz) -->
+            <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-top: 28px;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
+                <div>
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: #fff;">
+                    <input type="checkbox" id="editor-page-enable-privacy" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>🔒 Data Protection (German: Datenschutz)</span>
+                  </label>
+                  <p style="color: var(--text-secondary); font-size: 13px; margin: 4px 0 0 28px;">GDPR/DSGVO compliant privacy statement tailored for this static archive (no tracking cookies, local storage for language selection only, server logs, user rights).</p>
+                </div>
+                <button type="button" id="btn-generate-privacy" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <span>⚡ Auto-Generate Compliant Privacy Policy</span>
+                </button>
+              </div>
+
+              <div id="privacy-fields-container">
+                <!-- Privacy Language Tabs & Markdown Editors -->
+                <div class="page-lang-tabs" style="display: flex; gap: 8px; margin-bottom: 8px;">
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="privacy" data-lang="de">🇩🇪 Deutsch</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="privacy" data-lang="en">🇬🇧 English</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="privacy" data-lang="fr">🇫🇷 Français</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="privacy" data-lang="es">🇪🇸 Español</button>
+                </div>
+                
+                <textarea id="editor-privacy-text-de" class="form-input page-editor-textarea" rows="8" placeholder="Datenschutzerklärung (Markdown unterstützt)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-privacy-text-en" class="form-input page-editor-textarea hidden" rows="8" placeholder="Privacy Policy (Markdown supported)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-privacy-text-fr" class="form-input page-editor-textarea hidden" rows="8" placeholder="Politique de Confidentialité (Markdown supporté)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-privacy-text-es" class="form-input page-editor-textarea hidden" rows="8" placeholder="Política de Privacidad (Markdown soportado)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Tab Pane 4: Publish -->
+          <div id="tab-settings-publish" class="settings-tab-pane hidden">
+            <div class="settings-grid-2col">
+              <div class="form-group">
+                <label>Target Location &amp; Slug</label>
+                <div id="editor-slug-path" class="form-readonly-val">
+                  archives/...
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Archive Statistics</label>
+                <div id="editor-stats-summary" class="form-readonly-val" style="font-weight: 600; color: #fff;">
+                  0 Events • 0 Talks • 0 Slides
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+              <div>
+                <span style="font-weight: 700; color: #fff; font-size: 15px;">Save &amp; Synchronize Archive</span>
+                <p style="color: var(--text-muted); font-size: 13px; margin-top: 2px;">Writes changes to data/archive.json and compiles the standalone html bundle.</p>
+              </div>
+              <div style="display: flex; gap: 12px; align-items: center;">
+                <button id="btn-editor-launch-publish" class="btn btn-secondary btn-lg" type="button">
+                  <span>🚀 Launch Archive ↗</span>
+                </button>
+                <button id="btn-editor-save" class="btn btn-primary btn-lg" type="button">
+                  <span>💾 Save Changes</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- Events & Talks Toolbar with Filters -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 14px;">
+        <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-weight: 700; color: #fff; font-size: 15px;" id="editor-stats-heading">Events &amp; Talks</span>
+            <span class="event-tag-badge" id="editor-total-badge">0 Talks</span>
+          </div>
+
+          <!-- List Filter Pills -->
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="filter-pill editor-filter-btn active" id="btn-filter-all" data-filter="all">
+              All <span class="filter-pill-count" id="count-filter-all">(0)</span>
+            </button>
+            <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-incomplete" data-filter="incomplete" title="Filter talks with missing audio or fewer than 20 slides">
+              ⚠️ Incomplete <span class="filter-pill-count" id="count-filter-incomplete">(0)</span>
+            </button>
+            <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-lang-unknown" data-filter="language-unknown" title="Filter talks with unspecified or unknown language">
+              🌐 Language Unknown <span class="filter-pill-count" id="count-filter-lang-unknown">(0)</span>
+            </button>
+            <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-inconclusive" data-filter="language-inconclusive" title="Filter talks where automatic language detection was inconclusive (< 75% confidence)">
+              ❓ Inconclusive <span class="filter-pill-count" id="count-filter-inconclusive">(0)</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-detect-languages" style="margin-left: 4px;" title="Auto-detect spoken languages directly from audio recordings">
+              <span>🪄 Auto-Detect Languages</span>
+            </button>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="btn-editor-expand-all" class="btn btn-ghost btn-sm" title="Expand all events">▼ Expand All</button>
+          <button id="btn-editor-collapse-all" class="btn btn-ghost btn-sm" title="Collapse all events">▶ Collapse All</button>
+        </div>
+      </div>
+
+      <!-- Events Container (Matches Importer Design) -->
+      <div id="editor-events-container">
+        <!-- Rendered dynamically by js/manager.js -->
+      </div>
+
+      <!-- Sticky Action Footer (Matches Importer Design) -->
+      <div class="importer-footer">
+        <div>
+          <span id="editor-save-status" style="font-size: 13px; font-weight: 600; color: #10b981;">✓ All changes saved</span>
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <button id="btn-editor-back" class="btn btn-secondary">&larr; Back to Archives</button>
+          <button id="btn-editor-launch" class="btn btn-ghost"><span>🚀 Launch Archive ↗</span></button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Language Detection Modal -->
+  <div id="modal-detect-languages" class="modal-overlay hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 9999;">
+    <div class="modal-card" style="background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-lg); width: 100%; max-width: 580px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); overflow: hidden; margin: 20px;">
+      
+      <!-- Modal Header -->
+      <div style="padding: 20px 24px; background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 20px;">🌐</span>
+          <h3 style="margin: 0; color: #fff; font-size: 17px; font-weight: 700;">Audio Language Detection</h3>
+        </div>
+        <button type="button" id="btn-close-detect-modal" style="background: none; border: none; color: var(--text-muted); font-size: 24px; cursor: pointer; padding: 0 4px; line-height: 1;">&times;</button>
+      </div>
+
+      <!-- Modal Body - Step 1: Config -->
+      <div id="detect-step-config" style="padding: 24px;">
+        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-top: 0; margin-bottom: 20px;">
+          The local Whisper neural speech engine will analyze the audio recordings to detect whether each talk is spoken in German, English, French, Spanish, or another language.
+        </p>
+
+        <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 14px;">
+          <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Detection Scope</label>
+          
+          <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 10px;">
+            <input type="radio" name="detect-scope-option" value="only_missing" checked style="margin-top: 3px; accent-color: var(--primary);">
+            <div>
+              <div style="font-weight: 600; color: #fff; font-size: 14px;">Only talks with missing / unknown language</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Recommended. Preserves languages you have already entered.</div>
+            </div>
+          </label>
+
+          <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 10px;">
+            <input type="radio" name="detect-scope-option" value="all" style="margin-top: 3px; accent-color: var(--primary);">
+            <div>
+              <div style="font-weight: 600; color: #fff; font-size: 14px;">All talks in archive</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Re-evaluates every talk and updates existing values.</div>
+            </div>
+          </label>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 12px;">
+          <button type="button" id="btn-cancel-detect-config" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="btn-start-detection" class="btn btn-primary">
+            <span>▶ Start Detection</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Body - Step 2: Progress -->
+      <div id="detect-step-progress" class="hidden" style="padding: 32px 24px; text-align: center;">
+        <div style="margin-bottom: 20px;">
+          <div style="font-size: 36px; margin-bottom: 10px;">🎧</div>
+          <h4 style="color: #fff; margin: 0 0 6px 0; font-size: 16px;" id="detect-progress-title">Analyzing audio recordings...</h4>
+          <p style="color: var(--text-muted); font-size: 13px; margin: 0;" id="detect-progress-sub">Initializing neural speech model...</p>
+        </div>
+
+        <!-- Progress Bar -->
+        <div style="background: rgba(255,255,255,0.08); border-radius: 8px; height: 12px; overflow: hidden; margin-bottom: 12px; position: relative;">
+          <div id="detect-progress-bar" style="background: linear-gradient(90deg, #e11d48, #f43f5e); height: 100%; width: 0%; transition: width 0.3s ease;"></div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary); margin-bottom: 24px;">
+          <span id="detect-progress-count">0 / 0 talks</span>
+          <span id="detect-progress-percent" style="font-weight: 700; color: #fff;">0%</span>
+        </div>
+
+        <div style="display: flex; justify-content: center;">
+          <button type="button" id="btn-abort-detection" class="btn btn-ghost btn-sm">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Modal Body - Step 3: Complete / Summary -->
+      <div id="detect-step-complete" class="hidden" style="padding: 24px;">
+        <div style="text-align: center; margin-bottom: 18px;">
+          <span style="font-size: 32px;">✨</span>
+          <h4 style="color: #fff; margin: 6px 0 4px 0; font-size: 17px;">Language Detection Complete!</h4>
+          <p style="color: var(--text-muted); font-size: 13px; margin: 0;" id="detect-complete-summary-text">Analyzed talks</p>
+        </div>
+
+        <!-- Language Breakdown Pills -->
+        <div id="detect-summary-pills" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px;">
+        </div>
+
+        <!-- Scrollable preview of detected talks -->
+        <div id="detect-results-scroll" style="max-height: 220px; overflow-y: auto; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 20px; font-size: 13px;">
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 12px;">
+          <button type="button" id="btn-discard-detection" class="btn btn-secondary">Discard</button>
+          <button type="button" id="btn-apply-detection" class="btn btn-primary">
+            <span>✓ Apply to Archive</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-save" class="toast-notification hidden">
+    <span>✓</span>
+    <span id="toast-message">Archive saved successfully!</span>
+  </div>
+
+  <!-- Manager Script -->
+  <script src="js/manager.js?v=58"></script>
+</body>
+</html>

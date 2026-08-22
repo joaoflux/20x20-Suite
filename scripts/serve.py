@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""
+Custom Local Static Server with HTTP 206 Partial Content (Byte Range) Support
+and Auto-Reloading PechaKucha Importer REST API endpoints.
+"""
+
+import os
+import sys
+import json
+import urllib.parse
+import importlib
+from http.server import HTTPServer, SimpleHTTPRequestHandler
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+try:
+    import scripts.importer_engine as engine
+except ModuleNotFoundError:
+    import importer_engine as engine
+
+PORT = 8000
+
+
+def get_engine():
+    """Reloads importer_engine module dynamically to ensure live updates."""
+    try:
+        importlib.reload(engine)
+    except Exception as e:
+        print(f"Engine reload error: {e}")
+    return engine
+
+
+class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
+    """Handles Range requests for audio streaming AND Importer REST API."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=BASE_DIR, **kwargs)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/list-import-folders":
+            eng = get_engine()
+            folders = eng.list_import_directories(BASE_DIR)
+            self._send_json({"success": True, "folders": folders})
+            return
+        elif parsed.path == "/api/list-events":
+            eng = get_engine()
+            events = eng.list_available_events(BASE_DIR)
+            self._send_json({"success": True, "events": events})
+            return
+        elif parsed.path == "/api/get-event":
+            params = urllib.parse.parse_qs(parsed.query)
+            event_id = params.get("eventId", params.get("id", [""]))[0]
+            eng = get_engine()
+            result = eng.get_event_detail(BASE_DIR, event_id)
+            self._send_json(result)
+            return
+        elif parsed.path == "/api/list-existing-archives":
+            eng = get_engine()
+            archives = eng.list_existing_archives(BASE_DIR)
+            self._send_json({"success": True, "archives": archives})
+            return
+        elif parsed.path == "/api/scan-import":
+            params = urllib.parse.parse_qs(parsed.query)
+            target = params.get("target", [""])[0]
+            eng = get_engine()
+            result = eng.scan_import_target(BASE_DIR, target)
+            self._send_json(result)
+            return
+
+        elif parsed.path == "/api/check-archive-exists":
+            params = urllib.parse.parse_qs(parsed.query)
+            filename = params.get("filename", [""])[0]
+            eng = get_engine()
+            result = eng.check_archive_exists(BASE_DIR, filename)
+            self._send_json({"success": True, **result})
+            return
+        elif parsed.path == "/api/get-archive-detail":
+            params = urllib.parse.parse_qs(parsed.query)
+            slug = params.get("slug", [""])[0]
+            eng = get_engine()
+            result = eng.get_archive_detail(BASE_DIR, slug)
+            self._send_json(result)
+            return
+
+        elif parsed.path == "/api/detect-languages" or parsed.path == "/api/detect-progress":
+            params = urllib.parse.parse_qs(parsed.query)
+            job_id = params.get("jobId", [""])[0]
+            try:
+                try:
+                    import scripts.language_detector as detector
+                except ModuleNotFoundError:
+                    import language_detector as detector
+                result = detector.get_detection_job_progress(job_id)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to get detection progress: {str(e)}"}, status=500)
+            return
+
+        super().do_GET()
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/detect-languages":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                try:
+                    import scripts.language_detector as detector
+                except ModuleNotFoundError:
+                    import language_detector as detector
+                result = detector.start_batch_detection_job(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to start detection: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/cancel-detect-languages":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                job_id = data.get("jobId", "")
+                try:
+                    import scripts.language_detector as detector
+                except ModuleNotFoundError:
+                    import language_detector as detector
+                result = detector.cancel_detection_job(job_id)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to cancel detection: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/check-archive-exists":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                filename = data.get("fileName", data.get("archiveSlug", ""))
+                eng = get_engine()
+                result = eng.check_archive_exists(BASE_DIR, filename)
+                self._send_json({"success": True, **result})
+            except Exception as e:
+                self._send_json({"error": f"Invalid payload: {str(e)}"}, status=400)
+            return
+
+        elif parsed.path == "/api/get-archive-detail":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                slug = data.get("slug", data.get("archiveSlug", ""))
+                eng = get_engine()
+                result = eng.get_archive_detail(BASE_DIR, slug)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Invalid payload: {str(e)}"}, status=400)
+            return
+
+        elif parsed.path == "/api/save-archive":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                eng = get_engine()
+                result = eng.save_archive_data(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to save archive: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/scan-import":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                target = data.get("target", "")
+                eng = get_engine()
+                result = eng.scan_import_target(BASE_DIR, target)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Invalid JSON payload: {str(e)}"}, status=400)
+            return
+
+        elif parsed.path == "/api/create-archive":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                eng = get_engine()
+                result = eng.create_standalone_archive(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to create archive: {str(e)}"}, status=500)
+            return
+
+        self.send_error(404, "Endpoint Not Found")
+
+    def _send_json(self, data, status=200):
+        body = json.dumps(data).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_head(self):
+        path = self.translate_path(self.path)
+        if os.path.isdir(path):
+            parts = self.path.split('?')
+            if not parts[0].endswith('/'):
+                self.send_response(301)
+                new_parts = (parts[0] + '/',) + tuple(parts[1:])
+                new_url = '?'.join(new_parts)
+                self.send_header("Location", new_url)
+                self.end_headers()
+                return None
+            for index in "index.html", "index.htm":
+                index_path = os.path.join(path, index)
+                if os.path.exists(index_path):
+                    path = index_path
+                    break
+
+        ctype = self.guess_type(path)
+        try:
+            f = open(path, 'rb')
+        except OSError:
+            self.send_error(404, "File not found")
+            return None
+
+        fs = os.fstat(f.fileno())
+        total_length = fs[6]
+
+        range_header = self.headers.get('Range')
+        if range_header:
+            try:
+                range_match = range_header.strip().lower()
+                if range_match.startswith("bytes="):
+                    byte_range = range_match[6:].split('-')
+                    start = int(byte_range[0]) if byte_range[0] else 0
+                    end = int(byte_range[1]) if len(byte_range) > 1 and byte_range[1] else total_length - 1
+
+                    if start >= total_length:
+                        self.send_response(416, "Requested Range Not Satisfiable")
+                        self.send_header("Content-Range", f"bytes */{total_length}")
+                        self.end_headers()
+                        f.close()
+                        return None
+
+                    end = min(end, total_length - 1)
+                    content_length = end - start + 1
+
+                    self.send_response(206, "Partial Content")
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{total_length}")
+                    self.send_header("Content-Length", str(content_length))
+                    self.send_header("Last-Modified", self.date_time_string(fs.st_mtime))
+                    self.end_headers()
+
+                    f.seek(start)
+                    return self._RangeWrapper(f, content_length)
+            except Exception as e:
+                print(f"Error handling Range header: {e}")
+
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(total_length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Last-Modified", self.date_time_string(fs.st_mtime))
+        self.end_headers()
+        return f
+
+    class _RangeWrapper:
+        def __init__(self, file_obj, length):
+            self.file_obj = file_obj
+            self.bytes_left = length
+
+        def read(self, size=-1):
+            if self.bytes_left <= 0:
+                return b''
+            if size < 0 or size > self.bytes_left:
+                size = self.bytes_left
+            data = self.file_obj.read(size)
+            self.bytes_left -= len(data)
+            return data
+
+        def close(self):
+            self.file_obj.close()
+
+
+class ReusableHTTPServer(HTTPServer):
+    allow_reuse_address = True
+
+
+def run(port=PORT):
+    current_port = port
+    max_attempts = 20
+    httpd = None
+
+    for attempt in range(max_attempts):
+        try:
+            server_address = ('', current_port)
+            httpd = ReusableHTTPServer(server_address, FullServerHTTPRequestHandler)
+            break
+        except OSError as e:
+            if "Address already in use" in str(e) or e.errno in (48, 98):
+                print(f"Port {current_port} is in use, trying port {current_port + 1}...")
+                current_port += 1
+            else:
+                raise e
+
+    if not httpd:
+        print(f"Error: Could not bind to any port between {port} and {current_port}.")
+        sys.exit(1)
+
+    print(f"\n=======================================================")
+    print(f"  PechaKucha Server Running at: http://localhost:{current_port}")
+    print(f"=======================================================")
+    print(f"  * Importer App: http://localhost:{current_port}/importer.html")
+    print(f"  * Archive App:  http://localhost:{current_port}/index.html")
+    print(f"  * Stage Player: http://localhost:{current_port}/eventPlayer.html")
+    print(f"=======================================================\n")
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nServer stopped.")
+        sys.exit(0)
+
+
+if __name__ == '__main__':
+    port = PORT
+    if len(sys.argv) > 1:
+        arg = sys.argv[1]
+        if arg in ('-h', '--help'):
+            print("Usage: python3 scripts/serve.py [PORT]")
+            print("Default port is 8000. If occupied, auto-selects the next free port.")
+            sys.exit(0)
+        try:
+            port = int(arg)
+        except ValueError:
+            print(f"Invalid port: {arg}, using default {PORT}")
+    run(port)

@@ -1,0 +1,1951 @@
+/**
+ * PechaKucha Standalone Archive Manager & Editor
+ * Allows browsing, launching, and comprehensive editing of compiled archives.
+ */
+
+class PKArchiveManagerApp {
+  constructor() {
+    this.archivesList = [];
+    this.currentArchive = null;
+    this.searchQuery = '';
+    this.isSaving = false;
+
+    this.cacheDom();
+    this.bindEvents();
+    this.init();
+  }
+
+  cacheDom() {
+    // Screens
+    this.screenArchivesList = document.getElementById('screen-archives-list');
+    this.screenArchiveEditor = document.getElementById('screen-archive-editor');
+
+    // Stats
+    this.statTotalArchives = document.getElementById('stat-total-archives');
+    this.statTotalEvents = document.getElementById('stat-total-events');
+    this.statTotalTalks = document.getElementById('stat-total-talks');
+
+    // Search & Grid
+    this.inputSearch = document.getElementById('input-search-archives');
+    this.searchClearBtn = document.getElementById('search-clear-btn');
+    this.archivesCountPill = document.getElementById('archives-count-pill');
+    this.archivesGrid = document.getElementById('archives-grid');
+    this.emptyState = document.getElementById('archives-empty-state');
+
+    // Header buttons
+    this.navHome = document.getElementById('nav-home');
+    this.btnRefresh = document.getElementById('btn-refresh-archives');
+    this.btnOpenImporter = document.getElementById('btn-open-importer');
+    this.btnEmptyCreate = document.getElementById('btn-empty-create');
+
+    // Editor View Elements
+    this.editorSiteName = document.getElementById('editor-site-name');
+    this.editorArchiveTitle = document.getElementById('editor-archive-title');
+    this.editorArchiveDesc = document.getElementById('editor-archive-desc');
+    this.editorShowMissingAudio = document.getElementById('editor-show-missing-audio');
+    this.editorSlugPath = document.getElementById('editor-slug-path');
+    this.editorStatsSummary = document.getElementById('editor-stats-summary');
+    this.editorStatsHeading = document.getElementById('editor-stats-heading');
+    this.editorTotalBadge = document.getElementById('editor-total-badge');
+    this.editorSaveStatus = document.getElementById('editor-save-status');
+    this.editorEventsContainer = document.getElementById('editor-events-container');
+
+    // Settings Tabs & Collapsible Panel
+    this.settingsTabsBar = document.getElementById('settings-tabs-bar');
+    this.archiveSettingsCard = document.getElementById('archive-settings-card');
+    this.isSettingsPanelCollapsed = false;
+
+    // Editor Buttons & State
+    this.btnEditorExpandAll = document.getElementById('btn-editor-expand-all');
+    this.btnEditorCollapseAll = document.getElementById('btn-editor-collapse-all');
+    this.btnEditorBack = document.getElementById('btn-editor-back');
+    this.btnEditorLaunch = document.getElementById('btn-editor-launch');
+    this.btnEditorSave = document.getElementById('btn-editor-save');
+    this.talksFilter = 'all'; // 'all' | 'incomplete' | 'language-unknown'
+
+    // Toast
+    this.toastSave = document.getElementById('toast-save');
+    this.toastMessage = document.getElementById('toast-message');
+
+    // Language Detection Modal Elements
+    this.modalDetect = document.getElementById('modal-detect-languages');
+    this.btnDetectLanguages = document.getElementById('btn-detect-languages');
+    this.btnCloseDetectModal = document.getElementById('btn-close-detect-modal');
+    this.btnCancelDetectConfig = document.getElementById('btn-cancel-detect-config');
+    this.btnStartDetection = document.getElementById('btn-start-detection');
+    this.btnAbortDetection = document.getElementById('btn-abort-detection');
+    this.btnDiscardDetection = document.getElementById('btn-discard-detection');
+    this.btnApplyDetection = document.getElementById('btn-apply-detection');
+    this.detectStepConfig = document.getElementById('detect-step-config');
+    this.detectStepProgress = document.getElementById('detect-step-progress');
+    this.detectStepComplete = document.getElementById('detect-step-complete');
+    this.detectProgressBar = document.getElementById('detect-progress-bar');
+    this.detectProgressCount = document.getElementById('detect-progress-count');
+    this.detectProgressPercent = document.getElementById('detect-progress-percent');
+    this.detectProgressTitle = document.getElementById('detect-progress-title');
+    this.detectProgressSub = document.getElementById('detect-progress-sub');
+    this.detectSummaryPills = document.getElementById('detect-summary-pills');
+    this.detectResultsScroll = document.getElementById('detect-results-scroll');
+    this.detectCompleteSummaryText = document.getElementById('detect-complete-summary-text');
+    this.currentDetectJobId = null;
+    this.detectPollTimer = null;
+    this.latestDetectionResults = null;
+  }
+
+  bindEvents() {
+    // Navigation
+    if (this.navHome) {
+      this.navHome.addEventListener('click', () => this.showArchivesList());
+    }
+
+    if (this.btnEditorBack) {
+      this.btnEditorBack.addEventListener('click', () => this.showArchivesList());
+    }
+
+    if (this.btnRefresh) {
+      this.btnRefresh.addEventListener('click', () => this.loadArchivesList());
+    }
+
+    if (this.btnOpenImporter) {
+      this.btnOpenImporter.addEventListener('click', () => {
+        window.location.href = 'importer.html';
+      });
+    }
+
+    if (this.btnEmptyCreate) {
+      this.btnEmptyCreate.addEventListener('click', () => {
+        window.location.href = 'importer.html';
+      });
+    }
+
+    // Search
+    if (this.inputSearch) {
+      this.inputSearch.addEventListener('input', (e) => {
+        this.searchQuery = e.target.value.toLowerCase().trim();
+        if (this.searchClearBtn) {
+          this.searchClearBtn.classList.toggle('hidden', !this.searchQuery);
+        }
+        this.renderArchivesList();
+      });
+    }
+
+    if (this.searchClearBtn) {
+      this.searchClearBtn.addEventListener('click', () => {
+        this.inputSearch.value = '';
+        this.searchQuery = '';
+        this.searchClearBtn.classList.add('hidden');
+        this.renderArchivesList();
+      });
+    }
+
+    // Expand & Collapse All
+    if (this.btnEditorExpandAll) {
+      this.btnEditorExpandAll.addEventListener('click', () => {
+        document.querySelectorAll('#editor-events-container .review-event-card').forEach(c => c.classList.remove('collapsed'));
+      });
+    }
+
+    if (this.btnEditorCollapseAll) {
+      this.btnEditorCollapseAll.addEventListener('click', () => {
+        document.querySelectorAll('#editor-events-container .review-event-card').forEach(c => c.classList.add('collapsed'));
+      });
+    }
+
+    // List Filter Buttons
+    document.querySelectorAll('.editor-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const filter = btn.getAttribute('data-filter') || 'all';
+        this.setTalksFilter(filter);
+      });
+    });
+
+    // Editor Actions
+    if (this.btnEditorSave) {
+      this.btnEditorSave.addEventListener('click', () => this.saveCurrentArchive());
+    }
+
+    // Auto-Detect Languages Modal
+    if (this.btnDetectLanguages) {
+      this.btnDetectLanguages.addEventListener('click', () => this.openDetectModal());
+    }
+    if (this.btnCloseDetectModal) {
+      this.btnCloseDetectModal.addEventListener('click', () => this.closeDetectModal());
+    }
+    if (this.btnCancelDetectConfig) {
+      this.btnCancelDetectConfig.addEventListener('click', () => this.closeDetectModal());
+    }
+    if (this.btnStartDetection) {
+      this.btnStartDetection.addEventListener('click', () => this.startLanguageDetection());
+    }
+    if (this.btnAbortDetection) {
+      this.btnAbortDetection.addEventListener('click', () => this.cancelDetection());
+    }
+    if (this.btnDiscardDetection) {
+      this.btnDiscardDetection.addEventListener('click', () => this.closeDetectModal());
+    }
+    if (this.btnApplyDetection) {
+      this.btnApplyDetection.addEventListener('click', () => this.applyDetectionResults());
+    }
+
+    const launchHandler = () => {
+      if (this.currentArchive && this.currentArchive.archiveSlug) {
+        window.open(`archives/${this.currentArchive.archiveSlug}/index.html`, '_blank');
+      }
+    };
+
+    if (this.btnEditorLaunch) {
+      this.btnEditorLaunch.addEventListener('click', launchHandler);
+    }
+
+    const btnLaunchPublish = document.getElementById('btn-editor-launch-publish');
+    if (btnLaunchPublish) {
+      btnLaunchPublish.addEventListener('click', launchHandler);
+    }
+
+    if (this.editorSiteName) {
+      this.editorSiteName.addEventListener('input', (e) => {
+        if (this.currentArchive) {
+          this.currentArchive.siteName = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.editorArchiveTitle) {
+      this.editorArchiveTitle.addEventListener('input', (e) => {
+        if (this.currentArchive) {
+          this.currentArchive.archiveTitle = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.editorArchiveDesc) {
+      this.editorArchiveDesc.addEventListener('input', (e) => {
+        if (this.currentArchive) {
+          this.currentArchive.archiveDescription = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.editorShowMissingAudio) {
+      this.editorShowMissingAudio.addEventListener('change', () => {
+        if (this.currentArchive) {
+          this.currentArchive.showMissingAudioIndicator = this.editorShowMissingAudio.checked;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    document.querySelectorAll('input[name="editor-theme-style"]').forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        if (this.currentArchive) {
+          this.currentArchive.theme = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    });
+
+    document.querySelectorAll('.theme-style-option').forEach(opt => {
+      opt.addEventListener('click', () => {
+        const radio = opt.querySelector('input[name="editor-theme-style"]');
+        if (radio) {
+          radio.checked = true;
+          if (this.currentArchive) {
+            this.currentArchive.theme = radio.value;
+            this._setDirtyState();
+          }
+        }
+      });
+    });
+
+    document.querySelectorAll('input[name="editor-color-scheme"]').forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        if (this.currentArchive) {
+          this.currentArchive.colorScheme = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    });
+
+    document.querySelectorAll('.color-scheme-option').forEach(opt => {
+      opt.addEventListener('click', () => {
+        const radio = opt.querySelector('input[name="editor-color-scheme"]');
+        if (radio) {
+          radio.checked = true;
+          if (this.currentArchive) {
+            this.currentArchive.colorScheme = radio.value;
+            this._setDirtyState();
+          }
+        }
+      });
+    });
+
+    // Start Page Order binding
+    document.querySelectorAll('input[name="editor-start-page-order"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (this.currentArchive) {
+          this.currentArchive.startPageOrder = radio.value;
+        }
+        this._setDirtyState();
+      });
+    });
+
+    // Pagination Mode binding
+    document.querySelectorAll('input[name="editor-enable-pagination"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (this.currentArchive) {
+          this.currentArchive.enablePagination = (radio.value !== 'false');
+        }
+        this._setDirtyState();
+      });
+    });
+
+    // Search Engine Visibility binding
+    document.querySelectorAll('input[name="editor-hide-search-engines"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (this.currentArchive) {
+          this.currentArchive.hideFromSearchEngines = (radio.value === 'true');
+        }
+        this._setDirtyState();
+      });
+    });
+
+    // Content Protection binding
+    document.querySelectorAll('input[name="editor-content-protection"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        const isEnabled = radio.value === 'true';
+        const optPanel = document.getElementById('content-protection-options');
+        if (optPanel) optPanel.classList.toggle('hidden', !isEnabled);
+        this._setDirtyState();
+      });
+    });
+
+    ['cp-opt-canvas', 'cp-opt-blob', 'cp-opt-contextmenu', 'cp-opt-watermark'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => this._setDirtyState());
+        el.addEventListener('change', () => this._setDirtyState());
+      }
+    });
+
+    // Language settings bindings
+    document.querySelectorAll('.editor-lang-check').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const checkedBoxes = document.querySelectorAll('.editor-lang-check:checked');
+        if (checkedBoxes.length === 0) {
+          cb.checked = true;
+          alert('At least one language must remain enabled.');
+          return;
+        }
+
+        // If the unchecked language was selected as default, shift default to an enabled language
+        const defaultRadio = document.querySelector('input[name="editor-default-lang"]:checked');
+        if (!cb.checked && defaultRadio && defaultRadio.value === cb.value) {
+          const firstChecked = checkedBoxes[0];
+          if (firstChecked) {
+            const newDefRadio = document.querySelector(`input[name="editor-default-lang"][value="${firstChecked.value}"]`);
+            if (newDefRadio) newDefRadio.checked = true;
+          }
+        }
+        this._setDirtyState();
+      });
+    });
+
+    document.querySelectorAll('input[name="editor-default-lang"]').forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        const langCode = e.target.value;
+        const correspondingCheck = document.querySelector(`.editor-lang-check[value="${langCode}"]`);
+        if (correspondingCheck && !correspondingCheck.checked) {
+          correspondingCheck.checked = true;
+        }
+        this._setDirtyState();
+      });
+    });
+
+    // Settings Tab Switching & Collapsible Toggle
+    document.querySelectorAll('.settings-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetTabId = btn.getAttribute('data-tab');
+        const isCurrentlyActive = btn.classList.contains('active');
+
+        if (isCurrentlyActive) {
+          // Clicking the currently active tab toggles collapse / expand
+          this.toggleSettingsPanel();
+        } else {
+          // Switching section: activate new tab and automatically expand if collapsed!
+          this.switchSettingsTab(targetTabId);
+          this.expandSettingsPanel();
+        }
+      });
+    });
+
+    // Pages Settings Tab Listeners
+    document.querySelectorAll('.page-lang-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const page = btn.getAttribute('data-page');
+        const lang = btn.getAttribute('data-lang');
+
+        document.querySelectorAll(`.page-lang-tab-btn[data-page="${page}"]`).forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        ['de', 'en', 'fr', 'es'].forEach(l => {
+          const textarea = document.getElementById(`editor-${page}-text-${l}`);
+          if (textarea) {
+            textarea.classList.toggle('hidden', l !== lang);
+          }
+        });
+      });
+    });
+
+    // Page Toggles
+    ['impressum', 'privacy', 'about'].forEach(page => {
+      const toggle = document.getElementById(`editor-page-enable-${page}`);
+      if (toggle) {
+        toggle.addEventListener('change', () => {
+          this._setDirtyState();
+        });
+      }
+    });
+
+    // Impressum Contact Inputs
+    ['name', 'org', 'address', 'email', 'phone', 'web'].forEach(f => {
+      const input = document.getElementById(`editor-impressum-${f}`);
+      if (input) {
+        input.addEventListener('input', () => {
+          this._setDirtyState();
+        });
+      }
+    });
+
+    // Page Textareas
+    ['impressum', 'privacy', 'about'].forEach(page => {
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const ta = document.getElementById(`editor-${page}-text-${l}`);
+        if (ta) {
+          ta.addEventListener('input', () => {
+            this._setDirtyState();
+          });
+        }
+      });
+    });
+
+    // Impressum Generator Button
+    const btnGenImp = document.getElementById('btn-generate-impressum');
+    if (btnGenImp) {
+      btnGenImp.addEventListener('click', () => {
+        const contact = {
+          name: (document.getElementById('editor-impressum-name') || {}).value || '',
+          organization: (document.getElementById('editor-impressum-org') || {}).value || '',
+          address: (document.getElementById('editor-impressum-address') || {}).value || '',
+          email: (document.getElementById('editor-impressum-email') || {}).value || '',
+          phone: (document.getElementById('editor-impressum-phone') || {}).value || '',
+          website: (document.getElementById('editor-impressum-web') || {}).value || ''
+        };
+        const texts = this._generateImpressumTexts(contact);
+        ['de', 'en', 'fr', 'es'].forEach(l => {
+          const el = document.getElementById(`editor-impressum-text-${l}`);
+          if (el) el.value = texts[l] || '';
+        });
+        this._setDirtyState();
+        this.showToast('Generated compliant Impressum texts in 4 languages!');
+      });
+    }
+
+    // Privacy Policy Generator Button
+    const btnGenPriv = document.getElementById('btn-generate-privacy');
+    if (btnGenPriv) {
+      btnGenPriv.addEventListener('click', () => {
+        const siteName = (this.editorSiteName ? this.editorSiteName.value.trim() : '') || (this.currentArchive ? (this.currentArchive.siteName || this.currentArchive.archiveSlug) : 'PechaKucha Archive');
+        const contact = {
+          name: (document.getElementById('editor-impressum-name') || {}).value || '',
+          email: (document.getElementById('editor-impressum-email') || {}).value || ''
+        };
+        const texts = this._generatePrivacyTexts(siteName, contact);
+        ['de', 'en', 'fr', 'es'].forEach(l => {
+          const el = document.getElementById(`editor-privacy-text-${l}`);
+          if (el) el.value = texts[l] || '';
+        });
+        this._setDirtyState();
+        this.showToast('Generated compliant Data Protection statements in 4 languages!');
+      });
+    }
+
+    // About Page Translate / Fill Button
+    const btnCopyAbout = document.getElementById('btn-copy-about-langs');
+    if (btnCopyAbout) {
+      btnCopyAbout.addEventListener('click', () => {
+        const siteName = (this.editorSiteName ? this.editorSiteName.value.trim() : '') || (this.currentArchive ? (this.currentArchive.siteName || this.currentArchive.archiveSlug) : 'PechaKucha Archive');
+        const texts = this._generateAboutTexts(siteName);
+        ['de', 'en', 'fr', 'es'].forEach(l => {
+          const el = document.getElementById(`editor-about-text-${l}`);
+          if (el && !el.value.trim()) {
+            el.value = texts[l] || '';
+          }
+        });
+        this._setDirtyState();
+        this.showToast('Populated About page text templates!');
+      });
+    }
+  }
+
+  async init() {
+    await this.loadArchivesList();
+  }
+
+  showArchivesList() {
+    this.screenArchivesList.classList.remove('hidden');
+    this.screenArchiveEditor.classList.add('hidden');
+    this.currentArchive = null;
+    this.loadArchivesList();
+  }
+
+  async loadArchivesList() {
+    try {
+      this.archivesGrid.innerHTML = `
+        <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
+          <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
+          <p style="color: var(--text-secondary);">Loading archives from server...</p>
+        </div>
+      `;
+
+      const response = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'list-archives' })
+      });
+      const data = await response.json();
+
+      if (data.success && Array.isArray(data.archives)) {
+        this.archivesList = data.archives;
+        this.updateHeaderStats();
+        this.renderArchivesList();
+      } else {
+        throw new Error(data.error || 'Failed to fetch archives');
+      }
+    } catch (err) {
+      console.error('Error fetching archives:', err);
+      this.archivesGrid.innerHTML = `
+        <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
+          <div style="font-size: 32px; margin-bottom: 12px;">⚠️</div>
+          <p style="color: #ef4444; font-weight: 600; margin-bottom: 8px;">Error loading archives list</p>
+          <p style="color: var(--text-secondary); font-size: 13px;">${this._escapeHtml(err.message)}</p>
+          <button class="btn btn-secondary btn-sm" style="margin-top: 16px;" onclick="window.managerApp.loadArchivesList()">Try Again</button>
+        </div>
+      `;
+    }
+  }
+
+  updateHeaderStats() {
+    const totalArchives = this.archivesList.length;
+    const totalEvents = this.archivesList.reduce((sum, a) => sum + (a.eventCount || 0), 0);
+    const totalTalks = this.archivesList.reduce((sum, a) => sum + (a.talkCount || 0), 0);
+
+    if (this.statTotalArchives) this.statTotalArchives.textContent = totalArchives;
+    if (this.statTotalEvents) this.statTotalEvents.textContent = totalEvents;
+    if (this.statTotalTalks) this.statTotalTalks.textContent = totalTalks;
+  }
+
+  renderArchivesList() {
+    let filtered = this.archivesList;
+    if (this.searchQuery) {
+      filtered = filtered.filter(a => {
+        const titleMatch = (a.title || '').toLowerCase().includes(this.searchQuery);
+        const slugMatch = (a.slug || '').toLowerCase().includes(this.searchQuery);
+        const eventMatch = (a.events || []).some(evId => evId.toLowerCase().includes(this.searchQuery));
+        return titleMatch || slugMatch || eventMatch;
+      });
+    }
+
+    if (this.archivesCountPill) {
+      this.archivesCountPill.textContent = `${filtered.length} Archive${filtered.length === 1 ? '' : 's'} Found`;
+    }
+
+    if (filtered.length === 0) {
+      this.archivesGrid.innerHTML = '';
+      this.emptyState.classList.remove('hidden');
+      return;
+    }
+
+    this.emptyState.classList.add('hidden');
+    this.archivesGrid.innerHTML = '';
+
+    filtered.forEach(archive => {
+      const card = document.createElement('div');
+      card.className = 'archive-card';
+
+      const eventsPills = (archive.events || []).map(ev => 
+        `<span class="event-badge-pill">#${this._escapeHtml(ev)}</span>`
+      ).join('');
+
+      const isRetro = archive.theme === 'retro' || (archive.colorScheme && archive.colorScheme.startsWith('retro'));
+      const themeLabel = isRetro ? '📺 Retro' : '✨ Standard';
+      let schemeLabel = archive.colorScheme || 'red';
+      if (schemeLabel.startsWith('retro-')) schemeLabel = schemeLabel.replace('retro-', '');
+      if (schemeLabel === 'green') schemeLabel = 'emerald';
+      const capitalizedScheme = schemeLabel.charAt(0).toUpperCase() + schemeLabel.slice(1);
+
+      card.innerHTML = `
+        <div>
+          <div class="archive-card-header">
+            <div>
+              <h3 class="archive-card-title">${this._escapeHtml(archive.title || archive.slug)}</h3>
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+                <span class="archive-card-slug">archives/${this._escapeHtml(archive.slug)}/</span>
+                <span class="event-badge-pill" style="font-size: 10px; border-color: var(--border-medium);">${themeLabel} • ${capitalizedScheme}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="archive-card-stats">
+            <div class="archive-stat-item">
+              <span class="archive-stat-val">${archive.eventCount || 0}</span>
+              <span class="archive-stat-lbl">Events</span>
+            </div>
+            <div class="archive-stat-item">
+              <span class="archive-stat-val">${archive.talkCount || 0}</span>
+              <span class="archive-stat-lbl">Talks</span>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 8px; font-size: 11px; color: var(--text-muted); text-transform: uppercase;">
+            Contained Events:
+          </div>
+          <div class="archive-events-preview">
+            ${eventsPills || '<span style="color: var(--text-muted); font-size: 12px;">No events</span>'}
+          </div>
+        </div>
+
+        <div class="archive-card-actions">
+          <button class="btn btn-primary btn-sm btn-launch" style="flex: 1;">
+            <span>🚀 Launch ↗</span>
+          </button>
+          <button class="btn btn-secondary btn-sm btn-edit" style="flex: 1;">
+            <span>✏️ Edit & Manage</span>
+          </button>
+          <button class="btn btn-ghost btn-sm btn-delete-archive" title="Delete Archive from Disk" style="color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25); padding: 6px 10px;">
+            <span>🗑️</span>
+          </button>
+        </div>
+      `;
+
+      card.querySelector('.btn-launch').addEventListener('click', () => {
+        window.open(`archives/${archive.slug}/index.html`, '_blank');
+      });
+
+      card.querySelector('.btn-edit').addEventListener('click', () => {
+        this.openEditor(archive.slug);
+      });
+
+      card.querySelector('.btn-delete-archive').addEventListener('click', () => {
+        this.deleteArchive(archive);
+      });
+
+      this.archivesGrid.appendChild(card);
+    });
+  }
+
+  async deleteArchive(archive) {
+    const archiveName = archive.title || archive.slug;
+    const promptMsg = `Are you sure you want to permanently delete archive "${archiveName}" (archives/${archive.slug}/)?\n\nThis will remove the archive folder, media files, and standalone html bundle. This action cannot be undone.`;
+    
+    if (!confirm(promptMsg)) {
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete-archive', slug: archive.slug })
+      });
+
+      const result = await response.json();
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to delete archive');
+      }
+
+      this.showToast(`Archive "${archiveName}" was deleted.`);
+      await this.loadArchivesList();
+    } catch (err) {
+      console.error('Delete archive error:', err);
+      alert(`Error deleting archive: ${err.message}`);
+    }
+  }
+
+  async openEditor(slug) {
+    try {
+      this.screenArchivesList.classList.add('hidden');
+      this.screenArchiveEditor.classList.remove('hidden');
+
+      // Reset settings tabs to default first tab and ensure panel is expanded
+      this.expandSettingsPanel();
+      this.switchSettingsTab('tab-settings-identity');
+
+      this.editorEventsContainer.innerHTML = `
+        <div class="folder-card" style="text-align: center; padding: 40px;">
+          <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
+          <h3 style="color: #fff; margin-bottom: 8px;">Loading archive details & inspecting media...</h3>
+          <p style="color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px;">archives/${this._escapeHtml(slug)}/data/archive.json</p>
+        </div>
+      `;
+
+      const response = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get-archive-detail', slug: slug })
+      });
+      const result = await response.json();
+
+      if (!result.success || !result.archive) {
+        throw new Error(result.error || 'Failed to load archive details');
+      }
+
+      this.currentArchive = result.archive;
+      this.talksFilter = 'all';
+      document.querySelectorAll('.editor-filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-filter') === 'all');
+      });
+      this.renderEditor();
+    } catch (err) {
+      console.error('Error loading archive details:', err);
+      alert(`Error loading archive: ${err.message}`);
+      this.showArchivesList();
+    }
+  }
+
+  setTalksFilter(filter) {
+    this.talksFilter = filter || 'all';
+    document.querySelectorAll('.editor-filter-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-filter') === this.talksFilter);
+    });
+    this.renderEditor();
+  }
+
+  renderEditor() {
+    if (!this.currentArchive) return;
+
+    const arc = this.currentArchive;
+    const events = arc.events || [];
+
+    // Set Header
+    if (this.editorSiteName) {
+      this.editorSiteName.value = arc.siteName || arc.archiveTitle || arc.archiveSlug;
+    }
+    if (this.editorArchiveTitle) {
+      this.editorArchiveTitle.value = arc.archiveTitle || 'PechaKucha Presentation Archive';
+    }
+    if (this.editorArchiveDesc) {
+      this.editorArchiveDesc.value = arc.archiveDescription || '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
+    }
+    if (this.editorShowMissingAudio) {
+      this.editorShowMissingAudio.checked = (arc.showMissingAudioIndicator !== false);
+    }
+    
+    // Set Theme & Color Scheme
+    let themeStyle = arc.theme || (arc.colorScheme && arc.colorScheme.startsWith('retro') ? 'retro' : 'standard');
+    let colorScheme = arc.colorScheme || 'red';
+    if (colorScheme === 'retro-green' || colorScheme === 'retro-emerald') {
+      themeStyle = 'retro';
+      colorScheme = 'emerald';
+    } else if (colorScheme === 'retro-amber') {
+      themeStyle = 'retro';
+      colorScheme = 'amber';
+    } else if (colorScheme.startsWith('retro-')) {
+      themeStyle = 'retro';
+      colorScheme = colorScheme.replace('retro-', '');
+    }
+
+    const themeRadio = document.querySelector(`input[name="editor-theme-style"][value="${themeStyle}"]`);
+    if (themeRadio) {
+      themeRadio.checked = true;
+    }
+    const schemeRadio = document.querySelector(`input[name="editor-color-scheme"][value="${colorScheme}"]`);
+    if (schemeRadio) {
+      schemeRadio.checked = true;
+    }
+
+    // Set Start Page Order
+    const startOrder = arc.startPageOrder || 'chronological';
+    const orderRadio = document.querySelector(`input[name="editor-start-page-order"][value="${startOrder}"]`);
+    if (orderRadio) {
+      orderRadio.checked = true;
+    }
+
+    // Set Pagination Mode
+    const enablePag = (arc.enablePagination !== false).toString();
+    const pagRadio = document.querySelector(`input[name="editor-enable-pagination"][value="${enablePag}"]`);
+    if (pagRadio) {
+      pagRadio.checked = true;
+    }
+
+    // Set Search Engine Visibility
+    const hideSearchEngines = (arc.hideFromSearchEngines === true).toString();
+    const hideSearchRadio = document.querySelector(`input[name="editor-hide-search-engines"][value="${hideSearchEngines}"]`);
+    if (hideSearchRadio) {
+      hideSearchRadio.checked = true;
+    }
+
+    // Set Content Protection
+    const cp = (typeof arc.contentProtection === "object" && arc.contentProtection !== null)
+      ? arc.contentProtection
+      : { enabled: (arc.contentProtection === true), canvasRendering: true, blobAudio: true, preventContextMenu: true, watermark: "" };
+    
+    const cpEnabled = (cp.enabled === true).toString();
+    const cpRadio = document.querySelector(`input[name="editor-content-protection"][value="${cpEnabled}"]`);
+    if (cpRadio) cpRadio.checked = true;
+
+    const optPanel = document.getElementById('content-protection-options');
+    if (optPanel) optPanel.classList.toggle('hidden', cp.enabled !== true);
+
+    const cpCanvas = document.getElementById('cp-opt-canvas');
+    if (cpCanvas) cpCanvas.checked = (cp.canvasRendering !== false);
+
+    const cpBlob = document.getElementById('cp-opt-blob');
+    if (cpBlob) cpBlob.checked = (cp.blobAudio !== false);
+
+    const cpContext = document.getElementById('cp-opt-contextmenu');
+    if (cpContext) cpContext.checked = (cp.preventContextMenu !== false);
+
+    const cpWatermark = document.getElementById('cp-opt-watermark');
+    if (cpWatermark) cpWatermark.value = cp.watermark || '';
+
+    // Set Language Settings
+    const languages = Array.isArray(arc.languages) && arc.languages.length > 0 ? arc.languages : ['en', 'de', 'fr', 'es'];
+    document.querySelectorAll('.editor-lang-check').forEach(cb => {
+      cb.checked = languages.includes(cb.value);
+    });
+    const defaultLang = arc.defaultLanguage || 'en';
+    const defRadio = document.querySelector(`input[name="editor-default-lang"][value="${defaultLang}"]`);
+    if (defRadio) {
+      defRadio.checked = true;
+    }
+
+    // Set Pages Settings
+    const pages = arc.pages || {};
+    const impressum = pages.impressum || {};
+    const privacy = pages.privacy || {};
+    const about = pages.about || {};
+
+    const enableImp = document.getElementById('editor-page-enable-impressum');
+    if (enableImp) enableImp.checked = (impressum.enabled !== false);
+
+    const impContact = impressum.contact || {};
+    if (document.getElementById('editor-impressum-name')) document.getElementById('editor-impressum-name').value = impContact.name || '';
+    if (document.getElementById('editor-impressum-org')) document.getElementById('editor-impressum-org').value = impContact.organization || '';
+    if (document.getElementById('editor-impressum-address')) document.getElementById('editor-impressum-address').value = impContact.address || '';
+    if (document.getElementById('editor-impressum-email')) document.getElementById('editor-impressum-email').value = impContact.email || '';
+    if (document.getElementById('editor-impressum-phone')) document.getElementById('editor-impressum-phone').value = impContact.phone || '';
+    if (document.getElementById('editor-impressum-web')) document.getElementById('editor-impressum-web').value = impContact.website || '';
+
+    const defaultImpTexts = this._generateImpressumTexts(impContact);
+    const impText = impressum.customText || {};
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-impressum-text-${l}`);
+      if (el) el.value = (impText[l] && impText[l].trim()) ? impText[l] : (defaultImpTexts[l] || '');
+    });
+
+    const enablePriv = document.getElementById('editor-page-enable-privacy');
+    if (enablePriv) enablePriv.checked = (privacy.enabled !== false);
+    const defaultPrivTexts = this._generatePrivacyTexts(arc.siteName || arc.archiveTitle || arc.archiveSlug, impContact);
+    const privText = privacy.customText || {};
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-privacy-text-${l}`);
+      if (el) el.value = (privText[l] && privText[l].trim()) ? privText[l] : (defaultPrivTexts[l] || '');
+    });
+
+    const enableAbout = document.getElementById('editor-page-enable-about');
+    if (enableAbout) enableAbout.checked = (about.enabled !== false);
+    const defaultAboutTexts = this._generateAboutTexts(arc.siteName || arc.archiveTitle || arc.archiveSlug);
+    const aboutText = about.customText || {};
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-about-text-${l}`);
+      if (el) el.value = (aboutText[l] && aboutText[l].trim()) ? aboutText[l] : (defaultAboutTexts[l] || '');
+    });
+
+    this.editorSlugPath.textContent = `archives/${arc.archiveSlug}/index.html`;
+    this._updateEditorStatsSummary();
+    this.editorSaveStatus.innerHTML = `<span style="color: #10b981;">✓ All changes saved</span>`;
+
+    if (this.editorStatsHeading) {
+      this.editorStatsHeading.textContent = `Archive: "${arc.siteName || arc.archiveTitle || arc.archiveSlug}"`;
+    }
+
+    // Calculate Global Filter Statistics
+    let totalTalksCount = 0;
+    let totalIncompleteCount = 0;
+    let totalUnknownLangCount = 0;
+    let totalInconclusiveCount = 0;
+
+    events.forEach(ev => {
+      (ev.talks || []).forEach(t => {
+        totalTalksCount++;
+        if (!t.hasAudio || (t.slideCount < 20)) {
+          totalIncompleteCount++;
+        }
+        const lang = (t.language || '').trim().toLowerCase();
+        if (!lang || lang === 'unknown' || lang === 'unspecified') {
+          totalUnknownLangCount++;
+        }
+        if (t.languageInconclusive === true || (typeof t.languageConfidence === 'number' && t.languageConfidence > 0 && t.languageConfidence < 0.75)) {
+          totalInconclusiveCount++;
+        }
+      });
+    });
+
+    if (this.editorTotalBadge) {
+      this.editorTotalBadge.textContent = `${totalTalksCount} Talks in ${events.length} Events`;
+    }
+
+    const countAllEl = document.getElementById('count-filter-all');
+    if (countAllEl) countAllEl.textContent = `(${totalTalksCount})`;
+
+    const countIncEl = document.getElementById('count-filter-incomplete');
+    if (countIncEl) countIncEl.textContent = `(${totalIncompleteCount})`;
+
+    const countLangEl = document.getElementById('count-filter-lang-unknown');
+    if (countLangEl) countLangEl.textContent = `(${totalUnknownLangCount})`;
+
+    const countInconcEl = document.getElementById('count-filter-inconclusive');
+    if (countInconcEl) countInconcEl.textContent = `(${totalInconclusiveCount})`;
+
+    this.editorEventsContainer.innerHTML = '';
+
+    if (events.length === 0) {
+      this.editorEventsContainer.innerHTML = `
+        <div class="empty-state">
+          <p>No events found in this archive.</p>
+        </div>
+      `;
+      return;
+    }
+
+    let renderedEventsCount = 0;
+
+    events.forEach((ev, evIdx) => {
+      const isEventHidden = (ev.hidden === true || ev.included === false);
+      const totalTalks = (ev.talks || []).length;
+      const visibleTalksCount = (ev.talks || []).filter(t => !t.hidden && t.included !== false).length;
+      const missingMediaTalks = (ev.talks || []).filter(t => !t.hasAudio || (t.slideCount < 20)).length;
+
+      // Filter talks for this event based on active filter
+      let filteredTalksWithIndices = (ev.talks || []).map((talk, talkIdx) => ({ talk, talkIdx }));
+
+      if (this.talksFilter === 'incomplete') {
+        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => !talk.hasAudio || (talk.slideCount < 20));
+      } else if (this.talksFilter === 'language-unknown') {
+        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => {
+          const lang = (talk.language || '').trim().toLowerCase();
+          return !lang || lang === 'unknown' || lang === 'unspecified';
+        });
+      } else if (this.talksFilter === 'language-inconclusive') {
+        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => {
+          return talk.languageInconclusive === true || (typeof talk.languageConfidence === 'number' && talk.languageConfidence > 0 && talk.languageConfidence < 0.75);
+        });
+      }
+
+      // If filtering is active and no talks in this event match, skip this event
+      if (this.talksFilter !== 'all' && filteredTalksWithIndices.length === 0) {
+        return;
+      }
+
+      renderedEventsCount++;
+
+      const eventCard = document.createElement('div');
+      // When a specific filter is active, auto-expand so user can see & edit matching items immediately
+      const isCollapsed = (this.talksFilter === 'all');
+      eventCard.className = `review-event-card ${isCollapsed ? 'collapsed' : ''} ${isEventHidden ? 'event-hidden' : ''}`;
+
+      const mediaBadgeHtml = (missingMediaTalks === 0)
+        ? `<span class="badge-media ok" title="All ${totalTalks} talks have complete slides and audio">✓ Media Complete</span>`
+        : `<span class="badge-media warning" title="${missingMediaTalks} of ${totalTalks} talks have missing audio or slides">⚠️ ${missingMediaTalks} Incomplete</span>`;
+
+      const hiddenBadgeHtml = isEventHidden
+        ? `<span class="badge-media" style="background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3);">Hidden</span>`
+        : (visibleTalksCount < totalTalks)
+          ? `<span class="badge-media" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3);">${visibleTalksCount}/${totalTalks} Active</span>`
+          : '';
+
+      const countBadgeLabel = (this.talksFilter !== 'all')
+        ? `${filteredTalksWithIndices.length} / ${totalTalks} Talks`
+        : `${totalTalks} Talks`;
+
+      eventCard.innerHTML = `
+        <div class="review-event-header" role="button" tabindex="0" title="Click to Expand / Collapse Event">
+          <div class="event-check-group">
+            <button class="event-accordion-toggle" type="button" aria-label="Toggle Event Accordion">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+            <input type="checkbox" id="check-event-${evIdx}" class="event-master-check" title="Toggle visibility of this entire event" ${!isEventHidden ? 'checked' : ''}>
+            <label for="check-event-${evIdx}" style="font-weight: 700; color: #fff; font-size: 15px; cursor: pointer;">#${this._escapeHtml(ev.id)}</label>
+            <span class="event-tag-badge" style="font-size: 11px;">${countBadgeLabel}</span>
+            ${mediaBadgeHtml}
+            ${hiddenBadgeHtml}
+          </div>
+          <div class="event-edit-inputs">
+            <input type="text" class="table-input input-ev-title" value="${this._escapeHtml(ev.title)}" placeholder="Event Title" title="Event Title" style="flex: 2;">
+            <input type="text" class="table-input input-ev-date" value="${this._escapeHtml(ev.date)}" placeholder="Date (e.g. 27.04.2010)" title="Event Date" style="flex: 1;">
+            <input type="text" class="table-input input-ev-loc" value="${this._escapeHtml(ev.location)}" placeholder="Location (e.g. Berlin)" title="Location" style="flex: 1;">
+            <button type="button" class="btn-remove-item btn-delete-event" title="Remove entire event from archive" style="flex-shrink: 0; margin-left: 4px;">
+              <span>🗑️ Delete</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="talks-table-wrapper">
+          <table class="review-table">
+            <thead>
+              <tr>
+                <th style="width: 36px; text-align: center;" title="Visible in Standalone Archive">Vis</th>
+                <th style="width: 44px; text-align: center;">Slot</th>
+                <th style="width: 170px;">Speaker</th>
+                <th>Presentation Topic / Title</th>
+                <th style="width: 120px;">Language</th>
+                <th style="width: 140px;">Date</th>
+                <th style="width: 115px;" title="Delay In (milliseconds)">Delay (ms)</th>
+                <th style="width: 140px;">Link</th>
+                <th style="width: 125px;">Media Status</th>
+                <th style="width: 36px; text-align: center;" title="Delete talk"></th>
+              </tr>
+            </thead>
+            <tbody id="editor-talks-tbody-${evIdx}">
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      // Accordion toggle click handler
+      const headerEl = eventCard.querySelector('.review-event-header');
+      headerEl.addEventListener('click', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL' || e.target.closest('input') || e.target.closest('.btn-remove-item')) {
+          return;
+        }
+        eventCard.classList.toggle('collapsed');
+      });
+
+      eventCard.querySelectorAll('.event-edit-inputs input, .event-edit-inputs button, .event-master-check, .event-check-group label').forEach(el => {
+        el.addEventListener('click', (e) => e.stopPropagation());
+      });
+
+      // Event Master Visibility Toggle
+      const evCheck = eventCard.querySelector('.event-master-check');
+      evCheck.addEventListener('change', (e) => {
+        const isChecked = e.target.checked;
+        ev.hidden = !isChecked;
+        ev.included = isChecked;
+
+        // Toggle all talks in this event
+        (ev.talks || []).forEach(t => {
+          t.hidden = !isChecked;
+          t.included = isChecked;
+        });
+
+        this._setDirtyState();
+        this.renderEditor();
+      });
+
+      // Event Delete Action
+      const btnDeleteEvent = eventCard.querySelector('.btn-delete-event');
+      btnDeleteEvent.addEventListener('click', () => {
+        const evName = ev.title || ev.id;
+        const talkCount = (ev.talks || []).length;
+        if (confirm(`Are you sure you want to permanently remove event "${evName}" (${talkCount} talks) from this archive?`)) {
+          events.splice(evIdx, 1);
+          this._setDirtyState();
+          this.renderEditor();
+        }
+      });
+
+      // Event Input Listeners
+      eventCard.querySelector('.input-ev-title').addEventListener('input', (e) => {
+        ev.title = e.target.value;
+        this._setDirtyState();
+      });
+
+      eventCard.querySelector('.input-ev-date').addEventListener('input', (e) => {
+        ev.date = e.target.value;
+        this._setDirtyState();
+      });
+
+      eventCard.querySelector('.input-ev-loc').addEventListener('input', (e) => {
+        ev.location = e.target.value;
+        this._setDirtyState();
+      });
+
+      // Populate Talks
+      const tbody = eventCard.querySelector(`#editor-talks-tbody-${evIdx}`);
+      filteredTalksWithIndices.forEach(({ talk, talkIdx }) => {
+        const tr = document.createElement('tr');
+        const isTalkHidden = (isEventHidden || talk.hidden === true || talk.included === false);
+        if (isTalkHidden) {
+          tr.className = 'talk-row-hidden';
+        }
+
+        const slidesBadge = (talk.slideCount >= 20)
+          ? `<span class="badge-media ok">✓ ${talk.slideCount} slides</span>`
+          : (talk.slideCount > 0)
+            ? `<span class="badge-media warning">⚠️ ${talk.slideCount}/20 slides</span>`
+            : `<span class="badge-media warning">No slides</span>`;
+
+        const audioBadge = talk.hasAudio
+          ? `<span class="badge-media ok">✓ Audio</span>`
+          : `<span class="badge-media warning">No audio</span>`;
+
+        const isInconclusive = (talk.languageInconclusive === true || (typeof talk.languageConfidence === 'number' && talk.languageConfidence > 0 && talk.languageConfidence < 0.75));
+        const inconcBadge = isInconclusive
+          ? `<div class="btn-clear-inconclusive" title="Confidence: ${Math.round((talk.languageConfidence || 0.65)*100)}% - Click to clear warning" style="cursor: pointer; margin-top: 4px; font-size: 10px; background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 4px; padding: 2px 6px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;">
+               <span>⚠️ Inconclusive</span>
+               <span style="opacity: 0.7; font-size: 9px;">✕</span>
+             </div>`
+          : '';
+
+        tr.innerHTML = `
+          <td style="text-align: center;">
+            <input type="checkbox" class="talk-visible-check" title="Toggle visibility of this talk in the archive" ${!isTalkHidden ? 'checked' : ''}>
+          </td>
+          <td style="font-family: var(--font-mono); font-weight: 700; color: var(--text-muted);">
+            #${talk.slot || '01'}
+          </td>
+          <td>
+            <input type="text" class="table-input talk-speaker-input" value="${this._escapeHtml(talk.speaker)}">
+          </td>
+          <td>
+            <input type="text" class="table-input talk-title-input" value="${this._escapeHtml(talk.title)}">
+          </td>
+          <td>
+            <input type="text" class="table-input talk-lang-input" value="${this._escapeHtml(talk.language || '')}" placeholder="e.g. German">
+            ${inconcBadge}
+          </td>
+          <td>
+            <input type="text" class="table-input talk-date-input" value="${this._escapeHtml(talk.date)}">
+          </td>
+          <td>
+            <input type="number" class="table-input talk-delay-input" value="${talk.delayMs || 0}" step="1000" title="${Math.round((talk.delayMs || 0) / 1000)} seconds">
+          </td>
+          <td>
+            <input type="text" class="table-input talk-link-input" value="${this._escapeHtml(talk.link)}" placeholder="https://...">
+          </td>
+          <td>
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              ${slidesBadge}
+              ${audioBadge}
+            </div>
+          </td>
+          <td style="text-align: center;">
+            <button type="button" class="btn-remove-item btn-delete-talk" title="Remove talk from archive">
+              <span>🗑️</span>
+            </button>
+          </td>
+        `;
+
+        // Talk Visibility Toggle
+        const talkCheck = tr.querySelector('.talk-visible-check');
+        talkCheck.addEventListener('change', (e) => {
+          const isChecked = e.target.checked;
+          talk.hidden = !isChecked;
+          talk.included = isChecked;
+          tr.classList.toggle('talk-row-hidden', !isChecked);
+          this._setDirtyState();
+          this._updateEditorStatsSummary();
+        });
+
+        // Talk Delete Action
+        const btnDeleteTalk = tr.querySelector('.btn-delete-talk');
+        btnDeleteTalk.addEventListener('click', () => {
+          const talkName = talk.speaker || talk.title || `#${talk.slot || '01'}`;
+          if (confirm(`Are you sure you want to remove talk "${talkName}" from event "${ev.title || ev.id}"?`)) {
+            ev.talks.splice(talkIdx, 1);
+            this._setDirtyState();
+            this.renderEditor();
+          }
+        });
+
+        // Clear Inconclusive Badge Action
+        const clearInconcBtn = tr.querySelector('.btn-clear-inconclusive');
+        if (clearInconcBtn) {
+          clearInconcBtn.addEventListener('click', () => {
+            talk.languageInconclusive = false;
+            delete talk.languageConfidence;
+            this._setDirtyState();
+            this.renderEditor();
+          });
+        }
+
+        // Talk Input Listeners
+        tr.querySelector('.talk-speaker-input').addEventListener('input', (e) => {
+          talk.speaker = e.target.value;
+          this._setDirtyState();
+        });
+
+        tr.querySelector('.talk-title-input').addEventListener('input', (e) => {
+          talk.title = e.target.value;
+          this._setDirtyState();
+        });
+
+        tr.querySelector('.talk-lang-input').addEventListener('input', (e) => {
+          talk.language = e.target.value.trim();
+          talk.languageInconclusive = false;
+          delete talk.languageConfidence;
+          this._setDirtyState();
+        });
+
+        tr.querySelector('.talk-date-input').addEventListener('input', (e) => {
+          talk.date = e.target.value;
+          this._setDirtyState();
+        });
+
+        tr.querySelector('.talk-delay-input').addEventListener('input', (e) => {
+          talk.delayMs = parseInt(e.target.value, 10) || 0;
+          this._setDirtyState();
+        });
+
+        tr.querySelector('.talk-link-input').addEventListener('input', (e) => {
+          talk.link = e.target.value;
+          this._setDirtyState();
+        });
+
+        tbody.appendChild(tr);
+      });
+
+      this.editorEventsContainer.appendChild(eventCard);
+    });
+
+    if (renderedEventsCount === 0) {
+      if (this.talksFilter === 'incomplete') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">🎉</div>
+            <h3 style="color: #fff; margin-bottom: 6px;">All Media Complete!</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">All talks in this archive have complete audio recordings and 20 slides.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
+          </div>
+        `;
+      } else if (this.talksFilter === 'language-unknown') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">✓</div>
+            <h3 style="color: #fff; margin-bottom: 6px;">All Languages Configured!</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">All talks in this archive have their language specified.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
+          </div>
+        `;
+      } else if (this.talksFilter === 'language-inconclusive') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">✓</div>
+            <h3 style="color: #fff; margin-bottom: 6px;">No Inconclusive Detections!</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">There are currently no talks marked with inconclusive language detection.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
+          </div>
+        `;
+      }
+    }
+  }
+
+  _setDirtyState() {
+    if (this.editorSaveStatus) {
+      this.editorSaveStatus.innerHTML = `<span style="color: #f59e0b;">● Unsaved changes</span>`;
+    }
+  }
+
+  _updateEditorStatsSummary() {
+    if (!this.currentArchive) return;
+    const events = this.currentArchive.events || [];
+    const totalEvents = events.length;
+    const visibleEvents = events.filter(e => !e.hidden && e.included !== false).length;
+
+    const allTalks = events.flatMap(e => e.talks || []);
+    const visibleTalks = events.filter(e => !e.hidden && e.included !== false)
+      .flatMap(e => (e.talks || []).filter(t => !t.hidden && t.included !== false));
+    const totalSlides = visibleTalks.reduce((sum, t) => sum + (t.slideCount || 20), 0);
+
+    let summaryText = `${totalEvents} Events • ${allTalks.length} Talks • ${totalSlides} Slides`;
+    if (visibleEvents < totalEvents || visibleTalks.length < allTalks.length) {
+      summaryText = `${visibleEvents}/${totalEvents} Events • ${visibleTalks.length}/${allTalks.length} Talks Active (${allTalks.length - visibleTalks.length} hidden) • ${totalSlides} Slides`;
+    }
+
+    if (this.editorStatsSummary) {
+      this.editorStatsSummary.textContent = summaryText;
+    }
+
+    if (this.editorTotalBadge) {
+      this.editorTotalBadge.textContent = (visibleTalks.length < allTalks.length)
+        ? `${visibleTalks.length}/${allTalks.length} Talks (${totalEvents} Events)`
+        : `${allTalks.length} Talks in ${totalEvents} Events`;
+    }
+  }
+
+  async saveCurrentArchive() {
+    if (!this.currentArchive || this.isSaving) return;
+
+    try {
+      this.isSaving = true;
+      if (this.btnEditorSave) {
+        this.btnEditorSave.disabled = true;
+        this.btnEditorSave.innerHTML = `<span>⏳ Saving...</span>`;
+      }
+
+      const siteName = this.editorSiteName ? (this.editorSiteName.value.trim() || this.currentArchive.archiveSlug) : this.currentArchive.archiveSlug;
+      const archiveTitle = this.editorArchiveTitle ? (this.editorArchiveTitle.value.trim() || 'PechaKucha Presentation Archive') : 'PechaKucha Presentation Archive';
+      const archiveDesc = this.editorArchiveDesc ? (this.editorArchiveDesc.value.trim() || '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.') : '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
+      const themeRadio = document.querySelector('input[name="editor-theme-style"]:checked');
+      const themeStyle = themeRadio ? themeRadio.value : (this.currentArchive && this.currentArchive.theme ? this.currentArchive.theme : 'standard');
+      const schemeRadio = document.querySelector('input[name="editor-color-scheme"]:checked');
+      const colorScheme = schemeRadio ? schemeRadio.value : (this.currentArchive && this.currentArchive.colorScheme ? this.currentArchive.colorScheme : 'red');
+      const enabledLangs = Array.from(document.querySelectorAll('.editor-lang-check:checked')).map(cb => cb.value);
+      const defaultLang = (document.querySelector('input[name="editor-default-lang"]:checked') || {}).value || 'en';
+
+      const impContact = {
+        name: ((document.getElementById('editor-impressum-name') || {}).value || '').trim(),
+        organization: ((document.getElementById('editor-impressum-org') || {}).value || '').trim(),
+        address: ((document.getElementById('editor-impressum-address') || {}).value || '').trim(),
+        email: ((document.getElementById('editor-impressum-email') || {}).value || '').trim(),
+        phone: ((document.getElementById('editor-impressum-phone') || {}).value || '').trim(),
+        website: ((document.getElementById('editor-impressum-web') || {}).value || '').trim()
+      };
+
+      const fallbackImp = this._generateImpressumTexts(impContact);
+      const fallbackPriv = this._generatePrivacyTexts(siteName, impContact);
+      const fallbackAbout = this._generateAboutTexts(siteName);
+
+      const impTexts = {};
+      const privTexts = {};
+      const aboutTexts = {};
+
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const valImp = ((document.getElementById(`editor-impressum-text-${l}`) || {}).value || '').trim();
+        impTexts[l] = valImp || fallbackImp[l] || '';
+
+        const valPriv = ((document.getElementById(`editor-privacy-text-${l}`) || {}).value || '').trim();
+        privTexts[l] = valPriv || fallbackPriv[l] || '';
+
+        const valAbout = ((document.getElementById(`editor-about-text-${l}`) || {}).value || '').trim();
+        aboutTexts[l] = valAbout || fallbackAbout[l] || '';
+      });
+
+      const pagesPayload = {
+        impressum: {
+          enabled: (document.getElementById('editor-page-enable-impressum') || {}).checked !== false,
+          contact: impContact,
+          customText: impTexts
+        },
+        privacy: {
+          enabled: (document.getElementById('editor-page-enable-privacy') || {}).checked !== false,
+          customText: privTexts
+        },
+        about: {
+          enabled: (document.getElementById('editor-page-enable-about') || {}).checked !== false,
+          customText: aboutTexts
+        }
+      };
+
+      const orderRadio = document.querySelector('input[name="editor-start-page-order"]:checked');
+      const startPageOrder = orderRadio ? orderRadio.value : (this.currentArchive && this.currentArchive.startPageOrder ? this.currentArchive.startPageOrder : 'chronological');
+
+      const pagRadio = document.querySelector('input[name="editor-enable-pagination"]:checked');
+      const enablePagination = pagRadio ? (pagRadio.value !== 'false') : (this.currentArchive && this.currentArchive.enablePagination !== false);
+
+      const hideRadio = document.querySelector('input[name="editor-hide-search-engines"]:checked');
+      const hideFromSearchEngines = hideRadio ? (hideRadio.value === 'true') : (this.currentArchive && this.currentArchive.hideFromSearchEngines === true);
+
+      const cpRadio = document.querySelector('input[name="editor-content-protection"]:checked');
+      const cpEnabled = cpRadio ? (cpRadio.value === 'true') : false;
+      const cpCanvas = document.getElementById('cp-opt-canvas');
+      const cpBlob = document.getElementById('cp-opt-blob');
+      const cpContext = document.getElementById('cp-opt-contextmenu');
+      const cpWatermark = document.getElementById('cp-opt-watermark');
+
+      const contentProtectionPayload = {
+        enabled: cpEnabled,
+        canvasRendering: cpCanvas ? cpCanvas.checked : true,
+        blobAudio: cpBlob ? cpBlob.checked : true,
+        preventContextMenu: cpContext ? cpContext.checked : true,
+        watermark: cpWatermark ? cpWatermark.value.trim() : ''
+      };
+
+      const payload = {
+        action: 'save-archive',
+        slug: this.currentArchive.archiveSlug,
+        siteName: siteName,
+        archiveTitle: archiveTitle,
+        archiveDescription: archiveDesc,
+        theme: themeStyle,
+        colorScheme: colorScheme,
+        startPageOrder: startPageOrder,
+        enablePagination: enablePagination,
+        hideFromSearchEngines: hideFromSearchEngines,
+        contentProtection: contentProtectionPayload,
+        languages: (enabledLangs.length > 0 ? enabledLangs : ['en', 'de', 'fr', 'es']),
+        defaultLanguage: defaultLang,
+        showMissingAudioIndicator: this.editorShowMissingAudio ? this.editorShowMissingAudio.checked : true,
+        pages: pagesPayload,
+        events: this.currentArchive.events
+      };
+
+      const response = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json();
+
+      this.currentArchive.theme = themeStyle;
+      this.currentArchive.colorScheme = colorScheme;
+      this.currentArchive.pages = pagesPayload;
+      this.currentArchive.contentProtection = contentProtectionPayload;
+      this.editorSaveStatus.innerHTML = `<span style="color: #10b981;">✓ All changes saved</span>`;
+      this._updateEditorStatsSummary();
+      this.showToast('Archive updated and synchronized successfully!');
+    } catch (err) {
+      console.error('Save error:', err);
+      alert(`Error saving archive: ${err.message}`);
+      this.editorSaveStatus.innerHTML = `<span style="color: #ef4444;">⚠️ Error saving</span>`;
+    } finally {
+      this.isSaving = false;
+      if (this.btnEditorSave) {
+        this.btnEditorSave.disabled = false;
+        this.btnEditorSave.innerHTML = `<span>💾 Save Changes</span>`;
+      }
+    }
+  }
+
+  // ==========================================
+  // LANGUAGE DETECTION WORKFLOW
+  // ==========================================
+
+  openDetectModal() {
+    if (!this.currentArchive) {
+      alert('Please select or open an archive first.');
+      return;
+    }
+    if (!this.modalDetect) return;
+
+    // Reset steps
+    this.detectStepConfig.classList.remove('hidden');
+    this.detectStepProgress.classList.add('hidden');
+    this.detectStepComplete.classList.add('hidden');
+    this.modalDetect.classList.remove('hidden');
+  }
+
+  closeDetectModal() {
+    if (!this.modalDetect) return;
+    this.modalDetect.classList.add('hidden');
+    if (this.detectPollTimer) {
+      clearInterval(this.detectPollTimer);
+      this.detectPollTimer = null;
+    }
+  }
+
+  async startLanguageDetection() {
+    if (!this.currentArchive) return;
+
+    const scopeRadio = document.querySelector('input[name="detect-scope-option"]:checked');
+    const scope = scopeRadio ? scopeRadio.value : 'only_missing';
+
+    // Transition to progress step
+    this.detectStepConfig.classList.add('hidden');
+    this.detectStepProgress.classList.remove('hidden');
+    this.detectStepComplete.classList.add('hidden');
+
+    this.detectProgressBar.style.width = '0%';
+    this.detectProgressPercent.textContent = '0%';
+    this.detectProgressCount.textContent = 'Preparing audio analysis...';
+    this.detectProgressTitle.textContent = 'Analyzing audio recordings...';
+    this.detectProgressSub.textContent = 'Initializing local Whisper speech model...';
+
+    try {
+      const targetSlug = (this.currentArchive.archiveSlug || this.currentArchive.slug || this.currentArchive.fileName || '').replace(/\.html$/i, '');
+      const response = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'detect-languages',
+          slug: targetSlug,
+          events: this.currentArchive.events,
+          scope: scope,
+          modelSize: 'tiny'
+        })
+      });
+
+      const data = await response.json();
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to start language detection');
+      }
+
+      this.currentDetectJobId = data.jobId;
+      this.pollDetectionProgress(data.jobId);
+    } catch (err) {
+      console.error('Detection start error:', err);
+      alert(`Could not start language detection: ${err.message}`);
+      this.closeDetectModal();
+    }
+  }
+
+  pollDetectionProgress(jobId) {
+    if (this.detectPollTimer) clearInterval(this.detectPollTimer);
+
+    this.detectPollTimer = setInterval(async () => {
+      try {
+        const res = await fetch('/api/create-archive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'detect-progress',
+            jobId: jobId
+          })
+        });
+        const data = await res.json();
+
+        if (!data.success) {
+          clearInterval(this.detectPollTimer);
+          alert(`Error checking progress: ${data.error}`);
+          this.closeDetectModal();
+          return;
+        }
+
+        if (data.status === 'running') {
+          const processed = data.processed || 0;
+          const total = data.total || 1;
+          const percent = Math.min(100, Math.round((processed / total) * 100));
+
+          this.detectProgressBar.style.width = `${percent}%`;
+          this.detectProgressPercent.textContent = `${percent}%`;
+          this.detectProgressCount.textContent = `${processed} / ${total} talks analyzed`;
+
+          if (data.currentTalk) {
+            this.detectProgressSub.textContent = `[${data.currentTalk.eventId} #${data.currentTalk.slot}] ${data.currentTalk.speaker} — ${data.currentTalk.title}`;
+          }
+        } else if (data.status === 'done') {
+          clearInterval(this.detectPollTimer);
+          this.detectPollTimer = null;
+          this.latestDetectionResults = data.results || [];
+          this.showDetectionResults(data);
+        } else if (data.status === 'cancelled') {
+          clearInterval(this.detectPollTimer);
+          this.detectPollTimer = null;
+          this.closeDetectModal();
+        } else if (data.status === 'error') {
+          clearInterval(this.detectPollTimer);
+          this.detectPollTimer = null;
+          alert(`Language detection failed: ${data.error || 'Unknown error'}`);
+          this.closeDetectModal();
+        }
+      } catch (e) {
+        console.error('Progress poll error:', e);
+      }
+    }, 600);
+  }
+
+  async cancelDetection() {
+    if (this.currentDetectJobId) {
+      try {
+        await fetch('/api/create-archive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'cancel-detect-languages',
+            jobId: this.currentDetectJobId
+          })
+        });
+      } catch (e) {
+        console.error('Cancel error:', e);
+      }
+    }
+    this.closeDetectModal();
+  }
+
+  showDetectionResults(data) {
+    this.detectStepProgress.classList.add('hidden');
+    this.detectStepComplete.classList.remove('hidden');
+
+    const results = data.results || [];
+    const summary = data.summary || {};
+    const totalCount = results.length;
+
+    this.detectCompleteSummaryText.textContent = `Successfully analyzed ${totalCount} talks across the archive.`;
+
+    // Render summary pills
+    let pillsHtml = '';
+    const flagMap = {
+      'German': '🇩🇪',
+      'English': '🇬🇧',
+      'French': '🇫🇷',
+      'Spanish': '🇪🇸',
+      'Italian': '🇮🇹',
+      'Japanese': '🇯🇵',
+      'Dutch': '🇳🇱',
+      'Portuguese': '🇵🇹'
+    };
+
+    Object.entries(summary).sort((a, b) => b[1] - a[1]).forEach(([lang, count]) => {
+      if (lang === '_inconclusive') return;
+      const flag = flagMap[lang] || '🌐';
+      pillsHtml += `<span style="background: rgba(255,255,255,0.06); border: 1px solid var(--border-medium); padding: 4px 10px; border-radius: 20px; font-weight: 600; color: #fff; font-size: 13px;">${flag} ${lang}: <strong>${count}</strong></span>`;
+    });
+
+    if (summary._inconclusive) {
+      pillsHtml += `<span style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); padding: 4px 10px; border-radius: 20px; font-weight: 600; color: #f59e0b; font-size: 13px;">⚠️ Inconclusive: <strong>${summary._inconclusive}</strong></span>`;
+    }
+
+    if (!pillsHtml) {
+      pillsHtml = `<span style="color: var(--text-muted); font-size: 13px;">No new languages detected.</span>`;
+    }
+    this.detectSummaryPills.innerHTML = pillsHtml;
+
+    // Render scrollable item list
+    let listHtml = '<div style="display: flex; flex-direction: column; gap: 8px;">';
+    results.forEach(item => {
+      const confPct = Math.round((item.confidence || 0) * 100);
+      const flag = flagMap[item.detectedLanguage] || '🌐';
+      let langBadge = '';
+      if (item.detectedLanguage) {
+        if (item.isInconclusive) {
+          langBadge = `<span style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">${flag} ${item.detectedLanguage} (${confPct}% - ⚠️ Inconclusive)</span>`;
+        } else {
+          langBadge = `<span style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">${flag} ${item.detectedLanguage} (${confPct}%)</span>`;
+        }
+      } else if (item.hasAudio) {
+        langBadge = `<span style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">⚠️ Inconclusive</span>`;
+      } else {
+        langBadge = `<span style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 11px;">No Audio</span>`;
+      }
+
+      listHtml += `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.04);">
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-weight: 600; color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              [${item.eventId} #${item.slot}] ${this._escapeHtml(item.speaker)}
+            </div>
+            <div style="font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              ${this._escapeHtml(item.title || 'Untitled')}
+            </div>
+          </div>
+          <div>${langBadge}</div>
+        </div>
+      `;
+    });
+    listHtml += '</div>';
+    this.detectResultsScroll.innerHTML = listHtml;
+  }
+
+  async applyDetectionResults() {
+    if (!this.latestDetectionResults || !this.currentArchive) {
+      this.closeDetectModal();
+      return;
+    }
+
+    let updatedCount = 0;
+    let inconclusiveCount = 0;
+    this.latestDetectionResults.forEach(item => {
+      const ev = (this.currentArchive.events || []).find(e => e.id === item.eventId);
+      if (ev && ev.talks) {
+        const talk = ev.talks[item.talkIndex] || ev.talks.find(t => t.slot === item.slot);
+        if (talk) {
+          if (item.detectedLanguage) {
+            talk.language = item.detectedLanguage;
+            updatedCount++;
+          }
+          talk.languageInconclusive = Boolean(item.isInconclusive);
+          talk.languageConfidence = item.confidence;
+          talk.languageSnippet = item.snippet;
+          if (item.isInconclusive) {
+            inconclusiveCount++;
+          }
+        }
+      }
+    });
+
+    this.closeDetectModal();
+    this.renderEditor();
+    this._setDirtyState();
+    await this.saveCurrentArchive();
+    const extraMsg = inconclusiveCount > 0 ? ` (${inconclusiveCount} flagged as inconclusive)` : '';
+    this.showToast(`Applied detected languages to ${updatedCount} talks${extraMsg}!`);
+  }
+
+  _generateImpressumTexts(contact) {
+    const name = contact.name || 'PechaKucha Organizer';
+    const org = contact.organization ? contact.organization + '\n' : '';
+    const addr = contact.address ? contact.address + '\n' : '';
+    const email = contact.email ? contact.email : '';
+    const phone = contact.phone ? contact.phone : '';
+    const web = contact.website ? contact.website : '';
+
+    const de = `### Angaben gemäß § 5 DDG\n\n` +
+      `**${name}**\n` +
+      `${org}${addr}\n` +
+      `**Kontakt:**\n` +
+      `${email ? '- E-Mail: ' + email + '\n' : ''}` +
+      `${phone ? '- Telefon: ' + phone + '\n' : ''}` +
+      `${web ? '- Website: [' + web + '](' + web + ')\n' : ''}\n` +
+      `---\n\n` +
+      `### Haftungsausschluss (Disclaimer)\n\n` +
+      `#### Haftung für Inhalte\n` +
+      `Die Inhalte dieser Seiten wurden mit größter Sorgfalt erstellt. Für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte können wir jedoch keine Gewähr übernehmen. Als Diensteanbieter sind wir gemäß § 7 Abs. 1 DDG für eigene Inhalte auf diesen Seiten nach den allgemeinen Gesetzen verantwortlich.\n\n` +
+      `#### Haftung für Links\n` +
+      `Unser Angebot enthält ggf. Links zu externen Websites Dritter, auf deren Inhalte wir keinen Einfluss haben. Deshalb können wir für diese fremden Inhalte auch keine Gewähr übernehmen. Für die Inhalte der verlinkten Seiten ist stets der jeweilige Anbieter oder Betreiber der Seiten verantwortlich.\n\n` +
+      `#### Urheberrecht\n` +
+      `Die durch die Seitenbetreiber erstellten Inhalte und Werke auf diesen Seiten unterliegen dem deutschen Urheberrecht. Die Urheberrechte der gezeigten Vorträge, Audioaufnahmen und Folien liegen bei den jeweiligen Vortragenden und Urhebern.`;
+
+    const en = `### Legal Notice (Information pursuant to Section 5 DDG)\n\n` +
+      `**${name}**\n` +
+      `${org}${addr}\n` +
+      `**Contact:**\n` +
+      `${email ? '- Email: ' + email + '\n' : ''}` +
+      `${phone ? '- Phone: ' + phone + '\n' : ''}` +
+      `${web ? '- Website: [' + web + '](' + web + ')\n' : ''}\n` +
+      `---\n\n` +
+      `### Disclaimer\n\n` +
+      `#### Liability for Content\n` +
+      `The contents of our pages have been created with the greatest care. However, we cannot guarantee the accuracy, completeness, or topicality of the content. As a service provider, we are responsible for our own content on these pages under general statutory provisions.\n\n` +
+      `#### Liability for External Links\n` +
+      `Our website may contain links to external third-party websites over whose content we have no control. Therefore, we cannot accept any liability for such third-party content. The respective provider or operator of the linked pages is always responsible for their content.\n\n` +
+      `#### Copyright\n` +
+      `The content and works published on this website are subject to copyright law. The copyright for presentations, audio recordings, and slide imagery remains with the respective speakers and creators.`;
+
+    const fr = `### Mentions Légales\n\n` +
+      `**${name}**\n` +
+      `${org}${addr}\n` +
+      `**Contact :**\n` +
+      `${email ? '- E-mail : ' + email + '\n' : ''}` +
+      `${phone ? '- Téléphone : ' + phone + '\n' : ''}` +
+      `${web ? '- Site web : [' + web + '](' + web + ')\n' : ''}\n` +
+      `---\n\n` +
+      `### Avis de non-responsabilité\n\n` +
+      `#### Responsabilité relative aux contenus\n` +
+      `Les contenus de notre site ont été élaborés avec le plus grand soin. Toutefois, nous ne pouvons garantir l'exactitude, l'exhaustivité ni l'actualité des contenus.\n\n` +
+      `#### Droits d'auteur\n` +
+      `Les droits sur les présentations, enregistrements sonores et photographies restent la propriété exclusive de leurs auteurs respectifs.`;
+
+    const es = `### Aviso Legal\n\n` +
+      `**${name}**\n` +
+      `${org}${addr}\n` +
+      `**Contacto:**\n` +
+      `${email ? '- Correo electrónico: ' + email + '\n' : ''}` +
+      `${phone ? '- Teléfono: ' + phone + '\n' : ''}` +
+      `${web ? '- Sitio web : [' + web + '](' + web + ')\n' : ''}\n` +
+      `---\n\n` +
+      `### Descargo de responsabilidad\n\n` +
+      `#### Responsabilidad de los contenidos\n` +
+      `Los contenidos de este sitio web han sido elaborados con el máximo esmero. No obstante, no podemos garantizar su total exactitud, integridad o actualidad.\n\n` +
+      `#### Propiedad intelectual\n` +
+      `Los contenidos publicados en este sitio web están protegidos por derechos de autor. Los derechos de las presentaciones, audios e imágenes pertenecen a sus respectivos ponentes y autores.`;
+
+    return { de, en, fr, es };
+  }
+
+  _generatePrivacyTexts(siteName, contact) {
+    const name = contact.name || 'die im Impressum angegebene Person';
+    const email = contact.email ? `(${contact.email})` : '';
+
+    const de = `### Datenschutzerklärung\n\n` +
+      `Wir nehmen den Schutz Ihrer persönlichen Daten sehr ernst. Nachfolgend informieren wir Sie über die Verarbeitung personenbezogener Daten bei der Nutzung dieses PechaKucha-Archivs.\n\n` +
+      `#### 1. Verantwortliche Stelle\n` +
+      `Verantwortlich für die Datenverarbeitung auf dieser Website ist ${name} ${email} gemäß den Angaben im Impressum.\n\n` +
+      `#### 2. Bereitstellung der Website und Server-Logfiles\n` +
+      `Beim Aufrufen dieser statischen Website werden durch den Webserver automatisch technische Verbindungsinformationen erhoben und temporär in Server-Logfiles gespeichert:\n` +
+      `- IP-Adresse des anfragenden Rechners (in der Regel anonymisiert)\n` +
+      `- Datum und Uhrzeit des Zugriffs\n` +
+      `- Name und URL der abgerufenen Datei\n` +
+      `- Übertragene Datenmenge und Zugriffsstatus (HTTP-Statuscode)\n` +
+      `- Browsertyp und Betriebssystem\n\n` +
+      `Die Verarbeitung erfolgt auf Grundlage unseres berechtigten Interesses an einem sicheren und stabilen Betrieb der Website (Art. 6 Abs. 1 lit. f DSGVO).\n\n` +
+      `#### 3. Keine Tracking-Cookies & kein Nutzertracking\n` +
+      `Diese Website verwendet **keine** Tracking-Cookies, Werbecookies oder Analysewerkzeuge (wie Google Analytics). Es werden keine Nutzungsprofile erstellt.\n\n` +
+      `#### 4. Lokaler Speicher (Local Storage)\n` +
+      `Zur Speicherung Ihrer bevorzugten Spracheinstellung wird der lokale Speicher Ihres Browsers (\`localStorage\`) verwendet. Hierbei werden keine personenbezogenen Daten übermittelt oder auf unseren Servern gespeichert.\n\n` +
+      `#### 5. Externe Schriftarten (Google Fonts)\n` +
+      `Zur typografischen Darstellung werden Google Fonts eingebunden. Beim Laden der Schriftarten wird eine technische Verbindung zu den Servern von Google hergestellt.\n\n` +
+      `#### 6. Ihre Rechte\n` +
+      `Sie haben nach der DSGVO (Art. 15–21 DSGVO) das Recht auf Auskunft über Ihre personenbezogenen Daten sowie auf Berichtigung, Löschung oder Einschränkung der Verarbeitung.`;
+
+    const en = `### Privacy Policy\n\n` +
+      `We take the protection of your personal data very seriously. Below, we inform you about the processing of personal data when browsing this PechaKucha Archive.\n\n` +
+      `#### 1. Data Controller\n` +
+      `The responsible party for data processing on this website is indicated in the Legal Notice (Impressum).\n\n` +
+      `#### 2. Static Hosting & Server Log Files\n` +
+      `When accessing this static website, the web server automatically collects and temporarily stores technical connection data in server log files:\n` +
+      `- IP address (anonymized where applicable)\n` +
+      `- Date and time of access\n` +
+      `- Name and URL of the retrieved resource\n` +
+      `- Data volume transmitted and HTTP status code\n` +
+      `- Browser type and operating system\n\n` +
+      `The legal basis for this processing is our legitimate interest in the secure and reliable operation of the website (Art. 6(1)(f) GDPR).\n\n` +
+      `#### 3. No Tracking Cookies & No User Tracking\n` +
+      `This website uses **zero tracking cookies**, advertising cookies, or analytics services (such as Google Analytics). No user behavior profiles are created.\n\n` +
+      `#### 4. Client-side Local Storage\n` +
+      `To remember your preferred language selection, your browser's \`localStorage\` is used. No personal identifiers are stored or transmitted to our servers.\n\n` +
+      `#### 5. Web Fonts (Google Fonts)\n` +
+      `Google Fonts are referenced for typography. Loading fonts establishes a technical connection to Google servers.\n\n` +
+      `#### 6. Your Rights\n` +
+      `You have the right under the GDPR (Articles 15–21) to request access to, rectification, erasure, or restriction of processing of your personal data.`;
+
+    const fr = `### Politique de Confidentialité\n\n` +
+      `La protection de vos données personnelles est une priorité. Voici les informations relatives au traitement des données lors de l'utilisation de cette archive PechaKucha.\n\n` +
+      `#### 1. Responsable du traitement\n` +
+      `Le responsable du traitement des données est la personne ou entité mentionnée dans les mentions légales.\n\n` +
+      `#### 2. Hébergement statique et journaux de serveur\n` +
+      `Lors de la consultation de ce site statique, le serveur enregistre automatiquement des données techniques de connexion (adresse IP anonymisée, date/heure, fichiers consultés). Base juridique : Art. 6(1)(f) RGPD.\n\n` +
+      `#### 3. Absence de cookies de suivi\n` +
+      `Ce site n'utilise **aucun cookie de suivi**, ni outil d'analyse publicitaire.\n\n` +
+      `#### 4. Stockage local (localStorage)\n` +
+      `Le choix de la langue d'affichage est conservé localement dans votre navigateur (\`localStorage\`) sans transfert de données personnelles vers nos serveurs.\n\n` +
+      `#### 5. Vos droits\n` +
+      `Conformément au RGPD (articles 15 à 21), vous disposez d'un droit d'accès, de rectification et d'effacement de vos données personnelles.`;
+
+    const es = `### Política de Privacidad\n\n` +
+      `La protección de sus datos personales es fundamental para nosotros. A continuación, le informamos sobre el tratamiento de datos en este archivo PechaKucha.\n\n` +
+      `#### 1. Responsable del tratamiento\n` +
+      `El responsable del tratamiento de los datos es la persona o entidad indicada en el Aviso Legal.\n\n` +
+      `#### 2. Alojamiento estático y registros del servidor\n` +
+      `Al acceder a este sitio web estático, el servidor registra de forma automática datos técnicos de conexión (dirección IP anonimizada, fecha y hora, archivos solicitados). Base legal: Art. 6(1)(f) RGPD.\n\n` +
+      `#### 3. Sin cookies de seguimiento\n` +
+      `Este sitio web **no utiliza cookies de seguimiento**, publicidad ni herramientas analíticas como Google Analytics.\n\n` +
+      `#### 4. Almacenamiento local (localStorage)\n` +
+      `Para recordar su preferencia de idioma, se utiliza el almacenamiento local del navegador (\`localStorage\`) sin almacenar datos personales en el servidor.\n\n` +
+      `#### 5. Derechos del usuario\n` +
+      `De conformidad con el RGPD (artículos 15 a 21), usted tiene derecho a solicitar el acceso, rectificación o supresión de sus datos personales.`;
+
+    return { de, en, fr, es };
+  }
+
+  _generateAboutTexts(siteName) {
+    const name = siteName || 'PechaKucha Archive';
+
+    const de = `### Über ${name}\n\n` +
+      `Willkommen im PechaKucha-Vortragsarchiv!\n\n` +
+      `PechaKucha (japanisch für „Geplauder“) ist ein weltweites Präsentationsformat: **20 Bilder × 20 Sekunden**. Jeder Vortragende zeigt 20 Folien, die jeweils exakt 20 Sekunden lang automatisch wechseln (Gesamtlänge: 6 Minuten und 40 Sekunden).\n\n` +
+      `Dieses Archiv bewahrt die kreativen, inspirierenden und vielfältigen Vorträge unserer lokalen PechaKucha-Nächte und macht sie jederzeit abrufbar.\n\n` +
+      `#### Mitwirkende & Credits\n` +
+      `- **Veranstalter & Kuration:** PechaKucha Team\n` +
+      `- **Aufnahmen & Medien:** Mit freundlicher Genehmigung der Vortragenden und Fotografen.`;
+
+    const en = `### About ${name}\n\n` +
+      `Welcome to the PechaKucha Presentation Archive!\n\n` +
+      `PechaKucha (Japanese for "chit-chat") is a global presentation format: **20 images × 20 seconds**. Each presenter shows 20 slides, advancing automatically every 20 seconds (total duration: 6 minutes 40 seconds).\n\n` +
+      `This archive preserves the creative, inspiring, and diverse talks presented at our local PechaKucha events, making them accessible to audiences everywhere.\n\n` +
+      `#### Credits & Acknowledgements\n` +
+      `- **Organizers & Curation:** PechaKucha Team\n` +
+      `- **Recordings & Media:** Courtesy of the respective presenters and creators.`;
+
+    const fr = `### À propos de ${name}\n\n` +
+      `Bienvenue dans les archives de présentations PechaKucha !\n\n` +
+      `PechaKucha est un format de présentation dynamique : **20 images × 20 secondes**. Chaque intervenant dispose de 20 diapositives qui défilent automatiquement toutes les 20 secondes (durée totale : 6 minutes et 40 secondes).\n\n` +
+      `Cette archive rassemble les présentations inspirantes présentées lors de nos soirées PechaKucha.\n\n` +
+      `#### Crédits\n` +
+      `- **Organisation & Curation :** Équipe PechaKucha\n` +
+      `- **Enregistrements :** Avec l'aimable autorisation des intervenants.`;
+
+    const es = `### Acerca de ${name}\n\n` +
+      `¡Bienvenido al archivo de presentaciones PechaKucha!\n\n` +
+      `PechaKucha es un formato de presentación dinámico: **20 imágenes × 20 segundos**. Cada ponente expone 20 diapositivas que avanzan automáticamente cada 20 segundos (duración total: 6 minutos y 40 segundos).\n\n` +
+      `Este archivo recopila las charlas creativas e inspiradoras de nuestros eventos PechaKucha para disfrutarlas en cualquier momento.\n\n` +
+      `#### Créditos\n` +
+      `- **Organización y Comisariado:** Equipo PechaKucha\n` +
+      `- **Grabaciones y Fotografías:** Cortesía de los ponentes y autores.`;
+
+    return { de, en, fr, es };
+  }
+
+  switchSettingsTab(targetTabId) {
+    document.querySelectorAll('.settings-tab-btn').forEach(b => {
+      const isTarget = b.getAttribute('data-tab') === targetTabId;
+      b.classList.toggle('active', isTarget);
+      this._updateTabIndicator(b, isTarget, !this.isSettingsPanelCollapsed);
+    });
+
+    document.querySelectorAll('.settings-tab-pane').forEach(pane => {
+      pane.classList.toggle('hidden', pane.id !== targetTabId);
+    });
+  }
+
+  toggleSettingsPanel() {
+    if (this.isSettingsPanelCollapsed) {
+      this.expandSettingsPanel();
+    } else {
+      this.collapseSettingsPanel();
+    }
+  }
+
+  collapseSettingsPanel() {
+    this.isSettingsPanelCollapsed = true;
+    if (this.archiveSettingsCard) {
+      this.archiveSettingsCard.classList.add('collapsed');
+    }
+    if (this.settingsTabsBar) {
+      this.settingsTabsBar.classList.add('panel-collapsed');
+    }
+    this._updateAllTabIndicators();
+  }
+
+  expandSettingsPanel() {
+    this.isSettingsPanelCollapsed = false;
+    if (this.archiveSettingsCard) {
+      this.archiveSettingsCard.classList.remove('collapsed');
+    }
+    if (this.settingsTabsBar) {
+      this.settingsTabsBar.classList.remove('panel-collapsed');
+    }
+    this._updateAllTabIndicators();
+  }
+
+  _updateAllTabIndicators() {
+    document.querySelectorAll('.settings-tab-btn').forEach(btn => {
+      const isActive = btn.classList.contains('active');
+      this._updateTabIndicator(btn, isActive, !this.isSettingsPanelCollapsed);
+    });
+  }
+
+  _updateTabIndicator(btn, isActive, isExpanded) {
+    const icon = btn.querySelector('.tab-indicator-icon');
+    if (!icon) return;
+
+    if (isActive && isExpanded) {
+      // Active & Expanded: Chevron points UP (click to collapse)
+      icon.innerHTML = '<polyline points="18 15 12 9 6 15"></polyline>';
+      icon.classList.remove('indicator-down');
+      icon.classList.add('indicator-up');
+      btn.setAttribute('aria-expanded', 'true');
+      btn.setAttribute('title', 'Active section — Click to collapse settings panel');
+    } else {
+      // Inactive OR Collapsed: Chevron points DOWN (click to open / expand)
+      icon.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
+      icon.classList.remove('indicator-up');
+      icon.classList.add('indicator-down');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('title', isActive 
+        ? 'Settings panel collapsed — Click to expand' 
+        : 'Switch to section and expand');
+    }
+  }
+
+  showToast(msg) {
+    if (!this.toastSave) return;
+    this.toastMessage.textContent = msg;
+    this.toastSave.classList.remove('hidden');
+
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.toastSave.classList.add('hidden');
+    }, 3500);
+  }
+
+  _escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+}
+
+// Global initialization
+document.addEventListener('DOMContentLoaded', () => {
+  window.managerApp = new PKArchiveManagerApp();
+});
