@@ -1,0 +1,5 @@
+# Optional dependencies for PechaKucha 20x20 Presentation Tools (PK-Tools)
+# Note: PK-Tools works 100% out of the box with standard Python 3.8+ without any packages.
+# The package below is only needed if you want automatic spoken language detection via AI.
+
+faster-whisper>=1.0.0

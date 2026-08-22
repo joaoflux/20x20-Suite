@@ -24,21 +24,47 @@ A lightweight, modern, 100% static web application suite for presenting, importi
 
 ---
 
-## Quick Start (Running Locally)
+## Requirements
 
-Start the local server with full audio streaming (HTTP 206 byte-ranges) and Importer REST API support:
+PK-Tools is designed to work **100% out of the box** with zero mandatory package installations.
 
-```bash
-# Start server on http://localhost:8000
-python3 scripts/serve.py
-```
-*(or `python3 scripts/importer_server.py`)*
+### Core Requirements (Out-of-the-Box)
+- **Python 3.8+** (Standard Library only) — Pre-installed on macOS and modern Linux distributions; standard installer for Windows.
+- **Modern Web Browser** — Chrome, Safari, Firefox, Edge.
+- **No Node.js or npm** — No build tools, bundlers, or package manager setups.
+- **No Database** — Uses lightweight static JSON files and filesystem directory structures.
+- **SFTP / FTPS Publishing** — Uses Python's built-in `ftplib` and standard system `sftp` (pre-installed on macOS/Linux).
 
-Then open in your browser:
-- **Tools Landing Hub**: `http://localhost:8000/index.html`
-- **Live Event Stage Player**: `http://localhost:8000/eventPlayer.html`
-- **Importer Application**: `http://localhost:8000/importer.html`
-- **Archive Manager**: `http://localhost:8000/manager.html`
+### Optional Requirements
+- **AI Spoken Language Detection** (`faster-whisper`):
+  If you want the Importer and Archive Manager to automatically identify the spoken language of talks from their audio files using neural speech recognition:
+  ```bash
+  pip install faster-whisper
+  ```
+  *(If omitted, all other features work normally, and talk languages can be selected manually in the UI).*
+
+---
+
+## Quick Start & Installation
+
+1. **Clone or copy** the `PK-Tools` directory anywhere on your system:
+   ```bash
+   git clone https://github.com/joaoflux/PK-Tools.git
+   cd PK-Tools
+   ```
+
+2. **Start the local server**:
+   ```bash
+   # Starts server on http://localhost:8000 with byte-range audio streaming
+   python3 scripts/serve.py
+   ```
+   *(or `python3 scripts/importer_server.py`)*
+
+3. **Open in your browser**:
+   - **Tools Landing Hub**: `http://localhost:8000/index.html`
+   - **Live Event Stage Player**: `http://localhost:8000/eventPlayer.html`
+   - **Archive Importer**: `http://localhost:8000/importer.html`
+   - **Archive Manager**: `http://localhost:8000/manager.html`
 
 ---
 
