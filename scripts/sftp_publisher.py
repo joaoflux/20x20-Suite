@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 PechaKucha Remote Publisher & Synchronization Engine.
-Supports SFTP (SSH), FTP, and FTPS with automatic rsync / native SFTP fallback,
-incremental delta sync, SSH_ASKPASS non-interactive authentication,
+Supports SFTP (SSH), FTP, and FTPS with native SFTP batch mode,
+SSH_ASKPASS non-interactive authentication, directory replication,
 and real-time activity log streaming.
 """
 
@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import uuid
+import json
 import socket
 import ftplib
 import tempfile
@@ -37,16 +38,14 @@ _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
 
 def _create_askpass_script(password):
     """
-    Creates a secure temporary askpass executable script for OpenSSH.
-    Returns the file path.
+    Creates a secure temporary askpass executable script using Python and JSON encoding.
+    Ensures 100% fidelity for any arbitrary characters (quotes, backslashes, UTF-8 symbols).
     """
-    f = tempfile.NamedTemporaryFile("w", delete=False, suffix=".sh")
-    f.write("#!/bin/sh\n")
-    safe_pass = (password or "").replace("'", "'\\''")
-    f.write(f"echo '{safe_pass}'\n")
+    f = tempfile.NamedTemporaryFile("w", delete=False, suffix=".py")
+    f.write(f"#!/usr/bin/env python3\nimport json\nprint({json.dumps(password or '')})\n")
     f.close()
     try:
-        os.chmod(f.name, 0o700)
+        os.chmod(f.name, 0o755)
     except Exception:
         pass
     return f.name
@@ -92,7 +91,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             port = 21 if protocol in ("ftp", "ftps") else 22
 
     username = (username or "").strip()
-    remote_path = (remote_path or "").strip() or "/"
+    remote_path = (remote_path or "").strip() or "."
 
     # 1. Test TCP Reachability
     try:
@@ -133,7 +132,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             if remote_exists:
                 msg += f"\nTarget folder '{remote_path}' exists and is accessible."
             else:
-                msg += f"\nTarget folder '{remote_path}' will be automatically created during sync."
+                msg += f"\nTarget folder '{remote_path}' will be created during synchronization."
 
             return {
                 "success": True,
@@ -192,14 +191,12 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
                     pass
             return {"success": False, "error": f"SFTP Authentication failed: {str(e)}"}
 
-    # 4. Native SFTP / SSH Authentication test with SSH_ASKPASS
+    # 4. Native SFTP Authentication test with OpenSSH and SSH_ASKPASS
     sftp_bin = shutil.which("sftp")
-    ssh_bin = shutil.which("ssh")
     if sftp_bin:
         askpass_path = _create_askpass_script(password)
         env = _get_ssh_env(askpass_path)
         
-        # Test using sftp batch "help" or "pwd"
         with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt") as bf:
             bf.write("pwd\nquit\n")
             batch_file = bf.name
@@ -209,8 +206,10 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             sftp_bin,
             "-b", batch_file,
             "-P", str(port),
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "ConnectTimeout=8",
+            "-o", "BatchMode=no",
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "ConnectTimeout=10",
             "-o", "NumberOfPasswordPrompts=1",
             "-o", "ServerAliveInterval=10",
         ]
@@ -257,7 +256,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
 
 def start_sync_job(base_dir, archive_slug, host, port=None, username="", password="", key_path="", remote_path="", options=None):
     """
-    Spawns an asynchronous background sync job to deploy archives/<slug>/ to remote SFTP or FTP destination.
+    Spawns an asynchronous background sync job to deploy archives/<slug>/ to remote destination.
     """
     options = options or {}
     slug_clean = (archive_slug or "").strip()
@@ -344,7 +343,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                     job["logs"] = job["logs"][-300:]
 
     try:
-        log(f"Starting {protocol.upper()} deployment of '{slug}' to {username}@{host}:{port}{remote_path}...")
+        log(f"Starting {protocol.upper()} deployment of '{slug}' to {username}@{host}:{port} -> {remote_path}...")
         
         # Scan local directory to collect files
         local_files = []
@@ -380,7 +379,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
         elif HAS_PARAMIKO:
             _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, delete_remote, log)
         else:
-            _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, delete_remote, log)
+            _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, log)
 
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
@@ -405,12 +404,11 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["endTime"] = time.time()
 
 
-def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, delete_remote, log):
+def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, log):
     """
-    Executes file transfer using native SFTP batch mode (universally supported by all SFTP hosts),
-    with automatic rsync delta acceleration if available.
+    Executes file transfer using native SFTP batch mode with SSH_ASKPASS automation.
+    Compatible with all standard SFTP web hosting environments.
     """
-    # First, try native sftp batch mode which is 100% compatible with all SFTP accounts
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
         raise RuntimeError("No native 'sftp' binary found on host system.")
@@ -419,29 +417,20 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
     env = _get_ssh_env(askpass_path)
 
     try:
-        log("Preparing SFTP transfer batch...")
         remote_clean = remote_path.rstrip("/").replace("\\", "/")
         if not remote_clean:
             remote_clean = "."
 
+        log(f"Preparing SFTP upload commands for {len(local_files)} files...")
+
         # Build directory creation hierarchy
         lines = []
         
-        # Ensure ancestor directories
-        if remote_clean.startswith("/"):
-            parts = [p for p in remote_clean.split("/") if p]
-            cur = ""
-            for p in parts:
-                cur += "/" + p
-                lines.append(f'-mkdir "{cur}"')
-        else:
-            parts = [p for p in remote_clean.split("/") if p]
-            cur = ""
-            for p in parts:
-                cur = os.path.join(cur, p) if cur else p
-                lines.append(f'-mkdir "{cur}"')
+        # Ensure remote target directory
+        if remote_clean not in (".", "/"):
+            lines.append(f'-mkdir "{remote_clean}"')
 
-        # Collect and create all subdirectories (audio, slides, css, js, data)
+        # Collect subdirectories (audio, slides, css, js, data)
         subdirs = set()
         for item in local_files:
             rel_dir = os.path.dirname(item["rel"]).replace("\\", "/")
@@ -453,17 +442,21 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
                     subdirs.add(c_dir)
 
         for d in sorted(subdirs):
-            full_rem_dir = f"{remote_clean}/{d}"
+            if remote_clean not in (".", "/"):
+                full_rem_dir = f"{remote_clean}/{d}"
+            else:
+                full_rem_dir = d
             lines.append(f'-mkdir "{full_rem_dir}"')
 
         # Add put commands for all files
         for item in local_files:
             src = item["full"]
-            dst = f"{remote_clean}/{item['rel']}".replace("\\", "/")
-            if dry_run:
-                # In dry run mode, don't execute put
-                continue
-            lines.append(f'put "{src}" "{dst}"')
+            if remote_clean not in (".", "/"):
+                dst = f"{remote_clean}/{item['rel']}".replace("\\", "/")
+            else:
+                dst = item["rel"].replace("\\", "/")
+            if not dry_run:
+                lines.append(f'put "{src}" "{dst}"')
 
         lines.append("quit\n")
 
@@ -472,11 +465,11 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
             batch_file = bf.name
 
         if dry_run:
-            log(f"🧪 DRY RUN: Checked {len(local_files)} files for deployment to {remote_clean}/.")
-            for item in local_files[:20]:
+            log(f"🧪 DRY RUN: Verified {len(local_files)} files for deployment to {remote_clean}/.")
+            for item in local_files[:15]:
                 log(f"[DRY-RUN] Would upload: {item['rel']} ({item['size']/1024:.1f} KB)")
-            if len(local_files) > 20:
-                log(f"[DRY-RUN] ... and {len(local_files)-20} more files.")
+            if len(local_files) > 15:
+                log(f"[DRY-RUN] ... and {len(local_files)-15} more files.")
             return
 
         target = f"{username}@{host}" if username else host
@@ -484,7 +477,9 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
             sftp_bin,
             "-b", batch_file,
             "-P", str(port),
-            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "BatchMode=no",
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null",
             "-o", "ConnectTimeout=15",
             "-o", "NumberOfPasswordPrompts=1",
             "-o", "ServerAliveInterval=15",
@@ -496,7 +491,7 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
             
         cmd.append(target)
 
-        log(f"Connecting via SFTP and transferring {len(local_files)} files...")
+        log(f"Connecting via SFTP to {target} (port {port})...")
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -508,14 +503,15 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
 
         files_uploaded = 0
         uploaded_bytes = 0
+        all_output = []
 
-        # Mapping for progress tracking
         file_map = {os.path.basename(item["rel"]): item for item in local_files}
 
         for line in proc.stdout:
             line_str = line.strip()
             if not line_str:
                 continue
+            all_output.append(line_str)
 
             with _PUBLISH_LOCK:
                 job = _PUBLISH_JOBS.get(job_id)
@@ -526,7 +522,7 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
 
             if "Uploading" in line_str or "put " in line_str:
                 files_uploaded += 1
-                base = os.path.basename(line_str.split()[-1])
+                base = os.path.basename(line_str.split()[-1].strip('"\''))
                 matched = file_map.get(base)
                 if matched:
                     uploaded_bytes += matched["size"]
@@ -551,7 +547,8 @@ def _sync_with_native_sftp_or_rsync(job_id, local_dir, local_files, total_bytes,
             os.remove(batch_file)
 
         if proc.returncode != 0 and not (job and job.get("cancelRequested")):
-            raise RuntimeError(f"SFTP transfer failed with exit code {proc.returncode}")
+            err_summary = "\n".join(all_output[-6:]) if all_output else f"Exit code {proc.returncode}"
+            raise RuntimeError(f"SFTP failed (code {proc.returncode}):\n{err_summary}")
 
     finally:
         if askpass_path and os.path.exists(askpass_path):
