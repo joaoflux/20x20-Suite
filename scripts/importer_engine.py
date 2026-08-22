@@ -478,6 +478,34 @@ def check_archive_exists(base_dir, file_name_or_slug):
     }
 
 
+def get_directory_size_bytes(path):
+    """Calculates total size on disk in bytes and file count for a directory."""
+    total_size = 0
+    file_count = 0
+    if not os.path.exists(path):
+        return 0, 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            fp = os.path.join(root, f)
+            if not os.path.islink(fp):
+                try:
+                    total_size += os.path.getsize(fp)
+                    file_count += 1
+                except OSError:
+                    pass
+    return total_size, file_count
+
+
+def format_bytes_human(size_bytes):
+    """Converts bytes to human readable format (KB, MB, GB)."""
+    s = float(size_bytes)
+    for unit in ['B', 'KB', 'MB', 'GB']:
+        if s < 1024.0:
+            return f"{s:.1f} {unit}"
+        s /= 1024.0
+    return f"{s:.1f} TB"
+
+
 def get_archive_detail(base_dir, slug):
     """
     Fetches full archive data tree and verifies existence of media files on disk.
@@ -582,9 +610,13 @@ def get_archive_detail(base_dir, slug):
         data["defaultLanguage"] = data.get("defaultLanguage", "en")
         data["showMissingAudioIndicator"] = data.get("showMissingAudioIndicator", True)
         data["pages"] = data.get("pages", {})
+        disk_size_bytes, file_count = get_directory_size_bytes(target_dir)
         data["totalEvents"] = len(events)
         data["totalTalks"] = total_talks
         data["totalSlides"] = total_slides
+        data["diskSizeBytes"] = disk_size_bytes
+        data["diskSizeFormatted"] = format_bytes_human(disk_size_bytes)
+        data["fileCount"] = file_count
         data["archiveSlug"] = slug_clean
         data["fileName"] = f"{slug_clean}.html"
         data["url"] = f"/archives/{slug_clean}/index.html"
@@ -810,6 +842,8 @@ def save_archive_data(base_dir, payload):
             with open(redirect_file, "w", encoding="utf-8") as f:
                 f.write(redirect_html)
 
+        disk_size_bytes, file_count = get_directory_size_bytes(target_dir)
+
         return {
             "success": True,
             "archiveSlug": slug,
@@ -819,6 +853,9 @@ def save_archive_data(base_dir, payload):
             "totalEvents": len(visible_events),
             "totalTalks": total_talks,
             "totalSlides": total_slides,
+            "diskSizeBytes": disk_size_bytes,
+            "diskSizeFormatted": format_bytes_human(disk_size_bytes),
+            "fileCount": file_count,
             "url": f"/archives/{slug}/index.html"
         }
     except Exception as e:

@@ -103,11 +103,88 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": f"Failed to get detection progress: {str(e)}"}, status=500)
             return
 
+        elif parsed.path == "/api/publish/status" or parsed.path == "/api/publish-progress":
+            params = urllib.parse.parse_qs(parsed.query)
+            job_id = params.get("jobId", [""])[0]
+            try:
+                try:
+                    import scripts.sftp_publisher as publisher
+                except ModuleNotFoundError:
+                    import sftp_publisher as publisher
+                result = publisher.get_sync_job_progress(job_id)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to get publish status: {str(e)}"}, status=500)
+            return
+
         super().do_GET()
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/detect-languages":
+        if parsed.path == "/api/publish/test-connection":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                try:
+                    import scripts.sftp_publisher as publisher
+                except ModuleNotFoundError:
+                    import sftp_publisher as publisher
+                result = publisher.test_sftp_connection(
+                    host=data.get("host", ""),
+                    port=data.get("port", 22),
+                    username=data.get("username", ""),
+                    password=data.get("password", ""),
+                    key_path=data.get("keyPath", ""),
+                    remote_path=data.get("remotePath", "")
+                )
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to test connection: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/publish/sync":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                try:
+                    import scripts.sftp_publisher as publisher
+                except ModuleNotFoundError:
+                    import sftp_publisher as publisher
+                result = publisher.start_sync_job(
+                    base_dir=BASE_DIR,
+                    archive_slug=data.get("archiveSlug", ""),
+                    host=data.get("host", ""),
+                    port=data.get("port", 22),
+                    username=data.get("username", ""),
+                    password=data.get("password", ""),
+                    key_path=data.get("keyPath", ""),
+                    remote_path=data.get("remotePath", ""),
+                    options=data.get("options", {})
+                )
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to start sync: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/publish/cancel":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                job_id = data.get("jobId", "")
+                try:
+                    import scripts.sftp_publisher as publisher
+                except ModuleNotFoundError:
+                    import sftp_publisher as publisher
+                result = publisher.cancel_sync_job(job_id)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to cancel sync: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/detect-languages":
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:

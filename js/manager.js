@@ -45,6 +45,7 @@ class PKArchiveManagerApp {
     this.editorShowMissingAudio = document.getElementById('editor-show-missing-audio');
     this.editorSlugPath = document.getElementById('editor-slug-path');
     this.editorStatsSummary = document.getElementById('editor-stats-summary');
+    this.editorSizeSummary = document.getElementById('editor-size-summary');
     this.editorStatsHeading = document.getElementById('editor-stats-heading');
     this.editorTotalBadge = document.getElementById('editor-total-badge');
     this.editorSaveStatus = document.getElementById('editor-save-status');
@@ -90,6 +91,32 @@ class PKArchiveManagerApp {
     this.currentDetectJobId = null;
     this.detectPollTimer = null;
     this.latestDetectionResults = null;
+
+    // Publish & SFTP Elements
+    this.publishSftpHost = document.getElementById('publish-sftp-host');
+    this.publishSftpPort = document.getElementById('publish-sftp-port');
+    this.publishRemotePath = document.getElementById('publish-remote-path');
+    this.publishSftpUser = document.getElementById('publish-sftp-user');
+    this.publishSftpPassword = document.getElementById('publish-sftp-password');
+    this.publishPublicUrl = document.getElementById('publish-public-url');
+    this.publishOptDiff = document.getElementById('publish-opt-diff');
+    this.publishOptDelete = document.getElementById('publish-opt-delete');
+    this.publishOptDryRun = document.getElementById('publish-opt-dryrun');
+    this.btnPublishTestConn = document.getElementById('btn-publish-test-conn');
+    this.btnPublishSync = document.getElementById('btn-publish-sync');
+    this.modalPublishSync = document.getElementById('modal-publish-sync');
+    this.btnClosePublishModal = document.getElementById('btn-close-publish-modal');
+    this.btnDonePublishModal = document.getElementById('btn-done-publish-modal');
+    this.btnCancelPublishJob = document.getElementById('btn-cancel-publish-job');
+    this.btnOpenPublishedUrl = document.getElementById('btn-open-published-url');
+    this.publishProgressStatus = document.getElementById('publish-progress-status');
+    this.publishProgressPercent = document.getElementById('publish-progress-percent');
+    this.publishProgressBar = document.getElementById('publish-progress-bar');
+    this.publishProgressDetail = document.getElementById('publish-progress-detail');
+    this.publishProgressCount = document.getElementById('publish-progress-count');
+    this.publishLogStream = document.getElementById('publish-log-stream');
+    this.currentPublishJobId = null;
+    this._publishPollTimer = null;
   }
 
   bindEvents() {
@@ -186,6 +213,36 @@ class PKArchiveManagerApp {
     if (this.btnApplyDetection) {
       this.btnApplyDetection.addEventListener('click', () => this.applyDetectionResults());
     }
+
+    // SFTP Publish & Sync Events
+    if (this.btnPublishTestConn) {
+      this.btnPublishTestConn.addEventListener('click', () => this.testPublishConnection());
+    }
+    if (this.btnPublishSync) {
+      this.btnPublishSync.addEventListener('click', () => this.startPublishSync());
+    }
+    if (this.btnClosePublishModal) {
+      this.btnClosePublishModal.addEventListener('click', () => this.closePublishModal());
+    }
+    if (this.btnDonePublishModal) {
+      this.btnDonePublishModal.addEventListener('click', () => this.closePublishModal());
+    }
+    if (this.btnCancelPublishJob) {
+      this.btnCancelPublishJob.addEventListener('click', () => this.cancelPublishSync());
+    }
+    
+    // Auto-save SFTP inputs to localStorage
+    const pubInputs = [
+      this.publishSftpHost, this.publishSftpPort, this.publishRemotePath,
+      this.publishSftpUser, this.publishSftpPassword, this.publishPublicUrl,
+      this.publishOptDiff, this.publishOptDelete, this.publishOptDryRun
+    ];
+    pubInputs.forEach(input => {
+      if (input) {
+        input.addEventListener('change', () => this._savePublishConfig());
+        input.addEventListener('input', () => this._savePublishConfig());
+      }
+    });
 
     const launchHandler = () => {
       if (this.currentArchive && this.currentArchive.archiveSlug) {
@@ -864,7 +921,8 @@ class PKArchiveManagerApp {
       if (el) el.value = (aboutText[l] && aboutText[l].trim()) ? aboutText[l] : (defaultAboutTexts[l] || '');
     });
 
-    this.editorSlugPath.textContent = `archives/${arc.archiveSlug}/index.html`;
+    this.editorSlugPath.textContent = `archives/${arc.archiveSlug}/`;
+    this._loadPublishConfig(arc.archiveSlug);
     this._updateEditorStatsSummary();
     this.editorSaveStatus.innerHTML = `<span style="color: #10b981;">✓ All changes saved</span>`;
 
@@ -1261,6 +1319,7 @@ class PKArchiveManagerApp {
     const visibleTalks = events.filter(e => !e.hidden && e.included !== false)
       .flatMap(e => (e.talks || []).filter(t => !t.hidden && t.included !== false));
     const totalSlides = visibleTalks.reduce((sum, t) => sum + (t.slideCount || 20), 0);
+    const visibleTalksWithAudio = visibleTalks.filter(t => t.hasAudio || t.audio);
 
     let summaryText = `${totalEvents} Events • ${allTalks.length} Talks • ${totalSlides} Slides`;
     if (visibleEvents < totalEvents || visibleTalks.length < allTalks.length) {
@@ -1275,6 +1334,19 @@ class PKArchiveManagerApp {
       this.editorTotalBadge.textContent = (visibleTalks.length < allTalks.length)
         ? `${visibleTalks.length}/${allTalks.length} Talks (${totalEvents} Events)`
         : `${allTalks.length} Talks in ${totalEvents} Events`;
+    }
+
+    if (this.editorSizeSummary) {
+      // Estimate: ~6.5 MB per audio recording, ~220 KB per slide image, ~0.6 MB code/styles/metadata
+      const estAudioMb = visibleTalksWithAudio.length * 6.5;
+      const estSlidesMb = (totalSlides * 0.22);
+      const estTotalMb = (estAudioMb + estSlidesMb + 0.6).toFixed(1);
+      
+      let sizeInfo = `📦 Estimated transfer size: <strong style="color: #fff;">~${estTotalMb} MB</strong> (${visibleTalks.length} active talks • ~${estSlidesMb.toFixed(1)} MB slides • ~${estAudioMb.toFixed(1)} MB audio)`;
+      if (this.currentArchive && this.currentArchive.diskSizeFormatted) {
+        sizeInfo = `📦 On-disk size: <strong style="color: #fff;">${this.currentArchive.diskSizeFormatted}</strong> (${this.currentArchive.fileCount || 0} files) &bull; Estimated active: <strong style="color: #fff;">~${estTotalMb} MB</strong>`;
+      }
+      this.editorSizeSummary.innerHTML = sizeInfo;
     }
   }
 
@@ -1393,6 +1465,10 @@ class PKArchiveManagerApp {
 
       const result = await response.json();
 
+      if (result && result.diskSizeFormatted) {
+        this.currentArchive.diskSizeFormatted = result.diskSizeFormatted;
+        this.currentArchive.fileCount = result.fileCount;
+      }
       this.currentArchive.theme = themeStyle;
       this.currentArchive.colorScheme = colorScheme;
       this.currentArchive.pages = pagesPayload;
@@ -1932,6 +2008,277 @@ class PKArchiveManagerApp {
     this._toastTimer = setTimeout(() => {
       this.toastSave.classList.add('hidden');
     }, 3500);
+  }
+
+  // ==========================================
+  // SFTP PUBLISH & SYNCHRONIZATION METHODS
+  // ==========================================
+
+  _loadPublishConfig(slug) {
+    if (!slug) return;
+    const raw = localStorage.getItem(`pk_pub_cfg_${slug}`) || localStorage.getItem('pk_pub_cfg_default');
+    if (!raw) {
+      if (this.publishRemotePath) {
+        this.publishRemotePath.value = `/var/www/html/archives/${slug}/`;
+      }
+      return;
+    }
+    try {
+      const cfg = JSON.parse(raw);
+      if (this.publishSftpHost && cfg.host) this.publishSftpHost.value = cfg.host;
+      if (this.publishSftpPort) this.publishSftpPort.value = cfg.port || '22';
+      if (this.publishRemotePath) this.publishRemotePath.value = cfg.remotePath || `/var/www/html/archives/${slug}/`;
+      if (this.publishSftpUser && cfg.username) this.publishSftpUser.value = cfg.username;
+      if (this.publishSftpPassword && cfg.password) this.publishSftpPassword.value = cfg.password;
+      if (this.publishPublicUrl && cfg.publicUrl) this.publishPublicUrl.value = cfg.publicUrl;
+      if (this.publishOptDiff && typeof cfg.incremental === 'boolean') this.publishOptDiff.checked = cfg.incremental;
+      if (this.publishOptDelete && typeof cfg.deleteRemote === 'boolean') this.publishOptDelete.checked = cfg.deleteRemote;
+      if (this.publishOptDryRun && typeof cfg.dryRun === 'boolean') this.publishOptDryRun.checked = cfg.dryRun;
+    } catch (e) {
+      console.warn('Error loading publish config from localStorage:', e);
+    }
+  }
+
+  _savePublishConfig() {
+    if (!this.currentArchive) return;
+    const slug = this.currentArchive.archiveSlug;
+    const cfg = {
+      host: this.publishSftpHost ? this.publishSftpHost.value.trim() : '',
+      port: this.publishSftpPort ? this.publishSftpPort.value.trim() : '22',
+      remotePath: this.publishRemotePath ? this.publishRemotePath.value.trim() : '',
+      username: this.publishSftpUser ? this.publishSftpUser.value.trim() : '',
+      password: this.publishSftpPassword ? this.publishSftpPassword.value : '',
+      publicUrl: this.publishPublicUrl ? this.publishPublicUrl.value.trim() : '',
+      incremental: this.publishOptDiff ? this.publishOptDiff.checked : true,
+      deleteRemote: this.publishOptDelete ? this.publishOptDelete.checked : false,
+      dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false
+    };
+    try {
+      localStorage.setItem(`pk_pub_cfg_${slug}`, JSON.stringify(cfg));
+      // Save global host/port/user template
+      if (cfg.host || cfg.username) {
+        localStorage.setItem('pk_pub_cfg_default', JSON.stringify({
+          host: cfg.host,
+          port: cfg.port,
+          username: cfg.username,
+          password: cfg.password
+        }));
+      }
+    } catch (e) {
+      console.warn('Error saving publish config to localStorage:', e);
+    }
+  }
+
+  async testPublishConnection() {
+    this._savePublishConfig();
+    const host = this.publishSftpHost ? this.publishSftpHost.value.trim() : '';
+    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || 22 : 22;
+    const username = this.publishSftpUser ? this.publishSftpUser.value.trim() : '';
+    const password = this.publishSftpPassword ? this.publishSftpPassword.value : '';
+    const remotePath = this.publishRemotePath ? this.publishRemotePath.value.trim() : '';
+
+    if (!host) {
+      alert('Please enter the SFTP Host / Server address.');
+      if (this.publishSftpHost) this.publishSftpHost.focus();
+      return;
+    }
+
+    const btn = this.btnPublishTestConn;
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span>⏳ Testing Connection...</span>`;
+    }
+
+    try {
+      const resp = await fetch('/api/publish/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host, port, username, password, remotePath })
+      });
+      const result = await resp.json();
+      if (result.success) {
+        this.showToast('✓ SFTP Connection Successful!');
+        alert(`✓ Connection Succeeded!\n\n${result.message || 'Server is reachable and responding.'}`);
+      } else {
+        alert(`❌ Connection Test Failed:\n\n${result.error || 'Unknown error'}`);
+      }
+    } catch (err) {
+      alert(`❌ Network error while testing connection:\n${err.message}`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  async startPublishSync() {
+    if (!this.currentArchive) return;
+    this._savePublishConfig();
+
+    const host = this.publishSftpHost ? this.publishSftpHost.value.trim() : '';
+    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || 22 : 22;
+    const username = this.publishSftpUser ? this.publishSftpUser.value.trim() : '';
+    const password = this.publishSftpPassword ? this.publishSftpPassword.value : '';
+    const remotePath = this.publishRemotePath ? this.publishRemotePath.value.trim() : '';
+    const publicUrl = this.publishPublicUrl ? this.publishPublicUrl.value.trim() : '';
+
+    if (!host) {
+      alert('Please enter the SFTP Host / Server address in the Publish settings.');
+      if (this.publishSftpHost) this.publishSftpHost.focus();
+      return;
+    }
+
+    // Open Modal and reset UI
+    if (this.modalPublishSync) {
+      this.modalPublishSync.classList.remove('hidden');
+    }
+    if (this.publishProgressStatus) {
+      this.publishProgressStatus.textContent = 'Connecting to server...';
+      this.publishProgressStatus.style.color = '#fff';
+    }
+    if (this.publishProgressPercent) this.publishProgressPercent.textContent = '0%';
+    if (this.publishProgressBar) {
+      this.publishProgressBar.style.width = '0%';
+      this.publishProgressBar.style.background = 'linear-gradient(90deg, #3b82f6, #60a5fa)';
+    }
+    if (this.publishProgressDetail) this.publishProgressDetail.textContent = `Deploying to ${username ? username + '@' : ''}${host}:${port}${remotePath}`;
+    if (this.publishProgressCount) this.publishProgressCount.textContent = 'Preparing files...';
+    if (this.publishLogStream) this.publishLogStream.textContent = 'Starting deployment process...\n';
+    if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.remove('hidden');
+    if (this.btnDonePublishModal) this.btnDonePublishModal.classList.add('hidden');
+    if (this.btnOpenPublishedUrl) this.btnOpenPublishedUrl.classList.add('hidden');
+
+    try {
+      const resp = await fetch('/api/publish/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          archiveSlug: this.currentArchive.archiveSlug,
+          host,
+          port,
+          username,
+          password,
+          remotePath,
+          options: {
+            incremental: this.publishOptDiff ? this.publishOptDiff.checked : true,
+            deleteRemote: this.publishOptDelete ? this.publishOptDelete.checked : false,
+            dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false
+          }
+        })
+      });
+
+      const result = await resp.json();
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to initiate sync job');
+      }
+
+      this.currentPublishJobId = result.jobId;
+      this._pollPublishProgress(result.jobId);
+
+    } catch (err) {
+      if (this.publishProgressStatus) {
+        this.publishProgressStatus.textContent = 'Deployment Failed';
+        this.publishProgressStatus.style.color = '#ef4444';
+      }
+      if (this.publishLogStream) this.publishLogStream.textContent += `\n[ERROR] ${err.message}\n`;
+      if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
+      if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
+    }
+  }
+
+  _pollPublishProgress(jobId) {
+    if (this._publishPollTimer) clearTimeout(this._publishPollTimer);
+
+    const poll = async () => {
+      try {
+        const resp = await fetch(`/api/publish/status?jobId=${encodeURIComponent(jobId)}`);
+        const data = await resp.json();
+        if (!data.success || !data.job) return;
+
+        const job = data.job;
+        const pct = job.percent || 0;
+        if (this.publishProgressPercent) this.publishProgressPercent.textContent = `${pct}%`;
+        if (this.publishProgressBar) this.publishProgressBar.style.width = `${pct}%`;
+
+        if (job.currentFile && this.publishProgressDetail) {
+          this.publishProgressDetail.textContent = job.currentFile;
+        }
+
+        if (this.publishProgressCount) {
+          const filesCount = `${job.filesTransferred || 0} / ${job.totalFiles || 0} files`;
+          const mbTransferred = ((job.bytesTransferred || 0) / (1024 * 1024)).toFixed(1);
+          const mbTotal = ((job.totalBytes || 0) / (1024 * 1024)).toFixed(1);
+          this.publishProgressCount.textContent = `${filesCount} (${mbTransferred} / ${mbTotal} MB)`;
+        }
+
+        if (this.publishLogStream && Array.isArray(job.logs)) {
+          this.publishLogStream.textContent = job.logs.join('\n');
+          this.publishLogStream.scrollTop = this.publishLogStream.scrollHeight;
+        }
+
+        if (job.status === 'completed') {
+          if (this.publishProgressStatus) {
+            this.publishProgressStatus.textContent = '✓ Synchronization Complete!';
+            this.publishProgressStatus.style.color = '#10b981';
+          }
+          if (this.publishProgressBar) {
+            this.publishProgressBar.style.background = '#10b981';
+          }
+          if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
+          if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
+          if (this.btnOpenPublishedUrl && this.publishPublicUrl && this.publishPublicUrl.value.trim()) {
+            this.btnOpenPublishedUrl.href = this.publishPublicUrl.value.trim();
+            this.btnOpenPublishedUrl.classList.remove('hidden');
+          }
+          this.showToast('Archive published & synchronized successfully!');
+          return;
+        } else if (job.status === 'failed') {
+          if (this.publishProgressStatus) {
+            this.publishProgressStatus.textContent = '❌ Synchronization Failed';
+            this.publishProgressStatus.style.color = '#ef4444';
+          }
+          if (this.publishProgressBar) {
+            this.publishProgressBar.style.background = '#ef4444';
+          }
+          if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
+          if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
+          return;
+        }
+
+        this._publishPollTimer = setTimeout(poll, 600);
+      } catch (err) {
+        console.error('Polling error:', err);
+        this._publishPollTimer = setTimeout(poll, 1200);
+      }
+    };
+
+    poll();
+  }
+
+  async cancelPublishSync() {
+    if (!this.currentPublishJobId) {
+      this.closePublishModal();
+      return;
+    }
+    try {
+      await fetch('/api/publish/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: this.currentPublishJobId })
+      });
+      if (this.publishProgressStatus) this.publishProgressStatus.textContent = 'Cancelled';
+      if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
+      if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
+    } catch (err) {
+      console.warn('Cancel error:', err);
+    }
+  }
+
+  closePublishModal() {
+    if (this._publishPollTimer) clearTimeout(this._publishPollTimer);
+    if (this.modalPublishSync) this.modalPublishSync.classList.add('hidden');
   }
 
   _escapeHtml(str) {
