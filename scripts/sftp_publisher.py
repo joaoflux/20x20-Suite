@@ -593,15 +593,23 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         remote_clean = "."
 
     def ftp_makedirs(path):
+        if not path or path in (".", "/"):
+            return
         parts = [p for p in path.split("/") if p]
         cur = "/" if path.startswith("/") else ""
         for p in parts:
             cur = f"{cur.rstrip('/')}/{p}"
             try:
                 ftp.cwd(cur)
-            except ftplib.error_perm:
+            except Exception:
                 try:
                     ftp.mkd(cur)
+                except Exception:
+                    try:
+                        ftp.mkd(p)
+                    except Exception:
+                        pass
+                try:
                     ftp.cwd(cur)
                 except Exception:
                     pass
