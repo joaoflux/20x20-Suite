@@ -76,21 +76,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
     username = (username or "").strip()
     remote_path = (remote_path or "").strip() or "."
 
-    # 1. Test TCP Reachability
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(5.0)
-        result = sock.connect_ex((host, port))
-        sock.close()
-        if result != 0:
-            return {
-                "success": False,
-                "error": f"Could not connect to {host}:{port} (Port is unreachable, closed, or firewall timed out)."
-            }
-    except Exception as e:
-        return {"success": False, "error": f"Network error reaching {host}:{port}: {str(e)}"}
-
-    # 2. Test FTP / FTPS Authentication
+    # 1. Test FTP / FTPS Authentication
     if protocol in ("ftp", "ftps"):
         ftp = None
         last_ftp_err = ""
