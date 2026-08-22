@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 PechaKucha Remote Publisher & Synchronization Engine.
-Supports SFTP (SSH), FTP, and FTPS with native SFTP batch mode,
-SSH_ASKPASS non-interactive authentication, directory replication,
+Supports SFTP (SSH), FTP, and FTPS with non-interactive SSH_ASKPASS automation,
+native SFTP batch mode, pure Python ftplib, directory replication,
 and real-time activity log streaming.
 """
 
@@ -10,7 +10,6 @@ import os
 import sys
 import time
 import uuid
-import json
 import socket
 import ftplib
 import tempfile
@@ -38,11 +37,15 @@ _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
 
 def _create_askpass_script(password):
     """
-    Creates a secure temporary askpass executable script using Python and JSON encoding.
-    Ensures 100% fidelity for any arbitrary characters (quotes, backslashes, UTF-8 symbols).
+    Creates a secure, executable askpass script.
+    Uses /bin/sh with cat EOF for fast, 100% verbatim password output.
     """
-    f = tempfile.NamedTemporaryFile("w", delete=False, suffix=".py")
-    f.write(f"#!/usr/bin/env python3\nimport json\nprint({json.dumps(password or '')})\n")
+    f = tempfile.NamedTemporaryFile("w", delete=False, suffix=".sh")
+    clean_pass = password or ""
+    f.write("#!/bin/sh\n")
+    f.write("cat << 'PK_ASKPASS_EOF'\n")
+    f.write(f"{clean_pass}\n")
+    f.write("PK_ASKPASS_EOF\n")
     f.close()
     try:
         os.chmod(f.name, 0o755)
@@ -102,7 +105,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         if result != 0:
             return {
                 "success": False,
-                "error": f"Could not connect to {host}:{port} (Port is unreachable, closed, or firewall timed out)."
+                "error": f"Could not connect to {host}:{port} (Port is unreachable or connection timed out)."
             }
     except Exception as e:
         return {"success": False, "error": f"Network error reaching {host}:{port}: {str(e)}"}
@@ -112,12 +115,12 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         try:
             if protocol == "ftps":
                 ftp = ftplib.FTP_TLS()
-                ftp.connect(host, port=port, timeout=8.0)
+                ftp.connect(host, port=port, timeout=10.0)
                 ftp.login(username, password)
                 ftp.prot_p()
             else:
                 ftp = ftplib.FTP()
-                ftp.connect(host, port=port, timeout=8.0)
+                ftp.connect(host, port=port, timeout=10.0)
                 ftp.login(username, password)
 
             remote_exists = False
@@ -132,7 +135,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             if remote_exists:
                 msg += f"\nTarget folder '{remote_path}' exists and is accessible."
             else:
-                msg += f"\nTarget folder '{remote_path}' will be created during synchronization."
+                msg += f"\nTarget folder '{remote_path}' will be automatically created during sync."
 
             return {
                 "success": True,
@@ -153,11 +156,11 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             
             expanded_key = os.path.expanduser(key_path) if key_path else None
             if expanded_key and os.path.exists(expanded_key):
-                ssh.connect(hostname=host, port=port, username=username, key_filename=expanded_key, timeout=8.0)
+                ssh.connect(hostname=host, port=port, username=username, key_filename=expanded_key, timeout=10.0)
             elif password:
-                ssh.connect(hostname=host, port=port, username=username, password=password, timeout=8.0, allow_agent=False, look_for_keys=False)
+                ssh.connect(hostname=host, port=port, username=username, password=password, timeout=10.0, allow_agent=False, look_for_keys=False)
             else:
-                ssh.connect(hostname=host, port=port, username=username, timeout=8.0)
+                ssh.connect(hostname=host, port=port, username=username, timeout=10.0)
 
             sftp = ssh.open_sftp()
             remote_exists = False
@@ -221,7 +224,14 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         cmd.append(target)
         
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=12)
+            res = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                timeout=12
+            )
             if askpass_path and os.path.exists(askpass_path):
                 os.remove(askpass_path)
             if os.path.exists(batch_file):
@@ -237,7 +247,10 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             else:
                 err_text = res.stderr.strip() or res.stdout.strip() or f"sftp exited with code {res.returncode}"
                 if "Permission denied" in err_text:
-                    return {"success": False, "error": f"SFTP Authentication failed: Invalid username or password ({err_text})"}
+                    return {
+                        "success": False,
+                        "error": f"SFTP Authentication failed: Invalid username or password.\n\nTip: If your web host uses standard FTP on port 21, change Protocol to 'FTP' or 'FTPS' in the Publish settings."
+                    }
                 return {"success": False, "error": f"SFTP Connection test failed: {err_text}"}
         except Exception as e:
             if askpass_path and os.path.exists(askpass_path):
@@ -406,8 +419,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
 
 def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, log):
     """
-    Executes file transfer using native SFTP batch mode with SSH_ASKPASS automation.
-    Compatible with all standard SFTP web hosting environments.
+    Executes file transfer using native SFTP batch mode with SSH_ASKPASS automation and stdin=DEVNULL.
     """
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
@@ -421,7 +433,7 @@ def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, po
         if not remote_clean:
             remote_clean = "."
 
-        log(f"Preparing SFTP upload commands for {len(local_files)} files...")
+        log(f"Preparing SFTP upload batch for {len(local_files)} files...")
 
         # Build directory creation hierarchy
         lines = []
@@ -496,6 +508,7 @@ def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, po
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
             text=True,
             env=env,
             bufsize=1
@@ -548,6 +561,8 @@ def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, po
 
         if proc.returncode != 0 and not (job and job.get("cancelRequested")):
             err_summary = "\n".join(all_output[-6:]) if all_output else f"Exit code {proc.returncode}"
+            if "Permission denied" in err_summary:
+                raise RuntimeError(f"SFTP Authentication failed (Permission denied).\nTip: If your host uses standard FTP, try selecting 'FTP' (Port 21) in the Publish settings.")
             raise RuntimeError(f"SFTP failed (code {proc.returncode}):\n{err_summary}")
 
     finally:
@@ -608,7 +623,10 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         rel = item["rel"].replace("\\", "/")
         src = item["full"]
         sz = item["size"]
-        dst_dir = f"{remote_clean}/{os.path.dirname(rel)}".rstrip("/")
+        if remote_clean not in (".", "/"):
+            dst_dir = f"{remote_clean}/{os.path.dirname(rel)}".rstrip("/")
+        else:
+            dst_dir = os.path.dirname(rel) or "."
         filename = os.path.basename(rel)
 
         with _PUBLISH_LOCK:
