@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
 PechaKucha Remote Publisher & Synchronization Engine.
-Supports SFTP (SSH), FTPS (FTP over TLS), and standard FTP
-with non-interactive OpenSSH automation, resilient directory replication,
-and real-time activity log streaming.
+Supports SFTP (SSH with PTY interactive bridge), FTPS (FTP over TLS), and standard FTP
+with resilient directory replication and real-time activity log streaming.
 """
 
 import os
 import sys
+import pty
 import time
 import uuid
 import ssl
+import select
 import socket
 import ftplib
-import tempfile
 import threading
 import subprocess
 import shutil
@@ -42,35 +42,6 @@ def _get_relaxed_ssl_context():
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     return ctx
-
-
-def _create_askpass_script(password):
-    """
-    Creates a secure, executable askpass script.
-    Uses /bin/sh with cat EOF for fast, 100% verbatim password output.
-    """
-    f = tempfile.NamedTemporaryFile("w", delete=False, suffix=".sh")
-    clean_pass = password or ""
-    f.write("#!/bin/sh\n")
-    f.write("cat << 'PK_ASKPASS_EOF'\n")
-    f.write(f"{clean_pass}\n")
-    f.write("PK_ASKPASS_EOF\n")
-    f.close()
-    try:
-        os.chmod(f.name, 0o755)
-    except Exception:
-        pass
-    return f.name
-
-
-def _get_ssh_env(askpass_path):
-    """Constructs environment dict forcing OpenSSH to use SSH_ASKPASS non-interactively."""
-    env = dict(os.environ)
-    if askpass_path and os.path.exists(askpass_path):
-        env["SSH_ASKPASS"] = askpass_path
-        env["SSH_ASKPASS_REQUIRE"] = "force"
-        env["DISPLAY"] = ":0"
-    return env
 
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
@@ -114,12 +85,12 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         if result != 0:
             return {
                 "success": False,
-                "error": f"Could not connect to {host}:{port} (Port is unreachable or connection timed out)."
+                "error": f"Could not connect to {host}:{port} (Port is unreachable, closed, or firewall timed out)."
             }
     except Exception as e:
         return {"success": False, "error": f"Network error reaching {host}:{port}: {str(e)}"}
 
-    # 2. Test FTP / FTPS Authentication (Supports Explicit TLS and plain FTP)
+    # 2. Test FTP / FTPS Authentication
     if protocol in ("ftp", "ftps"):
         ftp = None
         last_ftp_err = ""
@@ -150,7 +121,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             except Exception as e_plain:
                 return {
                     "success": False,
-                    "error": f"FTP Authentication failed on {host}:{port} for user '{username}':\n\n- TLS Login error: {last_ftp_err}\n- Plain Login error: {str(e_plain)}\n\nPlease verify your FTP credentials."
+                    "error": f"FTP Authentication failed on {host}:{port} for user '{username}':\n\n- TLS error: {last_ftp_err}\n- Plain error: {str(e_plain)}\n\nPlease verify your credentials."
                 }
 
         remote_exists = False
@@ -179,127 +150,92 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             "remoteExists": remote_exists
         }
 
-    # 3. Test SFTP Authentication (Paramiko if available)
-    if HAS_PARAMIKO:
-        ssh = None
-        try:
-            ssh = paramiko.SSHClient()
-            ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-            
-            expanded_key = os.path.expanduser(key_path) if key_path else None
-            if expanded_key and os.path.exists(expanded_key):
-                ssh.connect(hostname=host, port=port, username=username, key_filename=expanded_key, timeout=10.0)
-            elif password:
-                ssh.connect(hostname=host, port=port, username=username, password=password, timeout=10.0, allow_agent=False, look_for_keys=False)
-            else:
-                ssh.connect(hostname=host, port=port, username=username, timeout=10.0)
-
-            sftp = ssh.open_sftp()
-            remote_exists = False
-            try:
-                sftp.stat(remote_path)
-                remote_exists = True
-            except IOError:
-                pass
-
-            sftp.close()
-            ssh.close()
-
-            status_msg = f"Connected successfully via SFTP to {host}:{port} as '{username}'."
-            if remote_exists:
-                status_msg += f"\nTarget folder '{remote_path}' exists."
-            else:
-                status_msg += f"\nTarget folder '{remote_path}' will be created during synchronization."
-
-            return {
-                "success": True,
-                "engine": "paramiko",
-                "protocol": "sftp",
-                "message": status_msg,
-                "remoteExists": remote_exists
-            }
-        except Exception as e:
-            if ssh:
-                try:
-                    ssh.close()
-                except Exception:
-                    pass
-            return {"success": False, "error": f"SFTP Authentication failed: {str(e)}"}
-
-    # 4. Native SFTP Authentication test with OpenSSH and SSH_ASKPASS
+    # 3. Test SFTP via PTY Interactive Driver
     sftp_bin = shutil.which("sftp")
-    if sftp_bin:
-        askpass_path = _create_askpass_script(password)
-        env = _get_ssh_env(askpass_path)
-        
-        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt") as bf:
-            bf.write("pwd\nquit\n")
-            batch_file = bf.name
+    if not sftp_bin:
+        return {"success": False, "error": "No 'sftp' binary found on host system."}
 
-        target = f"{username}@{host}" if username else host
-        cmd = [
-            sftp_bin,
-            "-b", batch_file,
-            "-P", str(port),
-            "-o", "BatchMode=no",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null",
-            "-o", "ConnectTimeout=10",
-            "-o", "NumberOfPasswordPrompts=1",
-            "-o", "ServerAliveInterval=10",
-        ]
-        
-        expanded_key = os.path.expanduser(key_path) if key_path else None
-        if expanded_key and os.path.exists(expanded_key):
-            cmd.extend(["-i", expanded_key])
-            
-        cmd.append(target)
-        
-        try:
-            res = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                timeout=12
-            )
-            if askpass_path and os.path.exists(askpass_path):
-                os.remove(askpass_path)
-            if os.path.exists(batch_file):
-                os.remove(batch_file)
+    master_fd, slave_fd = pty.openpty()
+    target = f"{username}@{host}" if username else host
+    cmd = [
+        sftp_bin,
+        "-P", str(port),
+        "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "ConnectTimeout=10",
+        "-o", "ServerAliveInterval=10",
+    ]
+    expanded_key = os.path.expanduser(key_path) if key_path else None
+    if expanded_key and os.path.exists(expanded_key):
+        cmd.extend(["-i", expanded_key])
+    cmd.append(target)
+
+    proc = subprocess.Popen(
+        cmd,
+        stdin=slave_fd,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        close_fds=True
+    )
+    os.close(slave_fd)
+
+    output = []
+    password_sent = False
+    auth_success = False
+    error_msg = ""
+    start_time = time.time()
+
+    while time.time() - start_time < 12:
+        r, _, _ = select.select([master_fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(master_fd, 1024).decode("utf-8", errors="replace")
+                if not chunk:
+                    break
+                output.append(chunk)
                 
-            if res.returncode == 0:
-                return {
-                    "success": True,
-                    "engine": "native_sftp",
-                    "protocol": "sftp",
-                    "message": f"Connected & Authenticated successfully via SFTP to {host}:{port} as '{username}'."
-                }
-            else:
-                err_text = res.stderr.strip() or res.stdout.strip() or f"sftp exited with code {res.returncode}"
-                if "Permission denied" in err_text:
-                    return {
-                        "success": False,
-                        "error": f"SFTP Authentication rejected by {host}:{port} for user '{username}' (Permission denied).\n\n"
-                                 f"Note for DomainFactory / GoServer / Shared Hosting:\n"
-                                 f"Standard web hosting accounts ({username}) use FTP / FTPS on Port 21 by default.\n"
-                                 f"Please switch the Protocol dropdown to 'FTP (Standard - Port 21)' or 'FTPS' and test again."
-                    }
-                return {"success": False, "error": f"SFTP Connection test failed: {err_text}"}
-        except Exception as e:
-            if askpass_path and os.path.exists(askpass_path):
-                os.remove(askpass_path)
-            if os.path.exists(batch_file):
-                os.remove(batch_file)
-            return {"success": False, "error": f"SFTP test error: {str(e)}"}
+                # Check for password prompt
+                if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
+                    os.write(master_fd, f"{password}\n".encode("utf-8"))
+                    password_sent = True
+                
+                # Check for successful sftp shell
+                if "sftp>" in chunk:
+                    auth_success = True
+                    os.write(master_fd, b"pwd\nquit\n")
+                    break
 
-    return {
-        "success": True,
-        "engine": "tcp_verified",
-        "protocol": protocol,
-        "message": f"Server {host}:{port} is reachable and responding."
-    }
+                if "Permission denied" in chunk:
+                    error_msg = "SFTP Authentication rejected: Invalid username or password."
+                    break
+            except OSError:
+                break
+
+        if proc.poll() is not None:
+            break
+
+    try:
+        proc.terminate()
+        proc.wait(timeout=2)
+    except Exception:
+        pass
+    os.close(master_fd)
+
+    if auth_success:
+        return {
+            "success": True,
+            "engine": "pty_sftp",
+            "protocol": "sftp",
+            "message": f"Connected & Authenticated successfully via SFTP to {host}:{port} as '{username}'."
+        }
+    else:
+        full_out = "".join(output)
+        if "Permission denied" in full_out:
+            error_msg = f"SFTP Authentication rejected for user '{username}' on {host}:{port} (Permission denied)."
+        elif not error_msg:
+            lines = [l.strip() for l in full_out.splitlines() if l.strip()]
+            error_msg = lines[-1] if lines else f"SFTP session timed out or closed."
+
+        return {"success": False, "error": error_msg}
 
 
 def start_sync_job(base_dir, archive_slug, host, port=None, username="", password="", key_path="", remote_path="", options=None):
@@ -417,17 +353,14 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
 
         is_dry_run = bool(options.get("dryRun", False))
         is_incremental = bool(options.get("incremental", True))
-        delete_remote = bool(options.get("deleteRemote", False))
 
         if is_dry_run:
             log("🧪 DRY RUN MODE: No files will be modified on remote server.")
 
         if protocol in ("ftp", "ftps"):
             _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, protocol == "ftps", is_incremental, is_dry_run, log)
-        elif HAS_PARAMIKO:
-            _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, delete_remote, log)
         else:
-            _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, log)
+            _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, log)
 
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
@@ -452,160 +385,175 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["endTime"] = time.time()
 
 
-def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, log):
+def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, log):
     """
-    Executes file transfer using native SFTP batch mode with SSH_ASKPASS automation and stdin=DEVNULL.
+    Executes SFTP synchronization using a PTY interactive pseudo-terminal.
+    Behaves 100% identically to a user connecting in their terminal window.
     """
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
-        raise RuntimeError("No native 'sftp' binary found on host system.")
+        raise RuntimeError("No 'sftp' binary found on host system.")
 
-    askpass_path = _create_askpass_script(password)
-    env = _get_ssh_env(askpass_path)
+    remote_clean = remote_path.rstrip("/").replace("\\", "/")
+    if not remote_clean:
+        remote_clean = "."
+
+    # Build directory structure and put commands
+    subdirs = set()
+    for item in local_files:
+        rel_dir = os.path.dirname(item["rel"]).replace("\\", "/")
+        if rel_dir:
+            p_parts = rel_dir.split("/")
+            c_dir = ""
+            for p in p_parts:
+                c_dir = f"{c_dir}/{p}" if c_dir else p
+                subdirs.add(c_dir)
+
+    commands_queue = []
+    if remote_clean not in (".", "/"):
+        commands_queue.append(f'-mkdir "{remote_clean}"\n')
+
+    for d in sorted(subdirs):
+        if remote_clean not in (".", "/"):
+            full_rem_dir = f"{remote_clean}/{d}"
+        else:
+            full_rem_dir = d
+        commands_queue.append(f'-mkdir "{full_rem_dir}"\n')
+
+    for item in local_files:
+        src = item["full"]
+        if remote_clean not in (".", "/"):
+            dst = f"{remote_clean}/{item['rel']}".replace("\\", "/")
+        else:
+            dst = item["rel"].replace("\\", "/")
+        if not dry_run:
+            commands_queue.append(f'put "{src}" "{dst}"\n')
+
+    commands_queue.append("quit\n")
+
+    if dry_run:
+        log(f"🧪 DRY RUN: Verified {len(local_files)} files for deployment to {remote_clean}/.")
+        for item in local_files[:15]:
+            log(f"[DRY-RUN] Would upload: {item['rel']} ({item['size']/1024:.1f} KB)")
+        if len(local_files) > 15:
+            log(f"[DRY-RUN] ... and {len(local_files)-15} more files.")
+        return
+
+    master_fd, slave_fd = pty.openpty()
+    target = f"{username}@{host}" if username else host
+    cmd = [
+        sftp_bin,
+        "-P", str(port),
+        "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "ConnectTimeout=15",
+        "-o", "ServerAliveInterval=15",
+    ]
+    expanded_key = os.path.expanduser(key_path) if key_path else None
+    if expanded_key and os.path.exists(expanded_key):
+        cmd.extend(["-i", expanded_key])
+    cmd.append(target)
+
+    log(f"Connecting via SFTP (PTY) to {target}:{port}...")
+    proc = subprocess.Popen(
+        cmd,
+        stdin=slave_fd,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        close_fds=True
+    )
+    os.close(slave_fd)
+
+    password_sent = False
+    queue_idx = 0
+    files_uploaded = 0
+    uploaded_bytes = 0
+    file_map = {os.path.basename(item["rel"]): item for item in local_files}
+
+    start_time = time.time()
+    last_activity = time.time()
+
+    while True:
+        with _PUBLISH_LOCK:
+            job = _PUBLISH_JOBS.get(job_id)
+            if job and job.get("cancelRequested"):
+                log("Aborting SFTP transfer upon user request...")
+                try:
+                    os.write(master_fd, b"quit\n")
+                    proc.terminate()
+                except Exception:
+                    pass
+                break
+
+        r, _, _ = select.select([master_fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(master_fd, 2048).decode("utf-8", errors="replace")
+                if not chunk:
+                    break
+                last_activity = time.time()
+                
+                # Check for password prompt
+                if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
+                    log("Sending authentication credentials via terminal pipe...")
+                    os.write(master_fd, f"{password}\n".encode("utf-8"))
+                    password_sent = True
+                    continue
+
+                # Check for sftp interactive prompt ready
+                if "sftp>" in chunk:
+                    if queue_idx < len(commands_queue):
+                        next_cmd = commands_queue[queue_idx]
+                        queue_idx += 1
+                        os.write(master_fd, next_cmd.encode("utf-8"))
+
+                # Parse output lines
+                for raw_line in chunk.splitlines():
+                    line_str = raw_line.strip()
+                    if not line_str or line_str.startswith("sftp>"):
+                        continue
+
+                    if "Uploading" in line_str:
+                        files_uploaded += 1
+                        base = os.path.basename(line_str.split()[-1].strip('"\''))
+                        matched = file_map.get(base)
+                        if matched:
+                            uploaded_bytes += matched["size"]
+
+                        with _PUBLISH_LOCK:
+                            job = _PUBLISH_JOBS.get(job_id)
+                            if job:
+                                job["currentFile"] = base
+                                job["filesTransferred"] = files_uploaded
+                                job["bytesTransferred"] = uploaded_bytes
+                                if total_bytes > 0:
+                                    job["percent"] = min(99, int((files_uploaded / len(local_files)) * 100))
+
+                        log(line_str)
+                    elif "Permission denied" in line_str or "Failure" in line_str:
+                        log(f"⚠️ {line_str}")
+                    else:
+                        log(line_str)
+
+            except OSError:
+                break
+
+        if proc.poll() is not None:
+            break
+
+        # Inactivity timeout
+        if time.time() - last_activity > 45:
+            log("⚠️ SFTP session idle timeout.")
+            break
 
     try:
-        remote_clean = remote_path.rstrip("/").replace("\\", "/")
-        if not remote_clean:
-            remote_clean = "."
+        proc.terminate()
+        proc.wait(timeout=2)
+    except Exception:
+        pass
+    os.close(master_fd)
 
-        log(f"Preparing SFTP upload batch for {len(local_files)} files...")
-
-        # Build directory creation hierarchy
-        lines = []
-        
-        # Ensure remote target directory
-        if remote_clean not in (".", "/"):
-            lines.append(f'-mkdir "{remote_clean}"')
-
-        # Collect subdirectories (audio, slides, css, js, data)
-        subdirs = set()
-        for item in local_files:
-            rel_dir = os.path.dirname(item["rel"]).replace("\\", "/")
-            if rel_dir:
-                p_parts = rel_dir.split("/")
-                c_dir = ""
-                for p in p_parts:
-                    c_dir = f"{c_dir}/{p}" if c_dir else p
-                    subdirs.add(c_dir)
-
-        for d in sorted(subdirs):
-            if remote_clean not in (".", "/"):
-                full_rem_dir = f"{remote_clean}/{d}"
-            else:
-                full_rem_dir = d
-            lines.append(f'-mkdir "{full_rem_dir}"')
-
-        # Add put commands for all files
-        for item in local_files:
-            src = item["full"]
-            if remote_clean not in (".", "/"):
-                dst = f"{remote_clean}/{item['rel']}".replace("\\", "/")
-            else:
-                dst = item["rel"].replace("\\", "/")
-            if not dry_run:
-                lines.append(f'put "{src}" "{dst}"')
-
-        lines.append("quit\n")
-
-        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".sftp") as bf:
-            bf.write("\n".join(lines))
-            batch_file = bf.name
-
-        if dry_run:
-            log(f"🧪 DRY RUN: Verified {len(local_files)} files for deployment to {remote_clean}/.")
-            for item in local_files[:15]:
-                log(f"[DRY-RUN] Would upload: {item['rel']} ({item['size']/1024:.1f} KB)")
-            if len(local_files) > 15:
-                log(f"[DRY-RUN] ... and {len(local_files)-15} more files.")
-            return
-
-        target = f"{username}@{host}" if username else host
-        cmd = [
-            sftp_bin,
-            "-b", batch_file,
-            "-P", str(port),
-            "-o", "BatchMode=no",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null",
-            "-o", "ConnectTimeout=15",
-            "-o", "NumberOfPasswordPrompts=1",
-            "-o", "ServerAliveInterval=15",
-        ]
-        
-        expanded_key = os.path.expanduser(key_path) if key_path else None
-        if expanded_key and os.path.exists(expanded_key):
-            cmd.extend(["-i", expanded_key])
-            
-        cmd.append(target)
-
-        log(f"Connecting via SFTP to {target} (port {port})...")
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            env=env,
-            bufsize=1
-        )
-
-        files_uploaded = 0
-        uploaded_bytes = 0
-        all_output = []
-
-        file_map = {os.path.basename(item["rel"]): item for item in local_files}
-
-        for line in proc.stdout:
-            line_str = line.strip()
-            if not line_str:
-                continue
-            all_output.append(line_str)
-
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job and job.get("cancelRequested"):
-                    log("Aborting SFTP transfer upon user request...")
-                    proc.terminate()
-                    break
-
-            if "Uploading" in line_str or "put " in line_str:
-                files_uploaded += 1
-                base = os.path.basename(line_str.split()[-1].strip('"\''))
-                matched = file_map.get(base)
-                if matched:
-                    uploaded_bytes += matched["size"]
-
-                with _PUBLISH_LOCK:
-                    job = _PUBLISH_JOBS.get(job_id)
-                    if job:
-                        job["currentFile"] = base
-                        job["filesTransferred"] = files_uploaded
-                        job["bytesTransferred"] = uploaded_bytes
-                        if total_bytes > 0:
-                            job["percent"] = min(99, int((files_uploaded / len(local_files)) * 100))
-
-                log(line_str)
-            elif "Permission denied" in line_str or "No such file" in line_str or "Failure" in line_str:
-                log(f"⚠️ {line_str}")
-            else:
-                log(line_str)
-
-        proc.wait()
-        if os.path.exists(batch_file):
-            os.remove(batch_file)
-
-        if proc.returncode != 0 and not (job and job.get("cancelRequested")):
-            err_summary = "\n".join(all_output[-6:]) if all_output else f"Exit code {proc.returncode}"
-            if "Permission denied" in err_summary:
-                raise RuntimeError(f"SFTP Authentication failed (Permission denied).\nTip: If your host uses standard FTP, try selecting 'FTP' (Port 21) in the Publish settings.")
-            raise RuntimeError(f"SFTP failed (code {proc.returncode}):\n{err_summary}")
-
-    finally:
-        if askpass_path and os.path.exists(askpass_path):
-            try:
-                os.remove(askpass_path)
-            except Exception:
-                pass
+    if proc.returncode != 0 and files_uploaded == 0 and not (job and job.get("cancelRequested")):
+        raise RuntimeError(f"SFTP session ended with exit code {proc.returncode}.")
 
 
 def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, dry_run, log):
@@ -755,116 +703,3 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         ftp.quit()
     except Exception:
         pass
-
-
-def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, delete_remote, log):
-    """Executes SFTP transfer using paramiko."""
-    log(f"Connecting to SFTP server {host}:{port}...")
-    ssh = paramiko.SSHClient()
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    
-    expanded_key = os.path.expanduser(key_path) if key_path else None
-    if expanded_key and os.path.exists(expanded_key):
-        ssh.connect(host, port=port, username=username, key_filename=expanded_key, timeout=12.0)
-    elif password:
-        ssh.connect(host, port=port, username=username, password=password, timeout=12.0)
-    else:
-        ssh.connect(host, port=port, username=username, timeout=12.0)
-
-    sftp = ssh.open_sftp()
-    log("Connected. Checking remote directory tree...")
-
-    remote_clean = remote_path.rstrip("/").replace("\\", "/")
-    parts = [p for p in remote_clean.split("/") if p]
-    cur = "/" if remote_clean.startswith("/") else ""
-    for part in parts:
-        cur = f"{cur.rstrip('/')}/{part}"
-        try:
-            sftp.stat(cur)
-        except IOError:
-            try:
-                sftp.mkdir(cur)
-            except Exception:
-                pass
-
-    uploaded_files = 0
-    uploaded_bytes = 0
-    skipped_files = 0
-
-    for item in local_files:
-        with _PUBLISH_LOCK:
-            job = _PUBLISH_JOBS.get(job_id)
-            if job and job.get("cancelRequested"):
-                log("Job cancelled by user.")
-                sftp.close()
-                ssh.close()
-                return
-
-        rel = item["rel"].replace("\\", "/")
-        src = item["full"]
-        sz = item["size"]
-        mtime = item["mtime"]
-        dst = f"{remote_clean}/{rel}"
-        dst_dir = os.path.dirname(dst)
-
-        with _PUBLISH_LOCK:
-            job = _PUBLISH_JOBS.get(job_id)
-            if job:
-                job["currentFile"] = rel
-
-        should_upload = True
-        if incremental:
-            try:
-                rem_stat = sftp.stat(dst)
-                if rem_stat.st_size == sz and rem_stat.st_mtime >= int(mtime):
-                    should_upload = False
-                    skipped_files += 1
-            except IOError:
-                should_upload = True
-
-        if not should_upload:
-            uploaded_bytes += sz
-            continue
-
-        if dry_run:
-            log(f"[DRY-RUN] Would upload: {rel} ({sz / 1024:.1f} KB)")
-            uploaded_files += 1
-            uploaded_bytes += sz
-            time.sleep(0.01)
-        else:
-            # Ensure subdirectory
-            p_parts = [p for p in dst_dir.split("/") if p]
-            cur = "/" if dst_dir.startswith("/") else ""
-            for p in p_parts:
-                cur = f"{cur.rstrip('/')}/{p}"
-                try:
-                    sftp.stat(cur)
-                except IOError:
-                    try:
-                        sftp.mkdir(cur)
-                    except Exception:
-                        pass
-
-            log(f"Uploading {rel} ({sz / 1024:.1f} KB)...")
-            sftp.put(src, dst)
-            try:
-                sftp.utime(dst, (int(mtime), int(mtime)))
-            except Exception:
-                pass
-
-            uploaded_files += 1
-            uploaded_bytes += sz
-
-        with _PUBLISH_LOCK:
-            job = _PUBLISH_JOBS.get(job_id)
-            if job:
-                job["filesTransferred"] = uploaded_files + skipped_files
-                job["bytesTransferred"] = uploaded_bytes
-                if total_bytes > 0:
-                    job["percent"] = min(99, int((uploaded_bytes / total_bytes) * 100))
-
-    if skipped_files > 0:
-        log(f"⚡ Incremental sync: {skipped_files} unchanged files skipped ({uploaded_files} uploaded).")
-
-    sftp.close()
-    ssh.close()
