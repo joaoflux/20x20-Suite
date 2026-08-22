@@ -18,14 +18,6 @@ import threading
 import subprocess
 import shutil
 
-# Try importing paramiko for pure-python SFTP if installed
-try:
-    import paramiko
-    HAS_PARAMIKO = True
-except ImportError:
-    paramiko = None
-    HAS_PARAMIKO = False
-
 # Global sync job tracker (stored on sys to persist across module hot-reloads)
 if not hasattr(sys, "_PK_PUBLISH_JOBS"):
     sys._PK_PUBLISH_JOBS = {}
@@ -136,7 +128,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             "remoteExists": remote_exists
         }
 
-    # 3. Test SFTP via PTY Interactive Driver
+    # 2. Test SFTP via PTY Interactive Driver
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
         return {"success": False, "error": "No 'sftp' binary found on host system."}
@@ -179,10 +171,12 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
                     break
                 output.append(chunk)
                 
-                # Check for password prompt
+                # Check for password prompt - wait 100ms for tcflush then send password
                 if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
+                    time.sleep(0.1)
                     os.write(master_fd, f"{password}\n".encode("utf-8"))
                     password_sent = True
+                    continue
                 
                 # Check for successful sftp shell
                 if "sftp>" in chunk:
@@ -217,12 +211,11 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         full_out = "".join(output)
         if "Permission denied" in full_out:
             error_msg = f"SFTP Authentication rejected for user '{username}' on {host}:{port} (Permission denied)."
-        elif "Connection refused" in full_out or "Connection closed" in full_out:
+        elif "Connection refused" in full_out:
             error_msg = (
                 f"SFTP Connection refused on {host}:{port}.\n\n"
-                f"Port 22 (SSH/SFTP) is closed on '{host}'.\n"
-                f"For this server, please use Protocol: 'FTPS (Port 21)' which is open and working.\n"
-                f"(If you want to use SFTP with DomainFactory, use the SSH host 'ssh.df.eu')."
+                f"Note: The server at {host} is currently rejecting connections on Port 22 (this typically happens when Fail2Ban rate-limits Port 22 after multiple fast attempts).\n\n"
+                f"You can use 'FTPS (SSL/TLS - Port 21)' in the Publish tab right now without waiting!"
             )
         elif not error_msg:
             lines = [l.strip() for l in full_out.splitlines() if l.strip()]
@@ -485,9 +478,10 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                     break
                 last_activity = time.time()
                 
-                # Check for password prompt
+                # Check for password prompt - wait 100ms for tcflush then send password
                 if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
                     log("Sending authentication credentials via terminal pipe...")
+                    time.sleep(0.1)
                     os.write(master_fd, f"{password}\n".encode("utf-8"))
                     password_sent = True
                     continue
