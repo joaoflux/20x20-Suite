@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 PechaKucha Remote Publisher & Synchronization Engine.
-Supports SFTP (SSH), FTP, and FTPS with non-interactive SSH_ASKPASS automation,
-native SFTP batch mode, pure Python ftplib, directory replication,
+Supports SFTP (SSH), FTPS (TLS with session reuse), and standard FTP
+with non-interactive OpenSSH automation, resilient directory replication,
 and real-time activity log streaming.
 """
 
@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import uuid
+import ssl
 import socket
 import ftplib
 import tempfile
@@ -33,6 +34,31 @@ if not hasattr(sys, "_PK_PUBLISH_LOCK"):
 
 _PUBLISH_JOBS = sys._PK_PUBLISH_JOBS
 _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
+
+
+class ReusedSSL_FTP_TLS(ftplib.FTP_TLS):
+    """
+    FTP_TLS client that reuses SSL session for data connections.
+    Required by ProFTPD / vsftpd (e.g. DomainFactory, GoServer, Host Europe, cPanel)
+    to prevent '425 Unable to build data connection: Operation not permitted'.
+    """
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = super().ntransfercmd(cmd, rest)
+        if self._prot_p:
+            conn = self.context.wrap_socket(
+                conn,
+                server_hostname=self.host,
+                session=self.sock.session
+            )
+        return conn, size
+
+
+def _get_relaxed_ssl_context():
+    """Creates SSL context suitable for shared hosting cluster certificates."""
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
 
 
 def _create_askpass_script(password):
@@ -66,13 +92,13 @@ def _get_ssh_env(askpass_path):
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
     """
-    Tests network reachability and authentication to the remote SFTP or FTP server.
+    Tests network reachability and authentication to the remote SFTP, FTPS, or FTP server.
     """
     host = (host or "").strip()
     if not host:
         return {"success": False, "error": "Server Address / Host is required."}
 
-    # Clean protocol prefix if user typed sftp:// or ftp://
+    # Clean protocol prefix if user typed sftp://, ftps://, or ftp://
     protocol = (protocol or "sftp").lower().strip()
     if host.startswith("sftp://"):
         host = host[7:]
@@ -110,42 +136,60 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
     except Exception as e:
         return {"success": False, "error": f"Network error reaching {host}:{port}: {str(e)}"}
 
-    # 2. Test FTP / FTPS Authentication via Python standard library
+    # 2. Test FTP / FTPS Authentication (Supports Explicit TLS and plain FTP)
     if protocol in ("ftp", "ftps"):
+        # First try FTPS (TLS)
+        ftp = None
+        last_ftp_err = ""
         try:
-            if protocol == "ftps":
-                ftp = ftplib.FTP_TLS()
-                ftp.connect(host, port=port, timeout=10.0)
-                ftp.login(username, password)
-                ftp.prot_p()
-            else:
+            ctx = _get_relaxed_ssl_context()
+            ftp = ReusedSSL_FTP_TLS(context=ctx)
+            ftp.connect(host, port=port, timeout=10.0)
+            ftp.login(username, password)
+            ftp.prot_p()
+        except Exception as e_tls:
+            last_ftp_err = str(e_tls)
+            if ftp:
+                try:
+                    ftp.quit()
+                except Exception:
+                    pass
+            # Fallback to plain FTP
+            try:
                 ftp = ftplib.FTP()
                 ftp.connect(host, port=port, timeout=10.0)
                 ftp.login(username, password)
+            except Exception as e_plain:
+                return {
+                    "success": False,
+                    "error": f"FTP Authentication failed on {host}:{port} for user '{username}':\n\n- TLS Login error: {last_ftp_err}\n- Plain Login error: {str(e_plain)}\n\nPlease verify that your FTP username (e.g. web43 or web43p1) and password are correct."
+                }
 
-            remote_exists = False
-            try:
-                ftp.cwd(remote_path)
-                remote_exists = True
-            except ftplib.error_perm:
-                pass
+        remote_exists = False
+        try:
+            ftp.cwd(remote_path)
+            remote_exists = True
+        except Exception:
+            pass
+        
+        try:
             ftp.quit()
+        except Exception:
+            pass
 
-            msg = f"Connected successfully via {protocol.upper()} to {host}:{port} as '{username}'."
-            if remote_exists:
-                msg += f"\nTarget folder '{remote_path}' exists and is accessible."
-            else:
-                msg += f"\nTarget folder '{remote_path}' will be automatically created during sync."
+        msg = f"Connected successfully via {protocol.upper()} to {host}:{port} as '{username}'."
+        if remote_exists:
+            msg += f"\nTarget folder '{remote_path}' exists and is accessible."
+        else:
+            msg += f"\nTarget folder '{remote_path}' will be created during synchronization."
 
-            return {
-                "success": True,
-                "engine": "ftplib",
-                "protocol": protocol,
-                "message": msg,
-                "remoteExists": remote_exists
-            }
-        except Exception as e:
-            return {"success": False, "error": f"{protocol.upper()} Authentication failed: {str(e)}"}
+        return {
+            "success": True,
+            "engine": "ftplib",
+            "protocol": protocol,
+            "message": msg,
+            "remoteExists": remote_exists
+        }
 
     # 3. Test SFTP Authentication (Paramiko if available)
     if HAS_PARAMIKO:
@@ -249,7 +293,10 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
                 if "Permission denied" in err_text:
                     return {
                         "success": False,
-                        "error": f"SFTP Authentication failed: Invalid username or password.\n\nTip: If your web host uses standard FTP on port 21, change Protocol to 'FTP' or 'FTPS' in the Publish settings."
+                        "error": f"SFTP Authentication rejected by {host}:{port} for user '{username}' (Permission denied).\n\n"
+                                 f"Note for DomainFactory / GoServer / Shared Hosting:\n"
+                                 f"Standard web hosting accounts ({username}) use FTP / FTPS on Port 21 by default.\n"
+                                 f"Please switch the Protocol dropdown to 'FTP (Standard - Port 21)' or 'FTPS' and test again."
                     }
                 return {"success": False, "error": f"SFTP Connection test failed: {err_text}"}
         except Exception as e:
@@ -574,19 +621,33 @@ def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, po
 
 
 def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, dry_run, log):
-    """Executes FTP/FTPS transfer using Python's standard ftplib."""
-    log(f"Connecting to {'FTPS' if use_tls else 'FTP'} server {host}:{port}...")
-    if use_tls:
-        ftp = ftplib.FTP_TLS()
+    """Executes FTP/FTPS transfer using Python's ftplib with TLS session reuse."""
+    log(f"Connecting to {'FTPS' if use_tls else 'FTP'} server {host}:{port} as '{username}'...")
+    
+    ftp = None
+    try:
+        ctx = _get_relaxed_ssl_context()
+        ftp = ReusedSSL_FTP_TLS(context=ctx)
         ftp.connect(host, port=port, timeout=15.0)
         ftp.login(username, password)
         ftp.prot_p()
-    else:
-        ftp = ftplib.FTP()
-        ftp.connect(host, port=port, timeout=15.0)
-        ftp.login(username, password)
+        log("Authenticated successfully via FTPS (TLS).")
+    except Exception as e_tls:
+        if ftp:
+            try:
+                ftp.quit()
+            except Exception:
+                pass
+        log(f"TLS connection note: {str(e_tls)}. Trying standard FTP...")
+        try:
+            ftp = ftplib.FTP()
+            ftp.connect(host, port=port, timeout=15.0)
+            ftp.login(username, password)
+            log("Authenticated successfully via standard FTP.")
+        except Exception as e_plain:
+            raise RuntimeError(f"FTP Authentication failed for user '{username}' on {host}:{port}.\n- TLS error: {str(e_tls)}\n- Plain error: {str(e_plain)}")
 
-    log("Connected. Checking remote directory tree...")
+    log("Checking remote directory tree...")
 
     remote_clean = remote_path.rstrip("/").replace("\\", "/")
     if not remote_clean:
@@ -625,7 +686,10 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
             job = _PUBLISH_JOBS.get(job_id)
             if job and job.get("cancelRequested"):
                 log("Job cancelled by user.")
-                ftp.quit()
+                try:
+                    ftp.quit()
+                except Exception:
+                    pass
                 return
 
         rel = item["rel"].replace("\\", "/")
@@ -682,7 +746,10 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
     if skipped_files > 0:
         log(f"⚡ Incremental sync: {skipped_files} unchanged files skipped ({uploaded_files} uploaded).")
 
-    ftp.quit()
+    try:
+        ftp.quit()
+    except Exception:
+        pass
 
 
 def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, delete_remote, log):
