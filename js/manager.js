@@ -2326,10 +2326,14 @@ class PKArchiveManagerApp {
           if (this.publishProgressBar) {
             this.publishProgressBar.style.background = '#10b981';
           }
+          if (this.publishProgressDetail) {
+            this.publishProgressDetail.textContent = 'All files deployed successfully.';
+          }
           if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
           if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
           if (this.btnOpenPublishedUrl && this.publishPublicUrl && this.publishPublicUrl.value.trim()) {
-            this.btnOpenPublishedUrl.href = this.publishPublicUrl.value.trim();
+            let pubUrl = this.publishPublicUrl.value.trim();
+            this.btnOpenPublishedUrl.href = pubUrl;
             this.btnOpenPublishedUrl.classList.remove('hidden');
           }
           this.showToast('Archive published & synchronized successfully!');
@@ -2342,6 +2346,11 @@ class PKArchiveManagerApp {
           if (this.publishProgressBar) {
             this.publishProgressBar.style.background = '#ef4444';
           }
+          if (this.publishProgressDetail) {
+            this.publishProgressDetail.textContent = job.error || 'Check the activity log below for error details.';
+            this.publishProgressDetail.style.color = '#f87171';
+          }
+          if (this.btnOpenPublishedUrl) this.btnOpenPublishedUrl.classList.add('hidden');
           if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
           if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
           return;
