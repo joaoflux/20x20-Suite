@@ -217,6 +217,13 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         full_out = "".join(output)
         if "Permission denied" in full_out:
             error_msg = f"SFTP Authentication rejected for user '{username}' on {host}:{port} (Permission denied)."
+        elif "Connection refused" in full_out or "Connection closed" in full_out:
+            error_msg = (
+                f"SFTP Connection refused on {host}:{port}.\n\n"
+                f"Port 22 (SSH/SFTP) is closed on '{host}'.\n"
+                f"For this server, please use Protocol: 'FTPS (Port 21)' which is open and working.\n"
+                f"(If you want to use SFTP with DomainFactory, use the SSH host 'ssh.df.eu')."
+            )
         elif not error_msg:
             lines = [l.strip() for l in full_out.splitlines() if l.strip()]
             error_msg = lines[-1] if lines else f"SFTP session timed out or closed."
