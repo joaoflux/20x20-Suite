@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 PechaKucha Remote Publisher & Synchronization Engine.
-Supports SFTP (SSH), FTPS (TLS with session reuse), and standard FTP
+Supports SFTP (SSH), FTPS (FTP over TLS), and standard FTP
 with non-interactive OpenSSH automation, resilient directory replication,
 and real-time activity log streaming.
 """
@@ -34,23 +34,6 @@ if not hasattr(sys, "_PK_PUBLISH_LOCK"):
 
 _PUBLISH_JOBS = sys._PK_PUBLISH_JOBS
 _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
-
-
-class ReusedSSL_FTP_TLS(ftplib.FTP_TLS):
-    """
-    FTP_TLS client that reuses SSL session for data connections.
-    Required by ProFTPD / vsftpd (e.g. DomainFactory, GoServer, Host Europe, cPanel)
-    to prevent '425 Unable to build data connection: Operation not permitted'.
-    """
-    def ntransfercmd(self, cmd, rest=None):
-        conn, size = super().ntransfercmd(cmd, rest)
-        if self._prot_p:
-            conn = self.context.wrap_socket(
-                conn,
-                server_hostname=self.host,
-                session=self.sock.session
-            )
-        return conn, size
 
 
 def _get_relaxed_ssl_context():
@@ -138,15 +121,20 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
 
     # 2. Test FTP / FTPS Authentication (Supports Explicit TLS and plain FTP)
     if protocol in ("ftp", "ftps"):
-        # First try FTPS (TLS)
         ftp = None
         last_ftp_err = ""
         try:
             ctx = _get_relaxed_ssl_context()
-            ftp = ReusedSSL_FTP_TLS(context=ctx)
+            ftp = ftplib.FTP_TLS(context=ctx)
             ftp.connect(host, port=port, timeout=10.0)
             ftp.login(username, password)
-            ftp.prot_p()
+            try:
+                ftp.prot_p()
+            except Exception:
+                try:
+                    ftp.prot_c()
+                except Exception:
+                    pass
         except Exception as e_tls:
             last_ftp_err = str(e_tls)
             if ftp:
@@ -162,7 +150,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             except Exception as e_plain:
                 return {
                     "success": False,
-                    "error": f"FTP Authentication failed on {host}:{port} for user '{username}':\n\n- TLS Login error: {last_ftp_err}\n- Plain Login error: {str(e_plain)}\n\nPlease verify that your FTP username (e.g. web43 or web43p1) and password are correct."
+                    "error": f"FTP Authentication failed on {host}:{port} for user '{username}':\n\n- TLS Login error: {last_ftp_err}\n- Plain Login error: {str(e_plain)}\n\nPlease verify your FTP credentials."
                 }
 
         remote_exists = False
@@ -621,16 +609,23 @@ def _sync_with_native_sftp(job_id, local_dir, local_files, total_bytes, host, po
 
 
 def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, dry_run, log):
-    """Executes FTP/FTPS transfer using Python's ftplib with TLS session reuse."""
+    """Executes FTP/FTPS transfer using Python's standard ftplib."""
     log(f"Connecting to {'FTPS' if use_tls else 'FTP'} server {host}:{port} as '{username}'...")
     
     ftp = None
+    ctx = _get_relaxed_ssl_context()
+    
     try:
-        ctx = _get_relaxed_ssl_context()
-        ftp = ReusedSSL_FTP_TLS(context=ctx)
+        ftp = ftplib.FTP_TLS(context=ctx)
         ftp.connect(host, port=port, timeout=15.0)
         ftp.login(username, password)
-        ftp.prot_p()
+        try:
+            ftp.prot_p()
+        except Exception:
+            try:
+                ftp.prot_c()
+            except Exception:
+                pass
         log("Authenticated successfully via FTPS (TLS).")
     except Exception as e_tls:
         if ftp:
@@ -638,7 +633,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 ftp.quit()
             except Exception:
                 pass
-        log(f"TLS connection note: {str(e_tls)}. Trying standard FTP...")
+        log(f"FTPS TLS note: {str(e_tls)}. Trying standard FTP...")
         try:
             ftp = ftplib.FTP()
             ftp.connect(host, port=port, timeout=15.0)
@@ -731,7 +726,17 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
             ftp.cwd(dst_dir)
             log(f"Uploading {rel} ({sz / 1024:.1f} KB)...")
             with open(src, "rb") as f:
-                ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+                try:
+                    ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+                except ssl.SSLError as ssl_err:
+                    log(f"TLS data channel retry on {filename}: {ssl_err}")
+                    try:
+                        ftp.prot_c()
+                    except Exception:
+                        pass
+                    f.seek(0)
+                    ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+
             uploaded_files += 1
             uploaded_bytes += sz
 
