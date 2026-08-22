@@ -2091,12 +2091,26 @@ class PKArchiveManagerApp {
     }
 
     try {
-      const resp = await fetch('/api/publish/test-connection', {
+      const resp = await fetch('/api/create-archive', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ host, port, username, password, remotePath })
+        body: JSON.stringify({
+          action: 'publish-test-connection',
+          host,
+          port,
+          username,
+          password,
+          remotePath
+        })
       });
-      const result = await resp.json();
+      const text = await resp.text();
+      let result;
+      try {
+        result = JSON.parse(text);
+      } catch (parseErr) {
+        throw new Error(`Server returned unexpected response (status ${resp.status}). If your python server was started before this update, please restart it with 'python3 scripts/serve.py'.`);
+      }
+
       if (result.success) {
         this.showToast('✓ SFTP Connection Successful!');
         alert(`✓ Connection Succeeded!\n\n${result.message || 'Server is reachable and responding.'}`);
@@ -2104,7 +2118,7 @@ class PKArchiveManagerApp {
         alert(`❌ Connection Test Failed:\n\n${result.error || 'Unknown error'}`);
       }
     } catch (err) {
-      alert(`❌ Network error while testing connection:\n${err.message}`);
+      alert(`❌ Error while testing connection:\n\n${err.message}`);
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -2151,10 +2165,11 @@ class PKArchiveManagerApp {
     if (this.btnOpenPublishedUrl) this.btnOpenPublishedUrl.classList.add('hidden');
 
     try {
-      const resp = await fetch('/api/publish/sync', {
+      const resp = await fetch('/api/create-archive', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'publish-sync',
           archiveSlug: this.currentArchive.archiveSlug,
           host,
           port,
@@ -2169,7 +2184,14 @@ class PKArchiveManagerApp {
         })
       });
 
-      const result = await resp.json();
+      const text = await resp.text();
+      let result;
+      try {
+        result = JSON.parse(text);
+      } catch (parseErr) {
+        throw new Error(`Server returned unexpected response (status ${resp.status}). If your python server was started before this update, please restart it with 'python3 scripts/serve.py'.`);
+      }
+
       if (!result.success) {
         throw new Error(result.error || 'Failed to initiate sync job');
       }
@@ -2193,8 +2215,18 @@ class PKArchiveManagerApp {
 
     const poll = async () => {
       try {
-        const resp = await fetch(`/api/publish/status?jobId=${encodeURIComponent(jobId)}`);
-        const data = await resp.json();
+        const resp = await fetch('/api/create-archive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'publish-status', jobId })
+        });
+        const text = await resp.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch (e) {
+          return;
+        }
         if (!data.success || !data.job) return;
 
         const job = data.job;
@@ -2263,10 +2295,10 @@ class PKArchiveManagerApp {
       return;
     }
     try {
-      await fetch('/api/publish/cancel', {
+      await fetch('/api/create-archive', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId: this.currentPublishJobId })
+        body: JSON.stringify({ action: 'publish-cancel', jobId: this.currentPublishJobId })
       });
       if (this.publishProgressStatus) this.publishProgressStatus.textContent = 'Cancelled';
       if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
