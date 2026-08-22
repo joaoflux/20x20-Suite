@@ -937,11 +937,12 @@ def create_standalone_archive(base_dir, payload):
         importlib.reload(publisher)
         return publisher.test_sftp_connection(
             host=payload.get("host", ""),
-            port=payload.get("port", 22),
+            port=payload.get("port"),
             username=payload.get("username", ""),
             password=payload.get("password", ""),
             key_path=payload.get("keyPath", ""),
-            remote_path=payload.get("remotePath", "")
+            remote_path=payload.get("remotePath", ""),
+            protocol=payload.get("protocol", "sftp")
         )
     elif action == "publish-sync":
         import importlib

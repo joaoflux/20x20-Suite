@@ -93,11 +93,13 @@ class PKArchiveManagerApp {
     this.latestDetectionResults = null;
 
     // Publish & SFTP Elements
+    this.publishProtocol = document.getElementById('publish-protocol');
     this.publishSftpHost = document.getElementById('publish-sftp-host');
     this.publishSftpPort = document.getElementById('publish-sftp-port');
     this.publishRemotePath = document.getElementById('publish-remote-path');
     this.publishSftpUser = document.getElementById('publish-sftp-user');
     this.publishSftpPassword = document.getElementById('publish-sftp-password');
+    this.publishSftpKey = document.getElementById('publish-sftp-key');
     this.publishPublicUrl = document.getElementById('publish-public-url');
     this.publishOptDiff = document.getElementById('publish-opt-diff');
     this.publishOptDelete = document.getElementById('publish-opt-delete');
@@ -233,8 +235,8 @@ class PKArchiveManagerApp {
     
     // Auto-save SFTP inputs to localStorage
     const pubInputs = [
-      this.publishSftpHost, this.publishSftpPort, this.publishRemotePath,
-      this.publishSftpUser, this.publishSftpPassword, this.publishPublicUrl,
+      this.publishProtocol, this.publishSftpHost, this.publishSftpPort, this.publishRemotePath,
+      this.publishSftpUser, this.publishSftpPassword, this.publishSftpKey, this.publishPublicUrl,
       this.publishOptDiff, this.publishOptDelete, this.publishOptDryRun
     ];
     pubInputs.forEach(input => {
@@ -243,6 +245,23 @@ class PKArchiveManagerApp {
         input.addEventListener('input', () => this._savePublishConfig());
       }
     });
+
+    if (this.publishProtocol) {
+      this.publishProtocol.addEventListener('change', () => {
+        const proto = this.publishProtocol.value;
+        if (this.publishSftpPort) {
+          if (proto === 'ftp' || proto === 'ftps') {
+            if (this.publishSftpPort.value === '22' || !this.publishSftpPort.value) {
+              this.publishSftpPort.value = '21';
+            }
+          } else if (proto === 'sftp') {
+            if (this.publishSftpPort.value === '21' || !this.publishSftpPort.value) {
+              this.publishSftpPort.value = '22';
+            }
+          }
+        }
+      });
+    }
 
     const launchHandler = () => {
       if (this.currentArchive && this.currentArchive.archiveSlug) {
@@ -2011,8 +2030,29 @@ class PKArchiveManagerApp {
   }
 
   // ==========================================
-  // SFTP PUBLISH & SYNCHRONIZATION METHODS
+  // SFTP & REMOTE PUBLISH METHODS
   // ==========================================
+
+  _parseConnectionUrl(rawUrl) {
+    if (!rawUrl) return null;
+    const str = rawUrl.trim();
+    if (str.includes('://')) {
+      try {
+        const u = new URL(str);
+        return {
+          protocol: u.protocol.replace(':', '').toLowerCase(),
+          host: u.hostname,
+          port: u.port || (u.protocol.startsWith('ftp') ? '21' : '22'),
+          username: decodeURIComponent(u.username || ''),
+          password: decodeURIComponent(u.password || ''),
+          remotePath: decodeURIComponent(u.pathname || '')
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
 
   _loadPublishConfig(slug) {
     if (!slug) return;
@@ -2025,11 +2065,13 @@ class PKArchiveManagerApp {
     }
     try {
       const cfg = JSON.parse(raw);
+      if (this.publishProtocol && cfg.protocol) this.publishProtocol.value = cfg.protocol;
       if (this.publishSftpHost && cfg.host) this.publishSftpHost.value = cfg.host;
-      if (this.publishSftpPort) this.publishSftpPort.value = cfg.port || '22';
+      if (this.publishSftpPort) this.publishSftpPort.value = cfg.port || (cfg.protocol === 'ftp' ? '21' : '22');
       if (this.publishRemotePath) this.publishRemotePath.value = cfg.remotePath || `/var/www/html/archives/${slug}/`;
       if (this.publishSftpUser && cfg.username) this.publishSftpUser.value = cfg.username;
       if (this.publishSftpPassword && cfg.password) this.publishSftpPassword.value = cfg.password;
+      if (this.publishSftpKey && cfg.keyPath) this.publishSftpKey.value = cfg.keyPath;
       if (this.publishPublicUrl && cfg.publicUrl) this.publishPublicUrl.value = cfg.publicUrl;
       if (this.publishOptDiff && typeof cfg.incremental === 'boolean') this.publishOptDiff.checked = cfg.incremental;
       if (this.publishOptDelete && typeof cfg.deleteRemote === 'boolean') this.publishOptDelete.checked = cfg.deleteRemote;
@@ -2042,12 +2084,28 @@ class PKArchiveManagerApp {
   _savePublishConfig() {
     if (!this.currentArchive) return;
     const slug = this.currentArchive.archiveSlug;
+    let hostVal = this.publishSftpHost ? this.publishSftpHost.value.trim() : '';
+    
+    // Auto-parse URL if entered in host field
+    const parsed = this._parseConnectionUrl(hostVal);
+    if (parsed) {
+      hostVal = parsed.host;
+      if (this.publishSftpHost) this.publishSftpHost.value = parsed.host;
+      if (this.publishProtocol && parsed.protocol) this.publishProtocol.value = parsed.protocol;
+      if (this.publishSftpPort && parsed.port) this.publishSftpPort.value = parsed.port;
+      if (this.publishSftpUser && parsed.username) this.publishSftpUser.value = parsed.username;
+      if (this.publishSftpPassword && parsed.password) this.publishSftpPassword.value = parsed.password;
+      if (this.publishRemotePath && parsed.remotePath && parsed.remotePath !== '/') this.publishRemotePath.value = parsed.remotePath;
+    }
+
     const cfg = {
-      host: this.publishSftpHost ? this.publishSftpHost.value.trim() : '',
+      protocol: this.publishProtocol ? this.publishProtocol.value : 'sftp',
+      host: hostVal,
       port: this.publishSftpPort ? this.publishSftpPort.value.trim() : '22',
       remotePath: this.publishRemotePath ? this.publishRemotePath.value.trim() : '',
       username: this.publishSftpUser ? this.publishSftpUser.value.trim() : '',
       password: this.publishSftpPassword ? this.publishSftpPassword.value : '',
+      keyPath: this.publishSftpKey ? this.publishSftpKey.value.trim() : '',
       publicUrl: this.publishPublicUrl ? this.publishPublicUrl.value.trim() : '',
       incremental: this.publishOptDiff ? this.publishOptDiff.checked : true,
       deleteRemote: this.publishOptDelete ? this.publishOptDelete.checked : false,
@@ -2055,13 +2113,15 @@ class PKArchiveManagerApp {
     };
     try {
       localStorage.setItem(`pk_pub_cfg_${slug}`, JSON.stringify(cfg));
-      // Save global host/port/user template
+      // Save global default
       if (cfg.host || cfg.username) {
         localStorage.setItem('pk_pub_cfg_default', JSON.stringify({
+          protocol: cfg.protocol,
           host: cfg.host,
           port: cfg.port,
           username: cfg.username,
-          password: cfg.password
+          password: cfg.password,
+          keyPath: cfg.keyPath
         }));
       }
     } catch (e) {
@@ -2071,14 +2131,16 @@ class PKArchiveManagerApp {
 
   async testPublishConnection() {
     this._savePublishConfig();
+    const protocol = this.publishProtocol ? this.publishProtocol.value : 'sftp';
     const host = this.publishSftpHost ? this.publishSftpHost.value.trim() : '';
-    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || 22 : 22;
+    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || (protocol === 'ftp' ? 21 : 22) : (protocol === 'ftp' ? 21 : 22);
     const username = this.publishSftpUser ? this.publishSftpUser.value.trim() : '';
     const password = this.publishSftpPassword ? this.publishSftpPassword.value : '';
+    const keyPath = this.publishSftpKey ? this.publishSftpKey.value.trim() : '';
     const remotePath = this.publishRemotePath ? this.publishRemotePath.value.trim() : '';
 
     if (!host) {
-      alert('Please enter the SFTP Host / Server address.');
+      alert('Please enter the Server Address / Host (e.g. sftp.yourserver.com).');
       if (this.publishSftpHost) this.publishSftpHost.focus();
       return;
     }
@@ -2096,10 +2158,12 @@ class PKArchiveManagerApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'publish-test-connection',
+          protocol,
           host,
           port,
           username,
           password,
+          keyPath,
           remotePath
         })
       });
@@ -2112,7 +2176,7 @@ class PKArchiveManagerApp {
       }
 
       if (result.success) {
-        this.showToast('✓ SFTP Connection Successful!');
+        this.showToast('✓ Connection Successful!');
         alert(`✓ Connection Succeeded!\n\n${result.message || 'Server is reachable and responding.'}`);
       } else {
         alert(`❌ Connection Test Failed:\n\n${result.error || 'Unknown error'}`);
@@ -2131,15 +2195,17 @@ class PKArchiveManagerApp {
     if (!this.currentArchive) return;
     this._savePublishConfig();
 
+    const protocol = this.publishProtocol ? this.publishProtocol.value : 'sftp';
     const host = this.publishSftpHost ? this.publishSftpHost.value.trim() : '';
-    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || 22 : 22;
+    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || (protocol === 'ftp' ? 21 : 22) : (protocol === 'ftp' ? 21 : 22);
     const username = this.publishSftpUser ? this.publishSftpUser.value.trim() : '';
     const password = this.publishSftpPassword ? this.publishSftpPassword.value : '';
+    const keyPath = this.publishSftpKey ? this.publishSftpKey.value.trim() : '';
     const remotePath = this.publishRemotePath ? this.publishRemotePath.value.trim() : '';
     const publicUrl = this.publishPublicUrl ? this.publishPublicUrl.value.trim() : '';
 
     if (!host) {
-      alert('Please enter the SFTP Host / Server address in the Publish settings.');
+      alert('Please enter the Server Address / Host in the Publish settings.');
       if (this.publishSftpHost) this.publishSftpHost.focus();
       return;
     }
@@ -2149,7 +2215,7 @@ class PKArchiveManagerApp {
       this.modalPublishSync.classList.remove('hidden');
     }
     if (this.publishProgressStatus) {
-      this.publishProgressStatus.textContent = 'Connecting to server...';
+      this.publishProgressStatus.textContent = `Connecting to ${protocol.toUpperCase()} server...`;
       this.publishProgressStatus.style.color = '#fff';
     }
     if (this.publishProgressPercent) this.publishProgressPercent.textContent = '0%';
@@ -2157,9 +2223,9 @@ class PKArchiveManagerApp {
       this.publishProgressBar.style.width = '0%';
       this.publishProgressBar.style.background = 'linear-gradient(90deg, #3b82f6, #60a5fa)';
     }
-    if (this.publishProgressDetail) this.publishProgressDetail.textContent = `Deploying to ${username ? username + '@' : ''}${host}:${port}${remotePath}`;
+    if (this.publishProgressDetail) this.publishProgressDetail.textContent = `Deploying via ${protocol.toUpperCase()} to ${username ? username + '@' : ''}${host}:${port}${remotePath}`;
     if (this.publishProgressCount) this.publishProgressCount.textContent = 'Preparing files...';
-    if (this.publishLogStream) this.publishLogStream.textContent = 'Starting deployment process...\n';
+    if (this.publishLogStream) this.publishLogStream.textContent = `Starting ${protocol.toUpperCase()} deployment process...\n`;
     if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.remove('hidden');
     if (this.btnDonePublishModal) this.btnDonePublishModal.classList.add('hidden');
     if (this.btnOpenPublishedUrl) this.btnOpenPublishedUrl.classList.add('hidden');
@@ -2175,8 +2241,10 @@ class PKArchiveManagerApp {
           port,
           username,
           password,
+          keyPath,
           remotePath,
           options: {
+            protocol,
             incremental: this.publishOptDiff ? this.publishOptDiff.checked : true,
             deleteRemote: this.publishOptDelete ? this.publishOptDelete.checked : false,
             dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false

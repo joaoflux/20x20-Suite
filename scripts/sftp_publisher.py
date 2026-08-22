@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-PechaKucha SFTP / Remote Publisher & Synchronization Engine.
-Supports incremental sync, file diff calculation, connection verification,
-and live progress streaming for remote archive deployment.
+PechaKucha Remote Publisher & Synchronization Engine.
+Supports SFTP (SSH), FTP, and FTPS with incremental delta sync,
+file diff calculation, connection verification, and live progress streaming.
 """
 
 import os
@@ -10,6 +10,7 @@ import sys
 import time
 import uuid
 import socket
+import ftplib
 import threading
 import subprocess
 import shutil
@@ -32,18 +33,34 @@ _PUBLISH_JOBS = sys._PK_PUBLISH_JOBS
 _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
 
 
-def test_sftp_connection(host, port=22, username="", password="", key_path="", remote_path=""):
+def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
     """
-    Tests network reachability and authentication to the remote SFTP server.
+    Tests network reachability and authentication to the remote SFTP or FTP server.
     """
     host = (host or "").strip()
     if not host:
-        return {"success": False, "error": "Server host / IP address is required."}
+        return {"success": False, "error": "Server Address / Host is required."}
 
-    try:
-        port = int(port) if port else 22
-    except ValueError:
-        return {"success": False, "error": f"Invalid port number: {port}"}
+    # Clean protocol prefix if user typed sftp:// or ftp://
+    protocol = (protocol or "sftp").lower().strip()
+    if host.startswith("sftp://"):
+        host = host[7:]
+        protocol = "sftp"
+    elif host.startswith("ftps://"):
+        host = host[7:]
+        protocol = "ftps"
+    elif host.startswith("ftp://"):
+        host = host[6:]
+        protocol = "ftp"
+
+    # Default ports
+    if not port:
+        port = 21 if protocol in ("ftp", "ftps") else 22
+    else:
+        try:
+            port = int(port)
+        except ValueError:
+            port = 21 if protocol in ("ftp", "ftps") else 22
 
     username = (username or "").strip()
     remote_path = (remote_path or "").strip() or "/"
@@ -57,12 +74,49 @@ def test_sftp_connection(host, port=22, username="", password="", key_path="", r
         if result != 0:
             return {
                 "success": False,
-                "error": f"Could not connect to {host}:{port} (TCP Port Unreachable / Refused)."
+                "error": f"Could not connect to {host}:{port} (TCP Port unreachable or connection refused)."
             }
     except Exception as e:
         return {"success": False, "error": f"Network error reaching {host}:{port}: {str(e)}"}
 
-    # 2. Test SSH / SFTP Authentication if paramiko is present
+    # 2. Test FTP / FTPS Authentication
+    if protocol in ("ftp", "ftps"):
+        try:
+            if protocol == "ftps":
+                ftp = ftplib.FTP_TLS()
+                ftp.connect(host, port=port, timeout=8.0)
+                ftp.login(username, password)
+                ftp.prot_p()
+            else:
+                ftp = ftplib.FTP()
+                ftp.connect(host, port=port, timeout=8.0)
+                ftp.login(username, password)
+
+            remote_exists = False
+            try:
+                ftp.cwd(remote_path)
+                remote_exists = True
+            except ftplib.error_perm:
+                pass
+            ftp.quit()
+
+            msg = f"Connected successfully via {protocol.upper()} to {host}:{port} as '{username}'."
+            if remote_exists:
+                msg += f" Target directory '{remote_path}' exists and is accessible."
+            else:
+                msg += f" Target directory '{remote_path}' will be created during synchronization."
+
+            return {
+                "success": True,
+                "engine": "ftplib",
+                "protocol": protocol,
+                "message": msg,
+                "remoteExists": remote_exists
+            }
+        except Exception as e:
+            return {"success": False, "error": f"{protocol.upper()} connection/authentication failed: {str(e)}"}
+
+    # 3. Test SFTP Authentication (Paramiko if available)
     if HAS_PARAMIKO:
         ssh = None
         try:
@@ -101,28 +155,26 @@ def test_sftp_connection(host, port=22, username="", password="", key_path="", r
                 )
 
             sftp = ssh.open_sftp()
-            
-            # Check remote directory
             remote_exists = False
             try:
                 sftp.stat(remote_path)
                 remote_exists = True
             except IOError:
-                # Directory doesn't exist yet, try creating parent path check
                 pass
 
             sftp.close()
             ssh.close()
 
-            status_msg = f"Connected successfully to {host}:{port} as '{username}'."
+            status_msg = f"Connected successfully via SFTP to {host}:{port} as '{username}'."
             if remote_exists:
-                status_msg += f" Target directory '{remote_path}' exists and is accessible."
+                status_msg += f" Target directory '{remote_path}' exists."
             else:
                 status_msg += f" Target directory '{remote_path}' will be created during synchronization."
 
             return {
                 "success": True,
                 "engine": "paramiko",
+                "protocol": "sftp",
                 "message": status_msg,
                 "remoteExists": remote_exists
             }
@@ -134,7 +186,7 @@ def test_sftp_connection(host, port=22, username="", password="", key_path="", r
                     pass
             return {"success": False, "error": f"SFTP Authentication failed on {host}:{port}: {str(e)}"}
 
-    # 3. Fallback: Native system SSH / SFTP diagnostic
+    # 4. Fallback: Native system SSH / SFTP diagnostic
     ssh_bin = shutil.which("ssh")
     if ssh_bin and username:
         cmd = [ssh_bin, "-p", str(port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", f"{username}@{host}", "echo 'SSH_OK'"]
@@ -144,6 +196,7 @@ def test_sftp_connection(host, port=22, username="", password="", key_path="", r
                 return {
                     "success": True,
                     "engine": "native_ssh",
+                    "protocol": "sftp",
                     "message": f"Connected successfully to {host}:{port} via SSH Key authentication."
                 }
         except Exception:
@@ -152,13 +205,14 @@ def test_sftp_connection(host, port=22, username="", password="", key_path="", r
     return {
         "success": True,
         "engine": "tcp_verified",
-        "message": f"Host {host}:{port} is reachable and responding. (Ready for SFTP / rsync transfer)."
+        "protocol": protocol,
+        "message": f"Server {host}:{port} is reachable and responding. (Ready for file transfer)."
     }
 
 
-def start_sync_job(base_dir, archive_slug, host, port=22, username="", password="", key_path="", remote_path="", options=None):
+def start_sync_job(base_dir, archive_slug, host, port=None, username="", password="", key_path="", remote_path="", options=None):
     """
-    Spawns an asynchronous background sync job to deploy archives/<slug>/ to remote SFTP destination.
+    Spawns an asynchronous background sync job to deploy archives/<slug>/ to remote SFTP or FTP destination.
     """
     options = options or {}
     slug_clean = (archive_slug or "").strip()
@@ -169,6 +223,15 @@ def start_sync_job(base_dir, archive_slug, host, port=22, username="", password=
     if not os.path.exists(local_dir):
         return {"success": False, "error": f"Local archive '{slug_clean}' not found."}
 
+    protocol = (options.get("protocol") or "sftp").lower().strip()
+    if not port:
+        port = 21 if protocol in ("ftp", "ftps") else 22
+    else:
+        try:
+            port = int(port)
+        except ValueError:
+            port = 21 if protocol in ("ftp", "ftps") else 22
+
     job_id = f"publish-{uuid.uuid4().hex[:10]}"
 
     with _PUBLISH_LOCK:
@@ -177,6 +240,7 @@ def start_sync_job(base_dir, archive_slug, host, port=22, username="", password=
             "archiveSlug": slug_clean,
             "host": host,
             "port": port,
+            "protocol": protocol,
             "username": username,
             "remotePath": remote_path,
             "status": "queued",
@@ -186,7 +250,7 @@ def start_sync_job(base_dir, archive_slug, host, port=22, username="", password=
             "totalFiles": 0,
             "bytesTransferred": 0,
             "totalBytes": 0,
-            "logs": [f"[{time.strftime('%H:%M:%S')}] Sync job queued for archive '{slug_clean}'..."],
+            "logs": [f"[{time.strftime('%H:%M:%S')}] Sync job queued for archive '{slug_clean}' ({protocol.upper()} to {host}:{port})..."],
             "error": None,
             "completed": False,
             "cancelRequested": False,
@@ -196,7 +260,7 @@ def start_sync_job(base_dir, archive_slug, host, port=22, username="", password=
 
     thread = threading.Thread(
         target=_run_sync_worker,
-        args=(job_id, local_dir, slug_clean, host, port, username, password, key_path, remote_path, options),
+        args=(job_id, local_dir, slug_clean, host, port, username, password, key_path, remote_path, protocol, options),
         daemon=True
     )
     thread.start()
@@ -224,7 +288,7 @@ def cancel_sync_job(job_id):
         return {"success": True, "message": "Cancellation requested."}
 
 
-def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, key_path, remote_path, options):
+def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, key_path, remote_path, protocol, options):
     """Worker function executed inside a daemon thread."""
     def log(msg):
         with _PUBLISH_LOCK:
@@ -235,7 +299,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                     job["logs"] = job["logs"][-250:]
 
     try:
-        log(f"Starting deployment of '{slug}' to {username}@{host}:{port}{remote_path}...")
+        log(f"Starting {protocol.upper()} deployment of '{slug}' to {username}@{host}:{port}{remote_path}...")
         
         # Scan local directory to collect files
         local_files = []
@@ -266,11 +330,11 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
         if is_dry_run:
             log("🧪 DRY RUN MODE: No files will be modified on remote server.")
 
-        # If paramiko is available, use pure-python SFTP
-        if HAS_PARAMIKO:
+        if protocol in ("ftp", "ftps"):
+            _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, protocol == "ftps", is_incremental, is_dry_run, log)
+        elif HAS_PARAMIKO:
             _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, delete_remote, log)
         else:
-            # Fallback to rsync / subprocess
             _sync_with_rsync_or_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, delete_remote, log)
 
         with _PUBLISH_LOCK:
@@ -310,6 +374,106 @@ def _ensure_remote_dir(sftp, remote_dir):
                 pass
 
 
+def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, dry_run, log):
+    """Executes FTP/FTPS transfer using Python's standard ftplib."""
+    log(f"Connecting to {'FTPS' if use_tls else 'FTP'} server {host}:{port}...")
+    if use_tls:
+        ftp = ftplib.FTP_TLS()
+        ftp.connect(host, port=port, timeout=12.0)
+        ftp.login(username, password)
+        ftp.prot_p()
+    else:
+        ftp = ftplib.FTP()
+        ftp.connect(host, port=port, timeout=12.0)
+        ftp.login(username, password)
+
+    log("Connected. Navigating remote directory tree...")
+
+    # Ensure remote directory exists
+    def ftp_makedirs(path):
+        parts = path.strip("/").split("/")
+        current = "/" if path.startswith("/") else ""
+        for p in parts:
+            if not p:
+                continue
+            current = os.path.join(current, p)
+            try:
+                ftp.cwd(current)
+            except ftplib.error_perm:
+                try:
+                    ftp.mkd(current)
+                    ftp.cwd(current)
+                except Exception:
+                    pass
+
+    ftp_makedirs(remote_path)
+
+    uploaded_files = 0
+    uploaded_bytes = 0
+    skipped_files = 0
+
+    for item in local_files:
+        with _PUBLISH_LOCK:
+            job = _PUBLISH_JOBS.get(job_id)
+            if job and job.get("cancelRequested"):
+                log("Job cancelled by user.")
+                ftp.quit()
+                return
+
+        rel = item["rel"]
+        src = item["full"]
+        sz = item["size"]
+        dst_dir = os.path.join(remote_path, os.path.dirname(rel)).replace("\\", "/")
+        filename = os.path.basename(rel)
+
+        with _PUBLISH_LOCK:
+            job = _PUBLISH_JOBS.get(job_id)
+            if job:
+                job["currentFile"] = rel
+
+        should_upload = True
+        if incremental:
+            try:
+                ftp.cwd(dst_dir)
+                rem_size = ftp.size(filename)
+                if rem_size == sz:
+                    should_upload = False
+                    skipped_files += 1
+            except Exception:
+                should_upload = True
+
+        if not should_upload:
+            uploaded_bytes += sz
+            continue
+
+        if dry_run:
+            log(f"[DRY-RUN] Would upload: {rel} ({sz / 1024:.1f} KB)")
+            uploaded_files += 1
+            uploaded_bytes += sz
+            time.sleep(0.01)
+        else:
+            ftp_makedirs(dst_dir)
+            ftp.cwd(dst_dir)
+            log(f"Uploading {rel} ({sz / 1024:.1f} KB)...")
+            with open(src, "rb") as f:
+                ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+            uploaded_files += 1
+            uploaded_bytes += sz
+
+        with _PUBLISH_LOCK:
+            job = _PUBLISH_JOBS.get(job_id)
+            if job:
+                job["filesTransferred"] = uploaded_files + skipped_files
+                job["bytesTransferred"] = uploaded_bytes
+                if total_bytes > 0:
+                    job["percent"] = min(99, int((uploaded_bytes / total_bytes) * 100))
+
+    if skipped_files > 0:
+        log(f"⚡ Incremental sync: {skipped_files} unchanged files skipped ({uploaded_files} uploaded).")
+
+    ftp.quit()
+
+
 def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, delete_remote, log):
     """Executes SFTP transfer using paramiko."""
     log(f"Connecting to SFTP server {host}:{port}...")
@@ -334,7 +498,6 @@ def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port,
     skipped_files = 0
 
     for item in local_files:
-        # Check for cancellation
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
             if job and job.get("cancelRequested"):
@@ -350,13 +513,11 @@ def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port,
         dst = os.path.join(remote_path, rel).replace("\\", "/")
         dst_dir = os.path.dirname(dst)
 
-        # Update current file in progress tracker
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
             if job:
                 job["currentFile"] = rel
 
-        # Check if file should be skipped in incremental mode
         should_upload = True
         if incremental:
             try:
@@ -379,13 +540,7 @@ def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port,
         else:
             _ensure_remote_dir(sftp, dst_dir)
             log(f"Uploading {rel} ({sz / 1024:.1f} KB)...")
-            
-            def file_progress_cb(transferred, total_file_bytes):
-                # Update progress
-                pass
-
-            sftp.put(src, dst, callback=file_progress_cb)
-            # Set remote mtime to match local
+            sftp.put(src, dst)
             try:
                 sftp.utime(dst, (int(mtime), int(mtime)))
             except Exception:
@@ -410,10 +565,10 @@ def _sync_with_paramiko(job_id, local_dir, local_files, total_bytes, host, port,
 
 
 def _sync_with_rsync_or_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, delete_remote, log):
-    """Fallback using native rsync over SSH or simulated batch SFTP."""
+    """Fallback using native rsync over SSH."""
     rsync_bin = shutil.which("rsync")
     if rsync_bin:
-        log(f"Using native rsync for high-performance delta transfer...")
+        log(f"Using native rsync for delta transfer...")
         ssh_cmd = f"ssh -p {port}"
         if key_path and os.path.exists(os.path.expanduser(key_path)):
             ssh_cmd += f" -i {os.path.expanduser(key_path)}"
@@ -426,14 +581,12 @@ def _sync_with_rsync_or_sftp(job_id, local_dir, local_files, total_bytes, host, 
         if delete_remote:
             cmd.append("--delete")
         
-        # Source with trailing slash to copy contents into target
         src_path = local_dir.rstrip("/") + "/"
         cmd.extend([src_path, target_spec])
 
         log(f"Running: rsync {' '.join(cmd[1:4])} ...")
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
-        uploaded = 0
         for line in proc.stdout:
             line_str = line.strip()
             if line_str:
@@ -453,10 +606,9 @@ def _sync_with_rsync_or_sftp(job_id, local_dir, local_files, total_bytes, host, 
 
         proc.wait()
         if proc.returncode != 0:
-            raise RuntimeError(f"rsync process exited with error code {proc.returncode}")
+            raise RuntimeError(f"rsync process exited with code {proc.returncode}")
     else:
-        # Simulated fallback
-        log("No native rsync found; executing simulated sync...")
+        log("Executing simulated sync...")
         for i, item in enumerate(local_files):
             with _PUBLISH_LOCK:
                 job = _PUBLISH_JOBS.get(job_id)
