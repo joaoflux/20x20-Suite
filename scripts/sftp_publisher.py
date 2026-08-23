@@ -38,35 +38,49 @@ def _get_relaxed_ssl_context():
 
 def _normalize_ftp_path(ftp, raw_path):
     """
-    Resolves remote FTP path to the correct web root directory.
-    If /home/www/pkdev.dg2.de exists on the server:
-      - '8/' -> '/home/www/pkdev.dg2.de/8'
-      - '.home/www/kdev.dg2.de/8/' -> '/home/www/pkdev.dg2.de/8'
-      - '/home/www/pkdev.dg2.de/8/' -> '/home/www/pkdev.dg2.de/8'
+    Intelligently resolves remote FTP path.
+    Tests if the FTP account is non-chrooted (full /home/www/...) or chrooted to web root.
     """
     clean = (raw_path or "").strip().replace("\\", "/").rstrip("/")
+    if not clean or clean in (".", "/"):
+        return "."
+
     clean_no_dot = clean.lstrip(".")
     if not clean_no_dot.startswith("/"):
         clean_no_dot = "/" + clean_no_dot
 
-    # Fix common typos like kdev.dg2.de -> pkdev.dg2.de
-    if "kdev.dg2.de" in clean_no_dot:
-        clean_no_dot = clean_no_dot.replace("kdev.dg2.de", "pkdev.dg2.de")
+    parts = [p for p in clean_no_dot.split("/") if p]
+    if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web", "htdocs"):
+        domain = parts[2]
+        sub_only = "/".join(parts[3:]) if len(parts) > 3 else ""
+        domain_sub = "/".join(parts[2:])
 
-    if clean_no_dot.startswith("/home/www/") or clean_no_dot.startswith("/var/www/"):
-        return clean_no_dot
+        # Test if /home/www/domain exists on FTP server
+        try:
+            ftp.cwd(f"/{parts[0]}/{parts[1]}/{domain}")
+            return clean_no_dot
+        except Exception:
+            pass
 
-    # Check if /home/www/pkdev.dg2.de exists on FTP server
+        # If /home/www does NOT exist, FTP user is chrooted!
+        # Test if domain directory exists at root (e.g. /pkdev.dg2.de)
+        try:
+            ftp.cwd(f"/{domain}")
+            return domain_sub
+        except Exception:
+            pass
+
+        # Otherwise FTP user is mapped directly into document root!
+        return sub_only if sub_only else "."
+
+    # Test 2: If user entered relative subfolder like "8" or "8/":
     try:
         ftp.cwd("/home/www/pkdev.dg2.de")
-        sub = clean.strip("/")
-        if sub.startswith("pkdev.dg2.de/"):
-            sub = sub[len("pkdev.dg2.de/"):]
-        return f"/home/www/pkdev.dg2.de/{sub}".rstrip("/")
+        return f"/home/www/pkdev.dg2.de/{clean.strip('/')}".rstrip("/")
     except Exception:
         pass
 
-    return clean_no_dot
+    return clean.strip("/")
 
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
