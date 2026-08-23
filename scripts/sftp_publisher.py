@@ -38,7 +38,7 @@ def _get_relaxed_ssl_context():
 
 def _normalize_ftp_path(ftp, raw_path):
     """
-    Intelligently normalizes target location for FTP accounts.
+    Intelligently normalizes target location for FTP accounts using fast control channel checks.
     Converts SSH absolute server paths (/home/www/domain.com/8/, .home/www/..., /var/www/...)
     into the correct relative path inside the FTP account.
     """
@@ -51,28 +51,24 @@ def _normalize_ftp_path(ftp, raw_path):
     if not parts:
         return "."
 
-    try:
-        ftp.cwd("/")
-        root_items = [item.strip() for item in ftp.nlst() if item.strip()]
-    except Exception:
-        root_items = []
-
     # Case 1: home/www/domain/sub or var/www/domain/sub
     if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web", "htdocs"):
         domain_name = parts[2]
         rest = "/".join(parts[3:]) if len(parts) > 3 else ""
-        if domain_name in root_items:
+        try:
+            ftp.cwd(f"/{domain_name}")
             return f"{domain_name}/{rest}".rstrip("/")
-        else:
+        except Exception:
             return rest if rest else "."
 
     # Case 2: domain/sub (e.g. pkdev.dg2.de/8 or kdev.dg2.de/8)
     if len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
         domain_name = parts[0]
         rest = "/".join(parts[1:])
-        if domain_name in root_items:
+        try:
+            ftp.cwd(f"/{domain_name}")
             return f"{domain_name}/{rest}".rstrip("/")
-        else:
+        except Exception:
             return rest if rest else "."
 
     return "/".join(parts)
@@ -148,10 +144,15 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         root_items = []
         try:
             ftp.cwd("/")
+            ftp.sock.settimeout(3.0)
             raw_nlst = ftp.nlst()
             root_items = [f for f in raw_nlst if f not in (".", "..")]
+            ftp.sock.settimeout(10.0)
         except Exception:
-            pass
+            try:
+                ftp.sock.settimeout(10.0)
+            except Exception:
+                pass
 
         suggested_path = _normalize_ftp_path(ftp, remote_path)
         
