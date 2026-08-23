@@ -82,6 +82,9 @@ class UIManager {
     // Events DOM Elements
     this.eventsContent = document.getElementById("events-content");
     this.eventFilters = document.getElementById("event-filters");
+    this.btnEventNavPrev = document.getElementById("btn-event-nav-prev");
+    this.btnEventNavNext = document.getElementById("btn-event-nav-next");
+    this.eventNavSummary = document.getElementById("event-nav-summary");
     this.eventsPagination = document.getElementById("events-pagination");
     this.eventsPaginationInfo = document.getElementById("events-pagination-info");
     this.eventsPaginationPages = document.getElementById("events-pagination-pages");
@@ -173,6 +176,20 @@ class UIManager {
       btnHeroShuffle.addEventListener("click", (e) => {
         e.preventDefault();
         this.shuffleHomeTalks();
+      });
+    }
+
+    // 2d. Events View Navigation Steppers (Prev / Next Event)
+    if (this.btnEventNavPrev) {
+      this.btnEventNavPrev.addEventListener("click", (e) => {
+        e.preventDefault();
+        this.navigateEventStep(-1);
+      });
+    }
+    if (this.btnEventNavNext) {
+      this.btnEventNavNext.addEventListener("click", (e) => {
+        e.preventDefault();
+        this.navigateEventStep(1);
       });
     }
 
@@ -1266,13 +1283,82 @@ class UIManager {
     });
   }
 
+  navigateEventStep(direction) {
+    const events = window.dataStore.getEvents().filter(e => (e.talks || []).length > 0);
+    if (events.length === 0) return;
+
+    if (this.activeEventFilter === "ALL") {
+      if (direction > 0) {
+        // Forward from ALL -> First event
+        this.activeEventFilter = events[0].id;
+      } else {
+        // Backward from ALL -> Last event
+        this.activeEventFilter = events[events.length - 1].id;
+      }
+    } else {
+      const curIdx = events.findIndex(e => e.id === this.activeEventFilter);
+      if (curIdx === -1) {
+        this.activeEventFilter = "ALL";
+      } else {
+        const nextIdx = curIdx + direction;
+        if (nextIdx < 0) {
+          this.activeEventFilter = "ALL";
+        } else if (nextIdx >= events.length) {
+          this.activeEventFilter = "ALL";
+        } else {
+          this.activeEventFilter = events[nextIdx].id;
+        }
+      }
+    }
+
+    this.eventsCurrentPage = 1;
+    this.renderEventsView();
+
+    // Smooth scroll to events content
+    if (this.eventsContent) {
+      const topOffset = this.eventsContent.getBoundingClientRect().top + window.scrollY - 100;
+      window.scrollTo({ top: Math.max(0, topOffset), behavior: "smooth" });
+    }
+  }
+
+  _updateEventNavControls(events, allTalks) {
+    if (!this.btnEventNavPrev || !this.btnEventNavNext) return;
+
+    if (events.length <= 1) {
+      this.btnEventNavPrev.disabled = true;
+      this.btnEventNavNext.disabled = true;
+    } else {
+      this.btnEventNavPrev.disabled = false;
+      this.btnEventNavNext.disabled = false;
+    }
+
+    if (this.eventNavSummary) {
+      const allLabel = window.i18n ? window.i18n.t("allEvents") : "All Events";
+      if (this.activeEventFilter === "ALL") {
+        this.eventNavSummary.innerHTML = `<span class="event-nav-current-label">${allLabel} (${events.length} Events • ${allTalks.length} Talks)</span>`;
+      } else {
+        const curIdx = events.findIndex(e => e.id === this.activeEventFilter);
+        if (curIdx !== -1) {
+          const ev = events[curIdx];
+          this.eventNavSummary.innerHTML = `
+            <span>Event <strong>${curIdx + 1}</strong> of <strong>${events.length}</strong>:</span>
+            <span class="highlight-title">${this._escapeHtml(ev.title)}</span>
+          `;
+        }
+      }
+    }
+  }
+
   _renderEventFilterPills() {
     if (!this.eventFilters) return;
     this.eventFilters.innerHTML = "";
 
-    const events = window.dataStore.getEvents();
+    const events = window.dataStore.getEvents().filter(e => (e.talks || []).length > 0);
     const allTalks = window.dataStore.getAllTalks();
     const allLabel = window.i18n ? window.i18n.t("allEvents") : "All Events";
+
+    // Update navigation steppers and summary indicator
+    this._updateEventNavControls(events, allTalks);
 
     // "All" Pill
     const allPill = document.createElement("button");
@@ -1285,7 +1371,7 @@ class UIManager {
     });
     this.eventFilters.appendChild(allPill);
 
-    // Individual Event Pills
+    // Individual Event Pills (Multi-line wrap enabled)
     events.forEach(event => {
       const pill = document.createElement("button");
       pill.className = `filter-pill ${this.activeEventFilter === event.id ? "active" : ""}`;

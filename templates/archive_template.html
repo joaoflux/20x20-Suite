@@ -196,8 +196,28 @@
           </div>
         </div>
 
-        <!-- Event Filter Bar -->
-        <div class="filter-bar" id="filter-bar">
+        <!-- Event Filter Bar & Navigation Toolbar -->
+        <div class="filter-bar event-nav-toolbar" id="filter-bar">
+          <div class="event-nav-controls">
+            <button type="button" class="event-nav-btn event-nav-prev" id="btn-event-nav-prev" title="Previous Event" aria-label="Previous Event">
+              <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+              <span data-i18n="prevEvent">Prev Event</span>
+            </button>
+
+            <div class="event-nav-summary" id="event-nav-summary">
+              <span class="event-nav-current-label">All Events</span>
+            </div>
+
+            <button type="button" class="event-nav-btn event-nav-next" id="btn-event-nav-next" title="Next Event" aria-label="Next Event">
+              <span data-i18n="nextEvent">Next Event</span>
+              <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+          </div>
+
           <div class="filter-scroll" id="event-filters">
             <!-- Dynamically rendered event filter buttons -->
           </div>
