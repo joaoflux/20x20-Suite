@@ -38,26 +38,35 @@ def _get_relaxed_ssl_context():
 
 def _normalize_ftp_path(ftp, raw_path):
     """
-    Extracts the clean relative subfolder for FTP web deployment.
-    Strips any absolute Linux server prefixes (/home/www/domain/..., /var/www/domain/..., .home/www/...).
+    Resolves remote FTP path to the correct web root directory.
+    If /home/www/pkdev.dg2.de exists on the server:
+      - '8/' -> '/home/www/pkdev.dg2.de/8'
+      - '.home/www/kdev.dg2.de/8/' -> '/home/www/pkdev.dg2.de/8'
+      - '/home/www/pkdev.dg2.de/8/' -> '/home/www/pkdev.dg2.de/8'
     """
-    clean = (raw_path or "").strip().replace("\\", "/").strip("/")
-    clean = clean.lstrip(".")
-    parts = [p for p in clean.split("/") if p and p != "."]
-    if not parts:
-        return "."
+    clean = (raw_path or "").strip().replace("\\", "/").rstrip("/")
+    clean_no_dot = clean.lstrip(".")
+    if not clean_no_dot.startswith("/"):
+        clean_no_dot = "/" + clean_no_dot
 
-    # Strip /home/www/<domain>/... or /var/www/<domain>/...
-    if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web", "htdocs"):
-        rest = "/".join(parts[3:])
-        return rest if rest else "."
+    # Fix common typos like kdev.dg2.de -> pkdev.dg2.de
+    if "kdev.dg2.de" in clean_no_dot:
+        clean_no_dot = clean_no_dot.replace("kdev.dg2.de", "pkdev.dg2.de")
 
-    # Strip <domain>/... (e.g. pkdev.dg2.de/8 or kdev.dg2.de/8)
-    if len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
-        rest = "/".join(parts[1:])
-        return rest if rest else "."
+    if clean_no_dot.startswith("/home/www/") or clean_no_dot.startswith("/var/www/"):
+        return clean_no_dot
 
-    return "/".join(parts)
+    # Check if /home/www/pkdev.dg2.de exists on FTP server
+    try:
+        ftp.cwd("/home/www/pkdev.dg2.de")
+        sub = clean.strip("/")
+        if sub.startswith("pkdev.dg2.de/"):
+            sub = sub[len("pkdev.dg2.de/"):]
+        return f"/home/www/pkdev.dg2.de/{sub}".rstrip("/")
+    except Exception:
+        pass
+
+    return clean_no_dot
 
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
@@ -643,21 +652,17 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
     log(f"Target remote path on FTP server: '{remote_clean}/'")
 
     def ftp_makedirs(path):
-        clean_p = (path or "").strip("/").replace("\\", "/")
+        clean_p = (path or "").strip().replace("\\", "/")
         if not clean_p or clean_p in (".", "/"):
             try:
                 ftp.cwd("/")
             except Exception:
                 pass
             return
-        try:
-            ftp.cwd("/")
-        except Exception:
-            pass
         parts = [p for p in clean_p.split("/") if p]
-        cur = ""
+        cur = "/" if clean_p.startswith("/") else ""
         for p in parts:
-            cur += "/" + p
+            cur = f"{cur.rstrip('/')}/{p}"
             try:
                 ftp.cwd(cur)
             except Exception:
