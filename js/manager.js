@@ -2192,12 +2192,21 @@ class PKArchiveManagerApp {
   }
 
   async startPublishSync() {
-    if (!this.currentArchive) return;
+    if (!this.currentArchive) {
+      alert('Please open or load an archive first.');
+      return;
+    }
     this._savePublishConfig();
 
-    const protocol = this.publishProtocol ? this.publishProtocol.value : 'sftp';
+    const targetSlug = (this.currentArchive.archiveSlug || this.currentArchive.slug || this.currentArchive.fileName || '').replace(/\.html$/i, '');
+    if (!targetSlug) {
+      alert('Error: Could not identify the active archive slug to publish.');
+      return;
+    }
+
+    const protocol = this.publishProtocol ? this.publishProtocol.value : 'ftps';
     const host = this.publishSftpHost ? this.publishSftpHost.value.trim() : '';
-    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || (protocol === 'ftp' ? 21 : 22) : (protocol === 'ftp' ? 21 : 22);
+    const port = this.publishSftpPort ? parseInt(this.publishSftpPort.value, 10) || (protocol === 'sftp' ? 22 : 21) : (protocol === 'sftp' ? 22 : 21);
     const username = this.publishSftpUser ? this.publishSftpUser.value.trim() : '';
     const password = this.publishSftpPassword ? this.publishSftpPassword.value : '';
     const keyPath = this.publishSftpKey ? this.publishSftpKey.value.trim() : '';
@@ -2223,9 +2232,9 @@ class PKArchiveManagerApp {
       this.publishProgressBar.style.width = '0%';
       this.publishProgressBar.style.background = 'linear-gradient(90deg, #3b82f6, #60a5fa)';
     }
-    if (this.publishProgressDetail) this.publishProgressDetail.textContent = `Deploying via ${protocol.toUpperCase()} to ${username ? username + '@' : ''}${host}:${port}${remotePath}`;
+    if (this.publishProgressDetail) this.publishProgressDetail.textContent = `Deploying via ${protocol.toUpperCase()} to ${username ? username + '@' : ''}${host}:${port}/${remotePath}`;
     if (this.publishProgressCount) this.publishProgressCount.textContent = 'Preparing files...';
-    if (this.publishLogStream) this.publishLogStream.textContent = `Starting ${protocol.toUpperCase()} deployment process...\n`;
+    if (this.publishLogStream) this.publishLogStream.textContent = `Starting ${protocol.toUpperCase()} deployment process for '${targetSlug}'...\n`;
     if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.remove('hidden');
     if (this.btnDonePublishModal) this.btnDonePublishModal.classList.add('hidden');
     if (this.btnOpenPublishedUrl) this.btnOpenPublishedUrl.classList.add('hidden');
@@ -2236,7 +2245,7 @@ class PKArchiveManagerApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'publish-sync',
-          archiveSlug: this.currentArchive.archiveSlug,
+          archiveSlug: targetSlug,
           host,
           port,
           username,
@@ -2257,7 +2266,7 @@ class PKArchiveManagerApp {
       try {
         result = JSON.parse(text);
       } catch (parseErr) {
-        throw new Error(`Server returned unexpected response (status ${resp.status}). If your python server was started before this update, please restart it with 'python3 scripts/serve.py'.`);
+        throw new Error(`Server returned unexpected response (status ${resp.status}): ${text.substring(0, 100)}`);
       }
 
       if (!result.success) {
@@ -2271,6 +2280,10 @@ class PKArchiveManagerApp {
       if (this.publishProgressStatus) {
         this.publishProgressStatus.textContent = 'Deployment Failed';
         this.publishProgressStatus.style.color = '#ef4444';
+      }
+      if (this.publishProgressDetail) {
+        this.publishProgressDetail.textContent = err.message;
+        this.publishProgressDetail.style.color = '#f87171';
       }
       if (this.publishLogStream) this.publishLogStream.textContent += `\n[ERROR] ${err.message}\n`;
       if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
@@ -2293,9 +2306,25 @@ class PKArchiveManagerApp {
         try {
           data = JSON.parse(text);
         } catch (e) {
+          this._publishPollTimer = setTimeout(poll, 1000);
           return;
         }
-        if (!data.success || !data.job) return;
+
+        if (!data.success || !data.job) {
+          if (this.publishProgressStatus) {
+            this.publishProgressStatus.textContent = '❌ Sync Error';
+            this.publishProgressStatus.style.color = '#ef4444';
+          }
+          if (this.publishProgressDetail) {
+            this.publishProgressDetail.textContent = data.error || 'Failed to get sync job status';
+          }
+          if (this.publishLogStream) {
+            this.publishLogStream.textContent += `\n[ERROR] ${data.error || 'Job not found'}\n`;
+          }
+          if (this.btnCancelPublishJob) this.btnCancelPublishJob.classList.add('hidden');
+          if (this.btnDonePublishModal) this.btnDonePublishModal.classList.remove('hidden');
+          return;
+        }
 
         const job = data.job;
         const pct = job.percent || 0;
