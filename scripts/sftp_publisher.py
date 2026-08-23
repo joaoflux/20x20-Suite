@@ -36,6 +36,36 @@ def _get_relaxed_ssl_context():
     return ctx
 
 
+def _normalize_ftp_path(ftp, raw_path):
+    """
+    Normalizes remote path for FTP.
+    On shared hosting, SSH paths often start with /home/www/domain.com/...
+    while FTP accounts are chrooted to / where the top-level is domain.com/ or directly the web root.
+    """
+    clean = (raw_path or "").strip().replace("\\", "/")
+    clean = clean.rstrip("/")
+    if not clean:
+        return "."
+
+    parts = [p for p in clean.split("/") if p]
+    if not parts:
+        return "."
+
+    try:
+        ftp.cwd("/")
+        root_items = [item.strip() for item in ftp.nlst() if item.strip()]
+    except Exception:
+        root_items = []
+
+    # If user provided /home/www/domain/sub or /var/www/domain/sub:
+    if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web"):
+        domain_candidate = parts[2]
+        if domain_candidate in root_items:
+            return "/".join(parts[2:])
+
+    return clean
+
+
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
     """
     Tests network reachability and authentication to the remote SFTP, FTPS, or FTP server.
@@ -102,9 +132,21 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
                     "error": f"FTP Authentication failed on {host}:{port} for user '{username}':\n\n- TLS error: {last_ftp_err}\n- Plain error: {str(e_plain)}\n\nPlease verify your credentials."
                 }
 
+        # Inspect FTP directory tree
+        root_items = []
+        try:
+            ftp.cwd("/")
+            raw_nlst = ftp.nlst()
+            root_items = [f for f in raw_nlst if f not in (".", "..")]
+        except Exception:
+            pass
+
+        suggested_path = _normalize_ftp_path(ftp, remote_path)
+        
+        target_check_path = suggested_path
         remote_exists = False
         try:
-            ftp.cwd(remote_path)
+            ftp.cwd(target_check_path)
             remote_exists = True
         except Exception:
             pass
@@ -114,18 +156,31 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         except Exception:
             pass
 
-        msg = f"Connected successfully via {protocol.upper()} to {host}:{port} as '{username}'."
-        if remote_exists:
-            msg += f"\nTarget folder '{remote_path}' exists and is accessible."
+        msg = f"Connected & Authenticated successfully via {protocol.upper()} to {host}:{port} as '{username}'."
+        
+        if root_items:
+            items_str = ", ".join(root_items[:8])
+            if len(root_items) > 8:
+                items_str += f" ... (+{len(root_items)-8} more)"
+            msg += f"\n\n📂 Remote FTP Root contains: [{items_str}]"
+
+        clean_req = remote_path.rstrip("/").replace("\\", "/")
+        if suggested_path != clean_req:
+            msg += f"\n\n💡 Path Note:\nIn FTP, paths are relative to your login root.\nRecommended Target Location: '{suggested_path}/' (instead of '{remote_path}')"
         else:
-            msg += f"\nTarget folder '{remote_path}' will be created during synchronization."
+            if remote_exists:
+                msg += f"\n\n✓ Target folder '{remote_path}' exists and is accessible."
+            else:
+                msg += f"\n\n✓ Target folder '{remote_path}' will be created during synchronization."
 
         return {
             "success": True,
             "engine": "ftplib",
             "protocol": protocol,
             "message": msg,
-            "remoteExists": remote_exists
+            "remoteExists": remote_exists,
+            "rootItems": root_items,
+            "suggestedPath": suggested_path
         }
 
     # 2. Test SFTP via PTY Interactive Driver
@@ -577,11 +632,16 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         except Exception as e_plain:
             raise RuntimeError(f"FTP Authentication failed for user '{username}' on {host}:{port}.\n- TLS error: {str(e_tls)}\n- Plain error: {str(e_plain)}")
 
-    log("Checking remote directory tree...")
+    # Smart normalize path relative to FTP chroot
+    normalized_target = _normalize_ftp_path(ftp, remote_path)
+    if normalized_target != remote_path.rstrip("/").replace("\\", "/"):
+        log(f"💡 Normalized remote path: '{remote_path}' -> '{normalized_target}' (relative to FTP root).")
 
-    remote_clean = remote_path.rstrip("/").replace("\\", "/")
+    remote_clean = normalized_target.rstrip("/").replace("\\", "/")
     if not remote_clean:
         remote_clean = "."
+
+    log(f"Target remote path on FTP server: '{remote_clean}/'")
 
     def ftp_makedirs(path):
         if not path or path in (".", "/"):
