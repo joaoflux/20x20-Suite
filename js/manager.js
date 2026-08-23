@@ -2192,6 +2192,12 @@ class PKArchiveManagerApp {
   }
 
   async startPublishSync() {
+    if (this._publishPollTimer) {
+      clearTimeout(this._publishPollTimer);
+      this._publishPollTimer = null;
+    }
+    this.currentPublishJobId = null;
+
     if (!this.currentArchive) {
       alert('Please open or load an archive first.');
       return;
