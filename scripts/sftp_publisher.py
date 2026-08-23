@@ -38,63 +38,26 @@ def _get_relaxed_ssl_context():
 
 def _normalize_ftp_path(ftp, raw_path):
     """
-    Intelligently resolves target location for FTP accounts.
-    Tests candidates against the FTP server's actual filesystem to find the exact target directory.
-    Handles login PWDs (like /home/www/pkdev.dg2.de), chrooted roots, and relative paths.
+    Extracts the clean relative subfolder for FTP web deployment.
+    Strips any absolute Linux server prefixes (/home/www/domain/..., /var/www/domain/..., .home/www/...).
     """
-    raw_clean = (raw_path or "").strip().replace("\\", "/").rstrip("/")
-    try:
-        login_pwd = ftp.pwd().rstrip("/")
-    except Exception:
-        login_pwd = ""
+    clean = (raw_path or "").strip().replace("\\", "/").strip("/")
+    clean = clean.lstrip(".")
+    parts = [p for p in clean.split("/") if p and p != "."]
+    if not parts:
+        return "."
 
-    c_path = raw_clean.lstrip(".")
-    parts = [p for p in c_path.split("/") if p and p != "."]
-    
-    subfolder = ""
-    domain = ""
+    # Strip /home/www/<domain>/... or /var/www/<domain>/...
     if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web", "htdocs"):
-        domain = parts[2]
-        subfolder = "/".join(parts[3:])
-    elif len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
-        domain = parts[0]
-        subfolder = "/".join(parts[1:])
-    else:
-        subfolder = "/".join(parts)
+        rest = "/".join(parts[3:])
+        return rest if rest else "."
 
-    candidates = []
-    # 1. Exact raw path if user entered /home/www/...
-    if raw_clean.startswith("/"):
-        candidates.append(raw_clean)
-    # 2. Login PWD combinations
-    if login_pwd:
-        if subfolder:
-            candidates.append(f"{login_pwd}/{subfolder}")
-        candidates.append(f"{login_pwd}/{raw_clean.lstrip('/')}")
-        if domain and subfolder:
-            candidates.append(f"{login_pwd}/{domain}/{subfolder}")
-    # 3. Known domain paths
-    if domain and subfolder:
-        candidates.append(f"/home/www/{domain}/{subfolder}")
-        candidates.append(f"/var/www/{domain}/{subfolder}")
-        candidates.append(f"/{domain}/{subfolder}")
-    if subfolder:
-        candidates.append(f"/{subfolder}")
+    # Strip <domain>/... (e.g. pkdev.dg2.de/8 or kdev.dg2.de/8)
+    if len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
+        rest = "/".join(parts[1:])
+        return rest if rest else "."
 
-    for cand in candidates:
-        cand_clean = cand.rstrip("/")
-        parent = os.path.dirname(cand_clean) or "/"
-        try:
-            ftp.cwd(parent)
-            return cand_clean
-        except Exception:
-            try:
-                ftp.cwd(cand_clean)
-                return cand_clean
-            except Exception:
-                continue
-
-    return f"{login_pwd}/{subfolder}".rstrip("/") if login_pwd else f"/{subfolder}"
+    return "/".join(parts)
 
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
@@ -680,13 +643,17 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
     log(f"Target remote path on FTP server: '{remote_clean}/'")
 
     def ftp_makedirs(path):
-        clean_p = "/" + path.strip("/")
-        if clean_p == "/":
+        clean_p = (path or "").strip("/").replace("\\", "/")
+        if not clean_p or clean_p in (".", "/"):
             try:
                 ftp.cwd("/")
             except Exception:
                 pass
             return
+        try:
+            ftp.cwd("/")
+        except Exception:
+            pass
         parts = [p for p in clean_p.split("/") if p]
         cur = ""
         for p in parts:
@@ -704,7 +671,10 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 try:
                     ftp.cwd(cur)
                 except Exception:
-                    pass
+                    try:
+                        ftp.cwd(p)
+                    except Exception:
+                        pass
 
     ftp_makedirs(remote_clean)
 
