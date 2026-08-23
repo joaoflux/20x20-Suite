@@ -644,12 +644,17 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
     log(f"Target remote path on FTP server: '{remote_clean}/'")
 
     def ftp_makedirs(path):
-        if not path or path in (".", "/"):
+        clean_p = "/" + path.strip("/")
+        if clean_p == "/":
+            try:
+                ftp.cwd("/")
+            except Exception:
+                pass
             return
-        parts = [p for p in path.split("/") if p]
-        cur = "/" if path.startswith("/") else ""
+        parts = [p for p in clean_p.split("/") if p]
+        cur = ""
         for p in parts:
-            cur = f"{cur.rstrip('/')}/{p}"
+            cur += "/" + p
             try:
                 ftp.cwd(cur)
             except Exception:
@@ -686,9 +691,12 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         src = item["full"]
         sz = item["size"]
         if remote_clean not in (".", "/"):
-            dst_dir = f"{remote_clean}/{os.path.dirname(rel)}".rstrip("/")
+            rel_subdir = os.path.dirname(rel).replace("\\", "/")
+            dst_dir = f"/{remote_clean.strip('/')}/{rel_subdir}".rstrip("/")
         else:
-            dst_dir = os.path.dirname(rel) or "."
+            rel_subdir = os.path.dirname(rel).replace("\\", "/")
+            dst_dir = f"/{rel_subdir}".rstrip("/") if rel_subdir else "/"
+        
         filename = os.path.basename(rel)
 
         with _PUBLISH_LOCK:
@@ -712,14 +720,14 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
             continue
 
         if dry_run:
-            log(f"[DRY-RUN] Would upload: {rel} ({sz / 1024:.1f} KB)")
+            log(f"[DRY-RUN] Would upload: {rel} -> {dst_dir}/{filename} ({sz / 1024:.1f} KB)")
             uploaded_files += 1
             uploaded_bytes += sz
             time.sleep(0.01)
         else:
             ftp_makedirs(dst_dir)
             ftp.cwd(dst_dir)
-            log(f"Uploading {rel} ({sz / 1024:.1f} KB)...")
+            log(f"Uploading {rel} -> {dst_dir}/{filename} ({sz / 1024:.1f} KB)...")
             with open(src, "rb") as f:
                 try:
                     ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
