@@ -9,7 +9,7 @@ import sys
 import json
 import urllib.parse
 import importlib
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -375,8 +375,9 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             self.file_obj.close()
 
 
-class ReusableHTTPServer(HTTPServer):
+class ReusableHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
 
 def run(port=PORT):
