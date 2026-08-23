@@ -38,16 +38,16 @@ def _get_relaxed_ssl_context():
 
 def _normalize_ftp_path(ftp, raw_path):
     """
-    Normalizes remote path for FTP.
-    On shared hosting, SSH paths often start with /home/www/domain.com/...
-    while FTP accounts are chrooted to / where the top-level is domain.com/ or directly the web root.
+    Intelligently normalizes target location for FTP accounts.
+    Converts SSH absolute server paths (/home/www/domain.com/8/, .home/www/..., /var/www/...)
+    into the correct relative path inside the FTP account.
     """
     clean = (raw_path or "").strip().replace("\\", "/")
-    clean = clean.rstrip("/")
+    clean = clean.lstrip(".").rstrip("/")
     if not clean:
         return "."
 
-    parts = [p for p in clean.split("/") if p]
+    parts = [p for p in clean.split("/") if p and p != "."]
     if not parts:
         return "."
 
@@ -57,13 +57,25 @@ def _normalize_ftp_path(ftp, raw_path):
     except Exception:
         root_items = []
 
-    # If user provided /home/www/domain/sub or /var/www/domain/sub:
-    if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web"):
-        domain_candidate = parts[2]
-        if domain_candidate in root_items:
-            return "/".join(parts[2:])
+    # Case 1: home/www/domain/sub or var/www/domain/sub
+    if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web", "htdocs"):
+        domain_name = parts[2]
+        rest = "/".join(parts[3:]) if len(parts) > 3 else ""
+        if domain_name in root_items:
+            return f"{domain_name}/{rest}".rstrip("/")
+        else:
+            return rest if rest else "."
 
-    return clean
+    # Case 2: domain/sub (e.g. pkdev.dg2.de/8 or kdev.dg2.de/8)
+    if len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
+        domain_name = parts[0]
+        rest = "/".join(parts[1:])
+        if domain_name in root_items:
+            return f"{domain_name}/{rest}".rstrip("/")
+        else:
+            return rest if rest else "."
+
+    return "/".join(parts)
 
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
