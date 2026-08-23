@@ -271,11 +271,63 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             body = self.rfile.read(length)
             try:
                 data = json.loads(body.decode("utf-8"))
+                action = data.get("action", "")
+                if action == "publish-sync":
+                    try:
+                        import scripts.sftp_publisher as publisher
+                    except ModuleNotFoundError:
+                        import sftp_publisher as publisher
+                    result = publisher.start_sync_job(
+                        base_dir=BASE_DIR,
+                        archive_slug=data.get("archiveSlug", data.get("slug", "")),
+                        host=data.get("host", ""),
+                        port=data.get("port", 22),
+                        username=data.get("username", ""),
+                        password=data.get("password", ""),
+                        key_path=data.get("keyPath", ""),
+                        remote_path=data.get("remotePath", ""),
+                        options=data.get("options", {})
+                    )
+                    self._send_json(result)
+                    return
+                elif action == "publish-status":
+                    try:
+                        import scripts.sftp_publisher as publisher
+                    except ModuleNotFoundError:
+                        import sftp_publisher as publisher
+                    result = publisher.get_sync_job_progress(data.get("jobId", ""))
+                    self._send_json(result)
+                    return
+                elif action == "publish-test-connection":
+                    try:
+                        import scripts.sftp_publisher as publisher
+                    except ModuleNotFoundError:
+                        import sftp_publisher as publisher
+                    result = publisher.test_sftp_connection(
+                        host=data.get("host", ""),
+                        port=data.get("port"),
+                        username=data.get("username", ""),
+                        password=data.get("password", ""),
+                        key_path=data.get("keyPath", ""),
+                        remote_path=data.get("remotePath", ""),
+                        protocol=data.get("protocol", "sftp")
+                    )
+                    self._send_json(result)
+                    return
+                elif action == "publish-cancel":
+                    try:
+                        import scripts.sftp_publisher as publisher
+                    except ModuleNotFoundError:
+                        import sftp_publisher as publisher
+                    result = publisher.cancel_sync_job(data.get("jobId", ""))
+                    self._send_json(result)
+                    return
+
                 eng = get_engine()
                 result = eng.create_standalone_archive(BASE_DIR, data)
                 self._send_json(result)
             except Exception as e:
-                self._send_json({"error": f"Failed to create archive: {str(e)}"}, status=500)
+                self._send_json({"error": f"Failed to process request: {str(e)}"}, status=500)
             return
 
         self.send_error(404, "Endpoint Not Found")

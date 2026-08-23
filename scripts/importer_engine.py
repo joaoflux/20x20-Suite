@@ -929,12 +929,10 @@ def create_standalone_archive(base_dir, payload):
         importlib.reload(detector)
         return detector.cancel_detection_job(payload.get("jobId", ""))
     elif action == "publish-test-connection":
-        import importlib
         try:
             import scripts.sftp_publisher as publisher
         except ModuleNotFoundError:
             import sftp_publisher as publisher
-        importlib.reload(publisher)
         return publisher.test_sftp_connection(
             host=payload.get("host", ""),
             port=payload.get("port"),
@@ -945,12 +943,10 @@ def create_standalone_archive(base_dir, payload):
             protocol=payload.get("protocol", "sftp")
         )
     elif action == "publish-sync":
-        import importlib
         try:
             import scripts.sftp_publisher as publisher
         except ModuleNotFoundError:
             import sftp_publisher as publisher
-        importlib.reload(publisher)
         return publisher.start_sync_job(
             base_dir=base_dir,
             archive_slug=payload.get("archiveSlug", payload.get("slug", "")),
@@ -963,20 +959,16 @@ def create_standalone_archive(base_dir, payload):
             options=payload.get("options", {})
         )
     elif action == "publish-status":
-        import importlib
         try:
             import scripts.sftp_publisher as publisher
         except ModuleNotFoundError:
             import sftp_publisher as publisher
-        importlib.reload(publisher)
         return publisher.get_sync_job_progress(payload.get("jobId", ""))
     elif action == "publish-cancel":
-        import importlib
         try:
             import scripts.sftp_publisher as publisher
         except ModuleNotFoundError:
             import sftp_publisher as publisher
-        importlib.reload(publisher)
         return publisher.cancel_sync_job(payload.get("jobId", ""))
 
     archives_dir = os.path.join(base_dir, "archives")
