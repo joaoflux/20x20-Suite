@@ -38,40 +38,63 @@ def _get_relaxed_ssl_context():
 
 def _normalize_ftp_path(ftp, raw_path):
     """
-    Intelligently normalizes target location for FTP accounts using fast control channel checks.
-    Converts SSH absolute server paths (/home/www/domain.com/8/, .home/www/..., /var/www/...)
-    into the correct relative path inside the FTP account.
+    Intelligently resolves target location for FTP accounts.
+    Tests candidates against the FTP server's actual filesystem to find the exact target directory.
+    Handles login PWDs (like /home/www/pkdev.dg2.de), chrooted roots, and relative paths.
     """
-    clean = (raw_path or "").strip().replace("\\", "/")
-    clean = clean.lstrip(".").rstrip("/")
-    if not clean:
-        return "."
+    raw_clean = (raw_path or "").strip().replace("\\", "/").rstrip("/")
+    try:
+        login_pwd = ftp.pwd().rstrip("/")
+    except Exception:
+        login_pwd = ""
 
-    parts = [p for p in clean.split("/") if p and p != "."]
-    if not parts:
-        return "."
-
-    # Case 1: home/www/domain/sub or var/www/domain/sub
+    c_path = raw_clean.lstrip(".")
+    parts = [p for p in c_path.split("/") if p and p != "."]
+    
+    subfolder = ""
+    domain = ""
     if len(parts) >= 3 and parts[0] in ("home", "var") and parts[1] in ("www", "vhosts", "users", "web", "htdocs"):
-        domain_name = parts[2]
-        rest = "/".join(parts[3:]) if len(parts) > 3 else ""
-        try:
-            ftp.cwd(f"/{domain_name}")
-            return f"{domain_name}/{rest}".rstrip("/")
-        except Exception:
-            return rest if rest else "."
+        domain = parts[2]
+        subfolder = "/".join(parts[3:])
+    elif len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
+        domain = parts[0]
+        subfolder = "/".join(parts[1:])
+    else:
+        subfolder = "/".join(parts)
 
-    # Case 2: domain/sub (e.g. pkdev.dg2.de/8 or kdev.dg2.de/8)
-    if len(parts) >= 2 and ("." in parts[0] or parts[0].endswith(".de") or parts[0].endswith(".com")):
-        domain_name = parts[0]
-        rest = "/".join(parts[1:])
-        try:
-            ftp.cwd(f"/{domain_name}")
-            return f"{domain_name}/{rest}".rstrip("/")
-        except Exception:
-            return rest if rest else "."
+    candidates = []
+    # 1. Exact raw path if user entered /home/www/...
+    if raw_clean.startswith("/"):
+        candidates.append(raw_clean)
+    # 2. Login PWD combinations
+    if login_pwd:
+        if subfolder:
+            candidates.append(f"{login_pwd}/{subfolder}")
+        candidates.append(f"{login_pwd}/{raw_clean.lstrip('/')}")
+        if domain and subfolder:
+            candidates.append(f"{login_pwd}/{domain}/{subfolder}")
+    # 3. Known domain paths
+    if domain and subfolder:
+        candidates.append(f"/home/www/{domain}/{subfolder}")
+        candidates.append(f"/var/www/{domain}/{subfolder}")
+        candidates.append(f"/{domain}/{subfolder}")
+    if subfolder:
+        candidates.append(f"/{subfolder}")
 
-    return "/".join(parts)
+    for cand in candidates:
+        cand_clean = cand.rstrip("/")
+        parent = os.path.dirname(cand_clean) or "/"
+        try:
+            ftp.cwd(parent)
+            return cand_clean
+        except Exception:
+            try:
+                ftp.cwd(cand_clean)
+                return cand_clean
+            except Exception:
+                continue
+
+    return f"{login_pwd}/{subfolder}".rstrip("/") if login_pwd else f"/{subfolder}"
 
 
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
