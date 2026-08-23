@@ -729,6 +729,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 should_upload = True
 
         if not should_upload:
+            log(f"⏩ Skipped identical file: {rel} ({sz / 1024:.1f} KB)")
             uploaded_bytes += sz
             continue
 
@@ -752,6 +753,9 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                         pass
                     f.seek(0)
                     ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+                except Exception as upload_err:
+                    log(f"❌ Failed to upload {filename} to {dst_dir}: {upload_err}")
+                    raise upload_err
 
             uploaded_files += 1
             uploaded_bytes += sz
@@ -762,10 +766,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 job["filesTransferred"] = uploaded_files + skipped_files
                 job["bytesTransferred"] = uploaded_bytes
                 if total_bytes > 0:
-                    job["percent"] = min(99, int((uploaded_bytes / total_bytes) * 100))
-
-    if skipped_files > 0:
-        log(f"⚡ Incremental sync: {skipped_files} unchanged files skipped ({uploaded_files} uploaded).")
+                    job["percent"] = min(99, int(((uploaded_files + skipped_files) / len(local_files)) * 100))
 
     try:
         ftp.quit()
