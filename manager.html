@@ -330,6 +330,12 @@
               <polyline points="18 15 12 9 6 15"></polyline>
             </svg>
           </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-startpage" aria-expanded="false" title="Switch to Start Page section and expand">
+            <span>Start Page</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
           <button type="button" class="settings-tab-btn" data-tab="tab-settings-ux" aria-expanded="false" title="Switch to UX section and expand">
             <span>UX</span>
             <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -404,7 +410,132 @@
             </div>
           </div>
 
-          <!-- Tab Pane 2: UX (Theme, Color Scheme, Start Page Order, Pagination Mode, Audio Indicators, Languages) -->
+          <!-- Tab Pane 2: Start Page (Featured Talk, Talks Selection Mode, Start Page Order) -->
+          <div id="tab-settings-startpage" class="settings-tab-pane hidden">
+            
+            <!-- 1. Featured Talk Showcase -->
+            <div class="form-group">
+              <label>Featured Talk <span class="label-hint">(Display a prominent spotlight talk showcase banner at the top of the start page)</span></label>
+              
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 8px;">
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-show-featured" value="true">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">⭐</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Show Featured Talk</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Highlights one spotlight talk with a prominent card &amp; quick play button.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-show-featured" value="false" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🚫</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">No Featured Talk</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Does not display a separate featured talk banner.</div>
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <!-- Featured Talk Dropdown Picker -->
+              <div id="editor-featured-talk-picker-group" class="hidden" style="margin-top: 16px; padding: 14px 18px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
+                <label for="editor-start-featured-talk-select" style="display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; color: #fff;">
+                  Select Spotlight Talk:
+                </label>
+                <select id="editor-start-featured-talk-select" class="form-input" style="width: 100%;">
+                  <option value="">-- Choose a talk to feature --</option>
+                </select>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
+                  💡 You can also choose the featured talk directly by clicking the <strong>⭐ Feat.</strong> radio in the talks table below. Only one talk can be featured.
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Talks Section on Start Page -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Talks on Start Page <span class="label-hint">(Configure which talks catalog appears on the start page)</span></label>
+              
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 8px;">
+                
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-talks-mode" value="all" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🎞️</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">All Talks</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Displays all presentations in the archive on the start page.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-talks-mode" value="selected">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">📌</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Selected Talks Only</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Only displays handpicked talks marked with <strong>📌 Start</strong> in the table.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-talks-mode" value="none">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🚫</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Hide Talks Section</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Do not display a talks grid on the start page.</div>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 3. Start Page Order -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Start Page Order <span class="label-hint">(How talks and events are arranged when opening the archive)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
+                
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-page-order" value="chronological" checked>
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">📅</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Chronological (Newest first)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Groups talks by event, sorted chronologically from newest to oldest.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-page-order" value="random">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🎲</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Randomized (Shuffled)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Shuffles talks across the start page on each page load for spontaneous discovery.</div>
+                    </div>
+                  </div>
+                </label>
+
+              </div>
+            </div>
+
+            <!-- 4. Auto-expand About notice -->
+            <div style="margin-top: 20px; padding: 12px 16px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: var(--radius-md); font-size: 13px; color: #93c5fd; display: flex; align-items: flex-start; gap: 10px;">
+              <span style="font-size: 18px; line-height: 1;">ℹ️</span>
+              <span><strong>Note:</strong> If both <em>Featured Talk</em> and <em>Talks Section</em> are turned off, the <strong>About section</strong> will be automatically expanded when the standalone archive is opened.</span>
+            </div>
+
+          </div>
+
+          <!-- Tab Pane 3: UX (Theme, Color Scheme, Pagination Mode, Top Navigation Links, Audio Indicators, Languages) -->
           <div id="tab-settings-ux" class="settings-tab-pane hidden">
             
             <!-- 1. Theme Style Selection (Standard vs Retro 80s) -->
@@ -522,37 +653,7 @@
               </div>
             </div>
 
-            <!-- 3. Start Page Order Selection -->
-            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
-              <label>Start Page Order <span class="label-hint">(How talks and events are arranged when opening the archive)</span></label>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
-                
-                <label class="theme-style-option">
-                  <input type="radio" name="editor-start-page-order" value="chronological" checked>
-                  <div class="theme-style-card">
-                    <div style="font-size: 28px; line-height: 1;">📅</div>
-                    <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Chronological (Newest first)</div>
-                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Groups talks by event, sorted chronologically from newest to oldest.</div>
-                    </div>
-                  </div>
-                </label>
-
-                <label class="theme-style-option">
-                  <input type="radio" name="editor-start-page-order" value="random">
-                  <div class="theme-style-card">
-                    <div style="font-size: 28px; line-height: 1;">🎲</div>
-                    <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Randomized (Shuffled)</div>
-                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Shuffles talks across the start page on each page load for spontaneous discovery.</div>
-                    </div>
-                  </div>
-                </label>
-
-              </div>
-            </div>
-
-            <!-- 4. Pagination Mode Selection -->
+            <!-- 3. Pagination Mode Selection -->
             <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
               <label>Pagination Mode <span class="label-hint">(Enable or disable page splitting across views)</span></label>
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 10px;">
@@ -578,6 +679,44 @@
                     </div>
                   </div>
                 </label>
+
+              </div>
+            </div>
+
+            <!-- 4. Top Navigation Links Configuration -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Top Navigation Links <span class="label-hint">(Choose which view links appear in the header navigation bar)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 12px;">
+                
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 12px;">
+                    <input type="checkbox" id="editor-nav-talks" class="editor-nav-check" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary);">
+                    <div>
+                      <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">🎞️ All Talks</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.3;">Chronological list of all talks across all events.</div>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 12px;">
+                    <input type="checkbox" id="editor-nav-events" class="editor-nav-check" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary);">
+                    <div>
+                      <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">🎪 Events</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.3;">Browse talks grouped and clustered by event.</div>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 12px;">
+                    <input type="checkbox" id="editor-nav-explore" class="editor-nav-check" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary);">
+                    <div>
+                      <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">🔍 Explore</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.3;">Faceted search by keyword, event, language &amp; year.</div>
+                    </div>
+                  </label>
+                </div>
 
               </div>
             </div>
@@ -1176,6 +1315,6 @@
   </div>
 
   <!-- Manager Script -->
-  <script src="js/manager.js?v=84"></script>
+  <script src="js/manager.js?v=85"></script>
 </body>
 </html>

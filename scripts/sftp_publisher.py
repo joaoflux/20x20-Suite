@@ -717,6 +717,13 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                         ftp.cwd(p)
                     except Exception:
                         pass
+            try:
+                ftp.sendcmd(f"SITE CHMOD 755 {cur}")
+            except Exception:
+                try:
+                    ftp.sendcmd(f"SITE CHMOD 755 {p}")
+                except Exception:
+                    pass
 
     ftp_makedirs(remote_clean)
 
@@ -816,6 +823,12 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 except Exception as upload_err:
                     log(f"❌ Failed to upload {filename} to {dst_dir}: {upload_err}")
                     raise upload_err
+
+            # Ensure web-readable permissions
+            try:
+                ftp.sendcmd(f"SITE CHMOD 644 {filename}")
+            except Exception:
+                pass
 
             uploaded_files += 1
             uploaded_bytes += sz
