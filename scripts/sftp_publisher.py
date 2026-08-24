@@ -405,6 +405,25 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                     local_files.append({"rel": rel_path, "full": full_path, "size": sz, "mtime": mtime})
                     total_bytes += sz
 
+        # Prioritize essential website files (index.html, archive.json, css, js) so the site goes live in seconds
+        def _file_priority(item):
+            rel_low = item["rel"].lower().replace("\\", "/")
+            if rel_low == "index.html":
+                return 0
+            if rel_low.startswith("data/"):
+                return 1
+            if rel_low.startswith(("css/", "js/", "assets/", "fonts/")):
+                return 2
+            if rel_low.endswith((".html", ".json", ".txt", ".ico")):
+                return 3
+            if rel_low.endswith((".jpg", ".jpeg", ".png", ".webp", ".svg", ".gif")):
+                return 4
+            if rel_low.endswith((".mp3", ".m4a", ".wav", ".ogg", ".aac")):
+                return 5
+            return 6
+
+        local_files.sort(key=_file_priority)
+
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
             if job:
