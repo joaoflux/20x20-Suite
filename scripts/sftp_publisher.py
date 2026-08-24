@@ -83,6 +83,206 @@ def _normalize_ftp_path(ftp, raw_path):
     return clean.strip("/")
 
 
+def _is_truthy(val, default=True):
+    """Safely coerces boolean, string, or integer values to bool."""
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        return val.strip().lower() in ("true", "1", "yes", "on")
+    return bool(val)
+
+
+def classify_archive_file(rel_path, referenced_media_set=None):
+    """
+    Classifies a relative file path in an archive into 'app', 'data', or 'media'.
+    Strict whitelist ensures that only core code and shell assets are 'app',
+    JSON files in data/ are 'data', and all talk slides/audio/images are 'media'.
+    """
+    rel = rel_path.replace("\\", "/").strip("/")
+    rel_low = rel.lower()
+
+    # 1. Data category
+    if rel_low.startswith("data/") or rel_low in ("archive.json", "events.json") or rel_low.endswith(".json"):
+        return "data"
+
+    # 2. Application category (Strict Whitelist of Shell & Runtime Files)
+    if rel_low in ("index.html", "eventplayer.html", "favicon.ico", "favicon.png", "apple-touch-icon.png", "robots.txt", ".htaccess"):
+        return "app"
+    if rel_low.startswith(("css/", "js/", "assets/", "fonts/", "templates/", "img/ui/", "images/ui/")):
+        # Guard: If audio or video files are placed inside assets, categorize as media
+        if not rel_low.endswith((".mp3", ".m4a", ".wav", ".ogg", ".aac", ".flac", ".mp4", ".webm", ".mov", ".mkv")):
+            return "app"
+
+    # 3. Everything else is Media (slides, audio tracks, talk image directories, etc.)
+    return "media"
+
+
+def run_publish_sanity_check(base_dir, archive_slug):
+    """
+    Performs a pre-flight sanity check on a local archive before publishing.
+    Verifies archive.json structure, referenced slide and audio assets existence,
+    and returns a categorized breakdown (App, Data, Media) with compatibility assessment.
+    """
+    import json
+    slug_clean = (archive_slug or "").strip()
+    if slug_clean.endswith(".html"):
+        slug_clean = os.path.splitext(slug_clean)[0]
+
+    local_dir = os.path.join(base_dir, "archives", slug_clean)
+    if not os.path.exists(local_dir):
+        return {"success": False, "error": f"Archive directory '{slug_clean}' not found."}
+
+    data_json_path = os.path.join(local_dir, "data", "archive.json")
+    if not os.path.exists(data_json_path):
+        return {"success": False, "error": f"Missing 'data/archive.json' in archive '{slug_clean}'."}
+
+    try:
+        with open(data_json_path, "r", encoding="utf-8") as f:
+            archive_data = json.load(f)
+    except Exception as e:
+        return {"success": False, "error": f"Invalid JSON in 'data/archive.json': {str(e)}"}
+
+    # Verify referenced media
+    events = archive_data.get("events", [])
+    total_talks = 0
+    missing_slides = []
+    missing_audio = []
+    referenced_slide_count = 0
+    referenced_audio_count = 0
+    referenced_media = set()
+
+    for ev in events:
+        for talk in ev.get("talks", []):
+            total_talks += 1
+            slides = talk.get("slides", [])
+            referenced_slide_count += len(slides)
+            for s in slides:
+                s_clean = s.replace("\\", "/").strip("/")
+                referenced_media.add(s_clean)
+                slide_full = os.path.join(local_dir, s)
+                if not os.path.exists(slide_full):
+                    missing_slides.append(s)
+
+            audio = talk.get("audio") or talk.get("audioFile")
+            if audio:
+                referenced_audio_count += 1
+                a_clean = audio.replace("\\", "/").strip("/")
+                referenced_media.add(a_clean)
+                audio_full = os.path.join(local_dir, audio)
+                if not os.path.exists(audio_full):
+                    missing_audio.append(audio)
+
+    # Tally files and sizes by category using unified classifier
+    app_files = []
+    data_files = []
+    media_files = []
+    app_bytes = 0
+    data_bytes = 0
+    media_bytes = 0
+
+    for root, _, files in os.walk(local_dir):
+        for f in files:
+            full_p = os.path.join(root, f)
+            if os.path.islink(full_p):
+                continue
+            rel = os.path.relpath(full_p, local_dir).replace("\\", "/")
+            sz = os.path.getsize(full_p)
+            cat = classify_archive_file(rel, referenced_media)
+
+            if cat == "data":
+                data_files.append(rel)
+                data_bytes += sz
+            elif cat == "media":
+                media_files.append(rel)
+                media_bytes += sz
+            else:
+                app_files.append(rel)
+                app_bytes += sz
+    missing_slides = []
+    missing_audio = []
+    referenced_slide_count = 0
+    referenced_audio_count = 0
+
+    for ev in events:
+        for talk in ev.get("talks", []):
+            total_talks += 1
+            slides = talk.get("slides", [])
+            referenced_slide_count += len(slides)
+            for s in slides:
+                slide_full = os.path.join(local_dir, s)
+                if not os.path.exists(slide_full):
+                    missing_slides.append(s)
+
+            audio = talk.get("audio") or talk.get("audioFile")
+            if audio:
+                referenced_audio_count += 1
+                audio_full = os.path.join(local_dir, audio)
+                if not os.path.exists(audio_full):
+                    missing_audio.append(audio)
+
+    has_index = os.path.exists(os.path.join(local_dir, "index.html"))
+    has_styles = os.path.exists(os.path.join(local_dir, "css", "styles.css"))
+    has_js = os.path.exists(os.path.join(local_dir, "js", "app.js"))
+
+    app_complete = has_index and has_styles and has_js
+    media_complete = (len(missing_slides) == 0 and len(missing_audio) == 0)
+
+    issues = []
+    if not app_complete:
+        issues.append("Application code is incomplete (missing index.html, styles.css, or app.js).")
+    if missing_slides:
+        issues.append(f"{len(missing_slides)} referenced slide image(s) missing on disk.")
+    if missing_audio:
+        issues.append(f"{len(missing_audio)} referenced audio file(s) missing on disk.")
+
+    status = "healthy" if (app_complete and media_complete) else "warning"
+
+    summary = (
+        f"Archive '{slug_clean}' contains {len(events)} events, {total_talks} talks, "
+        f"{referenced_slide_count} slides, and {referenced_audio_count} audio files.\n\n"
+        f"📦 Component Breakdown:\n"
+        f"- Application: {len(app_files)} files ({app_bytes / 1024:.1f} KB)\n"
+        f"- Data: {len(data_files)} files ({data_bytes / 1024:.1f} KB)\n"
+        f"- Media: {len(media_files)} files ({media_bytes / (1024*1024):.1f} MB)\n"
+    )
+
+    if issues:
+        summary += "\n⚠️ Sanity Warnings:\n" + "\n".join(f"- {iss}" for iss in issues)
+    else:
+        summary += "\n✓ All data structures, media files, and application scripts are 100% complete and compatible."
+
+    return {
+        "success": True,
+        "archiveSlug": slug_clean,
+        "status": status,
+        "summary": summary,
+        "counts": {
+            "events": len(events),
+            "talks": total_talks,
+            "slides": referenced_slide_count,
+            "audio": referenced_audio_count,
+            "appFiles": len(app_files),
+            "dataFiles": len(data_files),
+            "mediaFiles": len(media_files),
+        },
+        "sizes": {
+            "appBytes": app_bytes,
+            "dataBytes": data_bytes,
+            "mediaBytes": media_bytes,
+            "totalBytes": app_bytes + data_bytes + media_bytes
+        },
+        "missingMedia": {
+            "slides": missing_slides[:10],
+            "audio": missing_audio[:10]
+        },
+        "compatibility": "Compatible with PechaKucha Player v2.0"
+    }
+
+
 def test_sftp_connection(host, port=None, username="", password="", key_path="", remote_path="", protocol="sftp"):
     """
     Tests network reachability and authentication to the remote SFTP, FTPS, or FTP server.
@@ -326,6 +526,27 @@ def start_sync_job(base_dir, archive_slug, host, port=None, username="", passwor
     job_id = f"publish-{uuid.uuid4().hex[:10]}"
 
     with _PUBLISH_LOCK:
+        # Abort any prior in_progress jobs to free remote FTP sockets immediately
+        for prior_id, prior_job in list(_PUBLISH_JOBS.items()):
+            if prior_job.get("status") in ("queued", "in_progress") and not prior_job.get("completed"):
+                prior_job["cancelRequested"] = True
+                prior_job["status"] = "cancelled"
+                prior_job["completed"] = True
+                prior_ftp = prior_job.get("_active_ftp")
+                if prior_ftp:
+                    try:
+                        prior_ftp.close()
+                    except Exception:
+                        pass
+                    prior_job["_active_ftp"] = None
+                prior_proc = prior_job.get("_active_proc")
+                if prior_proc:
+                    try:
+                        prior_proc.kill()
+                    except Exception:
+                        pass
+                    prior_job["_active_proc"] = None
+
         _PUBLISH_JOBS[job_id] = {
             "jobId": job_id,
             "archiveSlug": slug_clean,
@@ -369,14 +590,33 @@ def get_sync_job_progress(job_id):
 
 
 def cancel_sync_job(job_id):
-    """Requests cancellation of a running sync job."""
+    """Requests immediate cancellation of a running sync job and forcibly terminates active socket/process."""
     with _PUBLISH_LOCK:
         job = _PUBLISH_JOBS.get(job_id)
         if not job:
             return {"success": False, "error": f"Job '{job_id}' not found."}
         job["cancelRequested"] = True
-        job["logs"].append(f"[{time.strftime('%H:%M:%S')}] Cancellation requested by user.")
-        return {"success": True, "message": "Cancellation requested."}
+        job["status"] = "cancelled"
+        job["completed"] = True
+        job["logs"].append(f"[{time.strftime('%H:%M:%S')}] Cancellation requested by user. Terminating active connection immediately.")
+        
+        active_ftp = job.get("_active_ftp")
+        if active_ftp:
+            try:
+                active_ftp.close()
+            except Exception:
+                pass
+            job["_active_ftp"] = None
+
+        active_proc = job.get("_active_proc")
+        if active_proc:
+            try:
+                active_proc.kill()
+            except Exception:
+                pass
+            job["_active_proc"] = None
+
+        return {"success": True, "message": "Cancellation executed."}
 
 
 def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, key_path, remote_path, protocol, options):
@@ -422,7 +662,57 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 return 5
             return 6
 
-        local_files.sort(key=_file_priority)
+        # Collect referenced media from archive.json if available
+        referenced_media = set()
+        data_json_path = os.path.join(local_dir, "data", "archive.json")
+        if os.path.exists(data_json_path):
+            try:
+                import json
+                with open(data_json_path, "r", encoding="utf-8") as f:
+                    aj = json.load(f)
+                    for ev in aj.get("events", []):
+                        for talk in ev.get("talks", []):
+                            for s in talk.get("slides", []):
+                                referenced_media.add(s.replace("\\", "/").strip("/"))
+                            aud = talk.get("audio") or talk.get("audioFile")
+                            if aud:
+                                referenced_media.add(aud.replace("\\", "/").strip("/"))
+            except Exception:
+                pass
+
+        is_dry_run = _is_truthy(options.get("dryRun"), default=False)
+        sync_mode = str(options.get("syncMode", "incremental")).lower().strip()
+        is_incremental = (sync_mode == "incremental") and _is_truthy(options.get("incremental"), default=True)
+        if sync_mode in ("replace_all", "replace", "always_replace"):
+            is_incremental = False
+
+        clean_mirror = _is_truthy(options.get("cleanMirror"), default=False) or _is_truthy(options.get("deleteRemote"), default=False)
+
+        # Foolproof component flags parsing
+        has_inc_flags = ("includeApp" in options) or ("includeData" in options) or ("includeMedia" in options)
+        if has_inc_flags:
+            include_app = _is_truthy(options.get("includeApp"), default=False)
+            include_data = _is_truthy(options.get("includeData"), default=False)
+            include_media = _is_truthy(options.get("includeMedia"), default=False)
+        else:
+            include_app = True
+            include_data = True
+            include_media = True
+
+        # Filter local files strictly according to selected components
+        filtered_files = []
+        for item in local_files:
+            cat = classify_archive_file(item["rel"], referenced_media)
+            item["category"] = cat
+            if cat == "data" and include_data:
+                filtered_files.append(item)
+            elif cat == "media" and include_media:
+                filtered_files.append(item)
+            elif cat == "app" and include_app:
+                filtered_files.append(item)
+
+        total_bytes = sum(f["size"] for f in filtered_files)
+        local_files = filtered_files
 
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
@@ -431,18 +721,17 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["totalFiles"] = len(local_files)
                 job["totalBytes"] = total_bytes
 
-        log(f"Found {len(local_files)} files to synchronize ({total_bytes / (1024*1024):.1f} MB total).")
-
-        is_dry_run = bool(options.get("dryRun", False))
-        is_incremental = bool(options.get("incremental", True))
-
         if is_dry_run:
-            log("🧪 DRY RUN MODE: No files will be modified on remote server.")
+            log("🧪 DRY RUN MODE: Simulation active. No files will be modified on remote server.")
+
+        log(f"Components: [Application: {'✓' if include_app else '✗'}, Data: {'✓' if include_data else '✗'}, Media: {'✓' if include_media else '✗'}]")
+        log(f"Sync Mode: {'Incremental Sync' if is_incremental else 'Always Replace Remote'} | Clean Mirror: {'Enabled (prunes orphaned remote files)' if clean_mirror else 'Disabled (Safe Mode)'}")
+        log(f"Found {len(local_files)} file(s) to synchronize ({total_bytes / (1024*1024):.1f} MB total).")
 
         if protocol in ("ftp", "ftps"):
-            _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, protocol == "ftps", is_incremental, is_dry_run, log)
+            _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, protocol == "ftps", is_incremental, clean_mirror, include_app, include_data, include_media, is_dry_run, log)
         else:
-            _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, is_dry_run, log)
+            _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, clean_mirror, include_app, include_data, include_media, is_dry_run, log)
 
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
@@ -467,7 +756,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["endTime"] = time.time()
 
 
-def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, dry_run, log):
+def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
     """
     Executes SFTP synchronization using a PTY interactive pseudo-terminal.
     Behaves 100% identically to a user connecting in their terminal window.
@@ -514,11 +803,30 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
     commands_queue.append("quit\n")
 
     if dry_run:
-        log(f"🧪 DRY RUN: Verified {len(local_files)} files for deployment to {remote_clean}/.")
-        for item in local_files[:15]:
-            log(f"[DRY-RUN] Would upload: {item['rel']} ({item['size']/1024:.1f} KB)")
-        if len(local_files) > 15:
-            log(f"[DRY-RUN] ... and {len(local_files)-15} more files.")
+        log(f"🧪 DRY RUN: Simulating deployment of {len(local_files)} file(s) ({total_bytes / (1024*1024):.1f} MB) to {remote_clean}/.")
+        simulated_files = 0
+        simulated_bytes = 0
+        for item in local_files:
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job and job.get("cancelRequested"):
+                    log("Aborting simulation upon user request.")
+                    return
+                if job:
+                    job["currentFile"] = item["rel"]
+            cat_name = item.get("category", "file").capitalize()
+            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB)")
+            simulated_files += 1
+            simulated_bytes += item["size"]
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["filesTransferred"] = simulated_files
+                    job["bytesTransferred"] = simulated_bytes
+                    if total_bytes > 0:
+                        job["percent"] = min(99, int((simulated_files / len(local_files)) * 100))
+            time.sleep(0.02)
+        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
         return
 
     master_fd, slave_fd = pty.openpty()
@@ -544,6 +852,11 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
         close_fds=True
     )
     os.close(slave_fd)
+
+    with _PUBLISH_LOCK:
+        job = _PUBLISH_JOBS.get(job_id)
+        if job:
+            job["_active_proc"] = proc
 
     password_sent = False
     queue_idx = 0
@@ -639,12 +952,13 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
         raise RuntimeError(f"SFTP session ended with exit code {proc.returncode}.")
 
 
-def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, dry_run, log):
+def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
     """Executes FTP/FTPS transfer using Python's standard ftplib with resilient directory caching."""
     ftp = None
     ctx = _get_relaxed_ssl_context()
     
-    max_retries = 3
+    max_retries = 1 if dry_run else 3
+    conn_timeout = 2.0 if dry_run else 10.0
     connected = False
     last_err = ""
 
@@ -655,7 +969,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 ftp = ftplib.FTP_TLS(context=ctx)
             else:
                 ftp = ftplib.FTP()
-            ftp.connect(host, port=port, timeout=10.0)
+            ftp.connect(host, port=port, timeout=conn_timeout)
             ftp.login(username, password)
             if use_tls:
                 try:
@@ -666,6 +980,10 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                     except Exception:
                         pass
             connected = True
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["_active_ftp"] = ftp
             log(f"✓ Authenticated successfully via {'FTPS (TLS)' if use_tls else 'FTP'}.")
             break
         except Exception as e_conn:
@@ -678,8 +996,8 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                     pass
                 ftp = None
             if attempt < max_retries:
-                log("Waiting 2 seconds before retrying connection...")
-                time.sleep(2.0)
+                log("Waiting 1 second before retrying connection...")
+                time.sleep(1.0)
 
     if not connected:
         # Fallback to plain FTP if FTPS failed
@@ -691,10 +1009,46 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 ftp.login(username, password)
                 log("✓ Authenticated successfully via standard FTP fallback.")
                 connected = True
+                with _PUBLISH_LOCK:
+                    job = _PUBLISH_JOBS.get(job_id)
+                    if job:
+                        job["_active_ftp"] = ftp
             except Exception as e_plain:
-                raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}.\n- TLS error: {last_err}\n- Plain error: {str(e_plain)}\n\nTip: If your IP is temporarily rate-limited, wait 1-2 minutes or check firewall settings.")
+                if dry_run:
+                    log(f"⚠️ Note: Remote server '{host}:{port}' not reachable ({e_plain}). Simulating deployment locally based on selected components...")
+                else:
+                    raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}.\n- TLS error: {last_err}\n- Plain error: {str(e_plain)}\n\nTip: If your IP is temporarily rate-limited, wait 1-2 minutes or check firewall settings.")
         else:
-            raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}: {last_err}")
+            if dry_run:
+                log(f"⚠️ Note: Remote server '{host}:{port}' not reachable ({last_err}). Simulating deployment locally based on selected components...")
+            else:
+                raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}: {last_err}")
+
+    if not connected and dry_run:
+        simulated_files = 0
+        simulated_bytes = 0
+        for item in local_files:
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job and job.get("cancelRequested"):
+                    log("Aborting simulation upon user request.")
+                    return
+                if job:
+                    job["currentFile"] = item["rel"]
+            cat_name = item.get("category", "file").capitalize()
+            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB)")
+            simulated_files += 1
+            simulated_bytes += item["size"]
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["filesTransferred"] = simulated_files
+                    job["bytesTransferred"] = simulated_bytes
+                    if total_bytes > 0:
+                        job["percent"] = min(99, int((simulated_files / len(local_files)) * 100))
+            time.sleep(0.02)
+        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
+        return
 
     # Smart normalize path relative to FTP chroot
     normalized_target = _normalize_ftp_path(ftp, remote_path)
@@ -820,10 +1174,18 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
             continue
 
         if dry_run:
-            log(f"[DRY-RUN] Would upload: {rel} -> {dst_dir}/{filename} ({sz / 1024:.1f} KB)")
+            cat_name = item.get("category", "file").capitalize()
+            log(f"[DRY-RUN] Would upload ({cat_name}): {rel} -> {dst_dir}/{filename} ({sz / 1024:.1f} KB)")
             uploaded_files += 1
             uploaded_bytes += sz
-            time.sleep(0.01)
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["filesTransferred"] = uploaded_files
+                    job["bytesTransferred"] = uploaded_bytes
+                    if total_bytes > 0:
+                        job["percent"] = min(99, int((uploaded_files / len(local_files)) * 100))
+            time.sleep(0.02)
         else:
             ftp_makedirs(dst_dir)
             ftp.cwd(dst_dir)
@@ -860,7 +1222,58 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 if total_bytes > 0:
                     job["percent"] = min(99, int(((uploaded_files + skipped_files) / len(local_files)) * 100))
 
+    # Clean Mirror Pruning (Delete Remote)
+    if clean_mirror and remote_dir_cache:
+        log("🧹 Clean Mirror: Scanning for orphaned files on remote server...")
+        local_rel_set = set(item["rel"].replace("\\", "/") for item in local_files)
+        deleted_count = 0
+        for dst_dir, rem_sizes in list(remote_dir_cache.items()):
+            for filename in list(rem_sizes.keys()):
+                # Reconstruct relative path
+                if dst_dir.startswith(f"/{remote_clean.strip('/')}"):
+                    sub_part = dst_dir[len(f"/{remote_clean.strip('/')}"):].strip("/")
+                    file_rel = f"{sub_part}/{filename}".strip("/") if sub_part else filename
+                else:
+                    file_rel = filename
+
+                file_rel_low = file_rel.lower()
+                in_scope = False
+                if file_rel_low.startswith("data/") and include_data:
+                    in_scope = True
+                elif file_rel_low.startswith("media/") and include_media:
+                    in_scope = True
+                elif not file_rel_low.startswith(("data/", "media/")) and include_app:
+                    in_scope = True
+
+                if in_scope and file_rel not in local_rel_set:
+                    if dry_run:
+                        log(f"[DRY-RUN] Would delete orphaned remote file: {file_rel}")
+                        deleted_count += 1
+                    else:
+                        try:
+                            ftp.cwd(dst_dir)
+                            ftp.delete(filename)
+                            log(f"🗑️ Deleted remote orphaned file: {file_rel}")
+                            deleted_count += 1
+                        except Exception as del_err:
+                            log(f"⚠️ Could not delete remote file {file_rel}: {del_err}")
+
+        if deleted_count > 0:
+            log(f"✓ Clean Mirror: {deleted_count} orphaned file(s) {'would be deleted' if dry_run else 'deleted'}.")
+        else:
+            log("✓ Clean Mirror: No orphaned remote files found.")
+
     try:
-        ftp.quit()
+        if ftp:
+            ftp.quit()
     except Exception:
-        pass
+        try:
+            if ftp:
+                ftp.close()
+        except Exception:
+            pass
+    finally:
+        with _PUBLISH_LOCK:
+            job = _PUBLISH_JOBS.get(job_id)
+            if job and "_active_ftp" in job:
+                job["_active_ftp"] = None

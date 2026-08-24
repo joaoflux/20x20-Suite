@@ -51,6 +51,15 @@ class PKArchiveManagerApp {
     this.editorSaveStatus = document.getElementById('editor-save-status');
     this.editorEventsContainer = document.getElementById('editor-events-container');
 
+    // Navigation Configuration Elements
+    this.editorNavTalks = document.getElementById('editor-nav-talks');
+    this.editorNavEvents = document.getElementById('editor-nav-events');
+    this.editorNavExplore = document.getElementById('editor-nav-explore');
+
+    // Start Page Configuration Elements
+    this.editorStartFeaturedSelect = document.getElementById('editor-start-featured-talk-select');
+    this.editorFeaturedPickerGroup = document.getElementById('editor-featured-talk-picker-group');
+
     // Settings Tabs & Collapsible Panel
     this.settingsTabsBar = document.getElementById('settings-tabs-bar');
     this.archiveSettingsCard = document.getElementById('archive-settings-card');
@@ -101,10 +110,18 @@ class PKArchiveManagerApp {
     this.publishSftpPassword = document.getElementById('publish-sftp-password');
     this.publishSftpKey = document.getElementById('publish-sftp-key');
     this.publishPublicUrl = document.getElementById('publish-public-url');
-    this.publishOptDiff = document.getElementById('publish-opt-diff');
-    this.publishOptDelete = document.getElementById('publish-opt-delete');
+    this.publishModeIncremental = document.getElementById('publish-mode-incremental');
+    this.publishModeReplace = document.getElementById('publish-mode-replace');
+    this.publishMirrorNo = document.getElementById('publish-mirror-no');
+    this.publishMirrorYes = document.getElementById('publish-mirror-yes');
+    this.publishIncApp = document.getElementById('publish-inc-app');
+    this.publishIncData = document.getElementById('publish-inc-data');
+    this.publishIncMedia = document.getElementById('publish-inc-media');
+    this.publishSanityNotice = document.getElementById('publish-sanity-notice');
+    this.publishSanityNoticeText = document.getElementById('publish-sanity-notice-text');
     this.publishOptDryRun = document.getElementById('publish-opt-dryrun');
     this.btnPublishTestConn = document.getElementById('btn-publish-test-conn');
+    this.btnPublishSanityCheck = document.getElementById('btn-publish-sanity-check');
     this.btnPublishSync = document.getElementById('btn-publish-sync');
     this.modalPublishSync = document.getElementById('modal-publish-sync');
     this.btnClosePublishModal = document.getElementById('btn-close-publish-modal');
@@ -220,6 +237,9 @@ class PKArchiveManagerApp {
     if (this.btnPublishTestConn) {
       this.btnPublishTestConn.addEventListener('click', () => this.testPublishConnection());
     }
+    if (this.btnPublishSanityCheck) {
+      this.btnPublishSanityCheck.addEventListener('click', () => this.runPublishSanityCheck());
+    }
     if (this.btnPublishSync) {
       this.btnPublishSync.addEventListener('click', () => this.startPublishSync());
     }
@@ -232,17 +252,61 @@ class PKArchiveManagerApp {
     if (this.btnCancelPublishJob) {
       this.btnCancelPublishJob.addEventListener('click', () => this.cancelPublishSync());
     }
+
+    // Scope preset buttons (App Only, App+Data, All)
+    const btnScopeApp = document.getElementById('btn-scope-app');
+    const btnScopeAppData = document.getElementById('btn-scope-appdata');
+    const btnScopeAll = document.getElementById('btn-scope-all');
+    if (btnScopeApp) {
+      btnScopeApp.addEventListener('click', () => {
+        if (this.publishIncApp) this.publishIncApp.checked = true;
+        if (this.publishIncData) this.publishIncData.checked = false;
+        if (this.publishIncMedia) this.publishIncMedia.checked = false;
+        this._updatePublishSanityNotice();
+        this._savePublishConfig();
+        this.showToast('Scope set to: Application Only (HTML, CSS, JS)');
+      });
+    }
+    if (btnScopeAppData) {
+      btnScopeAppData.addEventListener('click', () => {
+        if (this.publishIncApp) this.publishIncApp.checked = true;
+        if (this.publishIncData) this.publishIncData.checked = true;
+        if (this.publishIncMedia) this.publishIncMedia.checked = false;
+        this._updatePublishSanityNotice();
+        this._savePublishConfig();
+        this.showToast('Scope set to: App + Data JSON');
+      });
+    }
+    if (btnScopeAll) {
+      btnScopeAll.addEventListener('click', () => {
+        if (this.publishIncApp) this.publishIncApp.checked = true;
+        if (this.publishIncData) this.publishIncData.checked = true;
+        if (this.publishIncMedia) this.publishIncMedia.checked = true;
+        this._updatePublishSanityNotice();
+        this._savePublishConfig();
+        this.showToast('Scope set to: Full Archive (All Files)');
+      });
+    }
     
-    // Auto-save SFTP inputs to localStorage
+    // Auto-save SFTP inputs to localStorage & update real-time sanity notice
     const pubInputs = [
       this.publishProtocol, this.publishSftpHost, this.publishSftpPort, this.publishRemotePath,
       this.publishSftpUser, this.publishSftpPassword, this.publishSftpKey, this.publishPublicUrl,
-      this.publishOptDiff, this.publishOptDelete, this.publishOptDryRun
+      this.publishModeIncremental, this.publishModeReplace,
+      this.publishMirrorNo, this.publishMirrorYes,
+      this.publishIncApp, this.publishIncData, this.publishIncMedia,
+      this.publishOptDryRun
     ];
     pubInputs.forEach(input => {
       if (input) {
-        input.addEventListener('change', () => this._savePublishConfig());
-        input.addEventListener('input', () => this._savePublishConfig());
+        input.addEventListener('change', () => {
+          this._updatePublishSanityNotice();
+          this._savePublishConfig();
+        });
+        input.addEventListener('input', () => {
+          this._updatePublishSanityNotice();
+          this._savePublishConfig();
+        });
       }
     });
 
@@ -358,10 +422,80 @@ class PKArchiveManagerApp {
       });
     });
 
+    // Start Page - Show Featured Talk binding
+    document.querySelectorAll('input[name="editor-start-show-featured"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        const isShow = (radio.value === 'true');
+        if (this.editorFeaturedPickerGroup) {
+          this.editorFeaturedPickerGroup.classList.toggle('hidden', !isShow);
+        }
+        if (this.currentArchive) {
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          this.currentArchive.startPage.showFeatured = isShow;
+          if (!isShow) {
+            (this.currentArchive.events || []).forEach(ev => {
+              (ev.talks || []).forEach(t => t.featured = false);
+            });
+            this.currentArchive.startPage.featuredTalkId = null;
+            document.querySelectorAll('.talk-featured-radio').forEach(r => r.checked = false);
+            if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = '';
+          } else {
+            // Auto-select talk if none selected
+            if (!this.currentArchive.startPage.featuredTalkId && this.editorStartFeaturedSelect && this.editorStartFeaturedSelect.options.length > 1) {
+              this.editorStartFeaturedSelect.selectedIndex = 1;
+              const autoTalkId = this.editorStartFeaturedSelect.value;
+              this.currentArchive.startPage.featuredTalkId = autoTalkId;
+              (this.currentArchive.events || []).forEach(ev => {
+                (ev.talks || []).forEach(t => t.featured = (t.id === autoTalkId));
+              });
+              document.querySelectorAll('.talk-featured-radio').forEach(r => {
+                r.checked = (r.value === autoTalkId);
+              });
+            }
+          }
+        }
+        this._setDirtyState();
+      });
+    });
+
+    // Start Page - Featured Talk Select dropdown binding
+    if (this.editorStartFeaturedSelect) {
+      this.editorStartFeaturedSelect.addEventListener('change', (e) => {
+        const talkId = e.target.value;
+        if (this.currentArchive) {
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          this.currentArchive.startPage.featuredTalkId = talkId || null;
+          (this.currentArchive.events || []).forEach(ev => {
+            (ev.talks || []).forEach(t => {
+              t.featured = (t.id === talkId);
+            });
+          });
+          document.querySelectorAll('.talk-featured-radio').forEach(r => {
+            r.checked = (r.value === talkId);
+          });
+        }
+        this._setDirtyState();
+      });
+    }
+
+    // Start Page - Talks Selection Mode binding
+    document.querySelectorAll('input[name="editor-start-talks-mode"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (this.currentArchive) {
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          this.currentArchive.startPage.talksMode = radio.value;
+          this.currentArchive.startPage.showTalks = (radio.value !== 'none');
+        }
+        this._setDirtyState();
+      });
+    });
+
     // Start Page Order binding
     document.querySelectorAll('input[name="editor-start-page-order"]').forEach(radio => {
       radio.addEventListener('change', () => {
         if (this.currentArchive) {
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          this.currentArchive.startPage.order = radio.value;
           this.currentArchive.startPageOrder = radio.value;
         }
         this._setDirtyState();
@@ -373,6 +507,26 @@ class PKArchiveManagerApp {
       radio.addEventListener('change', () => {
         if (this.currentArchive) {
           this.currentArchive.enablePagination = (radio.value !== 'false');
+        }
+        this._setDirtyState();
+      });
+    });
+
+    // Navigation Configuration Checkboxes binding
+    document.querySelectorAll('.editor-nav-check').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const checkedCount = document.querySelectorAll('.editor-nav-check:checked').length;
+        if (checkedCount === 0) {
+          chk.checked = true;
+          this.showToast('At least one navigation link must remain enabled.');
+          return;
+        }
+        if (this.currentArchive) {
+          this.currentArchive.navigation = {
+            talks: this.editorNavTalks ? this.editorNavTalks.checked : true,
+            events: this.editorNavEvents ? this.editorNavEvents.checked : true,
+            explore: this.editorNavExplore ? this.editorNavExplore.checked : true
+          };
         }
         this._setDirtyState();
       });
@@ -799,6 +953,32 @@ class PKArchiveManagerApp {
     this.renderEditor();
   }
 
+  _populateFeaturedTalkDropdown(selectedId) {
+    if (!this.editorStartFeaturedSelect) return;
+    this.editorStartFeaturedSelect.innerHTML = '<option value="">-- Choose a talk to feature --</option>';
+
+    if (!this.currentArchive || !this.currentArchive.events) return;
+
+    this.currentArchive.events.forEach(ev => {
+      const evLabel = ev.title || ev.id;
+      (ev.talks || []).forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        const spk = t.speaker ? t.speaker.trim() : 'Unknown';
+        const ttl = t.title ? t.title.trim() : 'Untitled';
+        opt.textContent = `${spk} - ${ttl} (${evLabel})`;
+        if (selectedId && t.id === selectedId) {
+          opt.selected = true;
+        }
+        this.editorStartFeaturedSelect.appendChild(opt);
+      });
+    });
+
+    if (selectedId) {
+      this.editorStartFeaturedSelect.value = selectedId;
+    }
+  }
+
   renderEditor() {
     if (!this.currentArchive) return;
 
@@ -842,12 +1022,42 @@ class PKArchiveManagerApp {
       schemeRadio.checked = true;
     }
 
-    // Set Start Page Order
-    const startOrder = arc.startPageOrder || 'chronological';
+    // Set Start Page Configuration
+    const startPage = (typeof arc.startPage === 'object' && arc.startPage !== null)
+      ? arc.startPage
+      : {
+          order: arc.startPageOrder || 'chronological',
+          showFeatured: false,
+          featuredTalkId: null,
+          showTalks: true,
+          talksMode: 'all'
+        };
+
+    let foundFeaturedTalkId = startPage.featuredTalkId;
+    (arc.events || []).forEach(ev => {
+      (ev.talks || []).forEach(t => {
+        if (t.featured === true) foundFeaturedTalkId = t.id;
+      });
+    });
+
+    const showFeaturedVal = (startPage.showFeatured === true || !!foundFeaturedTalkId).toString();
+    const featRadio = document.querySelector(`input[name="editor-start-show-featured"][value="${showFeaturedVal}"]`);
+    if (featRadio) featRadio.checked = true;
+    if (this.editorFeaturedPickerGroup) {
+      this.editorFeaturedPickerGroup.classList.toggle('hidden', showFeaturedVal !== 'true');
+    }
+
+    const talksMode = (startPage.showTalks === false) ? 'none' : (startPage.talksMode || 'all');
+    const modeRadio = document.querySelector(`input[name="editor-start-talks-mode"][value="${talksMode}"]`);
+    if (modeRadio) modeRadio.checked = true;
+
+    const startOrder = startPage.order || arc.startPageOrder || 'chronological';
     const orderRadio = document.querySelector(`input[name="editor-start-page-order"][value="${startOrder}"]`);
     if (orderRadio) {
       orderRadio.checked = true;
     }
+
+    this._populateFeaturedTalkDropdown(foundFeaturedTalkId);
 
     // Set Pagination Mode
     const enablePag = (arc.enablePagination !== false).toString();
@@ -855,6 +1065,14 @@ class PKArchiveManagerApp {
     if (pagRadio) {
       pagRadio.checked = true;
     }
+
+    // Set Navigation Links
+    const nav = (typeof arc.navigation === 'object' && arc.navigation !== null)
+      ? arc.navigation
+      : { talks: true, events: true, explore: true };
+    if (this.editorNavTalks) this.editorNavTalks.checked = (nav.talks !== false);
+    if (this.editorNavEvents) this.editorNavEvents.checked = (nav.events !== false);
+    if (this.editorNavExplore) this.editorNavExplore.checked = (nav.explore !== false);
 
     // Set Search Engine Visibility
     const hideSearchEngines = (arc.hideFromSearchEngines === true).toString();
@@ -1077,6 +1295,8 @@ class PKArchiveManagerApp {
             <thead>
               <tr>
                 <th style="width: 36px; text-align: center;" title="Visible in Standalone Archive">Vis</th>
+                <th style="width: 44px; text-align: center;" title="Spotlight Featured Talk (Only 1 talk across entire archive can be featured)">⭐ Feat.</th>
+                <th style="width: 44px; text-align: center;" title="Handpicked for Start Page (Multiple talks can be selected)">📌 Start</th>
                 <th style="width: 44px; text-align: center;">Slot</th>
                 <th style="width: 170px;">Speaker</th>
                 <th>Presentation Topic / Title</th>
@@ -1161,6 +1381,9 @@ class PKArchiveManagerApp {
           tr.className = 'talk-row-hidden';
         }
 
+        const isFeatured = (talk.featured === true) || (this.currentArchive && this.currentArchive.startPage && this.currentArchive.startPage.featuredTalkId === talk.id);
+        const isStartPageSelected = (talk.selectedForStartPage === true || talk.startPageSelected === true);
+
         const slidesBadge = (talk.slideCount >= 20)
           ? `<span class="badge-media ok">✓ ${talk.slideCount} slides</span>`
           : (talk.slideCount > 0)
@@ -1182,6 +1405,12 @@ class PKArchiveManagerApp {
         tr.innerHTML = `
           <td style="text-align: center;">
             <input type="checkbox" class="talk-visible-check" title="Toggle visibility of this talk in the archive" ${!isTalkHidden ? 'checked' : ''}>
+          </td>
+          <td style="text-align: center;">
+            <input type="radio" name="editor-featured-talk-radio" class="talk-featured-radio" title="Set as Spotlight Featured Talk (Only one)" value="${talk.id}" ${isFeatured ? 'checked' : ''} style="cursor: pointer; accent-color: #fbbf24; width: 16px; height: 16px;">
+          </td>
+          <td style="text-align: center;">
+            <input type="checkbox" class="talk-startpage-check" title="Include in Handpicked Start Page Selection" ${isStartPageSelected ? 'checked' : ''} style="cursor: pointer; accent-color: var(--primary); width: 16px; height: 16px;">
           </td>
           <td style="font-family: var(--font-mono); font-weight: 700; color: var(--text-muted);">
             #${talk.slot || '01'}
@@ -1227,6 +1456,38 @@ class PKArchiveManagerApp {
           tr.classList.toggle('talk-row-hidden', !isChecked);
           this._setDirtyState();
           this._updateEditorStatsSummary();
+        });
+
+        // Featured Radio Toggle
+        const featRadio = tr.querySelector('.talk-featured-radio');
+        featRadio.addEventListener('change', () => {
+          if (featRadio.checked) {
+            // Unset featured on all other talks
+            (this.currentArchive.events || []).forEach(otherEv => {
+              (otherEv.talks || []).forEach(otherTalk => {
+                otherTalk.featured = (otherTalk.id === talk.id);
+              });
+            });
+            if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+            this.currentArchive.startPage.featuredTalkId = talk.id;
+            this.currentArchive.startPage.showFeatured = true;
+
+            // Update dropdown and show-featured radio
+            const showFeatRadio = document.querySelector('input[name="editor-start-show-featured"][value="true"]');
+            if (showFeatRadio) showFeatRadio.checked = true;
+            if (this.editorFeaturedPickerGroup) this.editorFeaturedPickerGroup.classList.remove('hidden');
+            if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = talk.id;
+
+            this._setDirtyState();
+          }
+        });
+
+        // Start Page Checkbox Toggle
+        const startCheck = tr.querySelector('.talk-startpage-check');
+        startCheck.addEventListener('change', (e) => {
+          talk.selectedForStartPage = e.target.checked;
+          talk.startPageSelected = e.target.checked;
+          this._setDirtyState();
         });
 
         // Talk Delete Action
@@ -1433,8 +1694,25 @@ class PKArchiveManagerApp {
         }
       };
 
+      const showFeatRadio = document.querySelector('input[name="editor-start-show-featured"]:checked');
+      const showFeatured = showFeatRadio ? (showFeatRadio.value === 'true') : false;
+      const featuredTalkId = showFeatured ? (this.editorStartFeaturedSelect ? this.editorStartFeaturedSelect.value : null) : null;
+
+      const talksModeRadio = document.querySelector('input[name="editor-start-talks-mode"]:checked');
+      const talksModeVal = talksModeRadio ? talksModeRadio.value : 'all';
+      const showTalks = (talksModeVal !== 'none');
+      const talksMode = (talksModeVal === 'selected') ? 'selected' : 'all';
+
       const orderRadio = document.querySelector('input[name="editor-start-page-order"]:checked');
       const startPageOrder = orderRadio ? orderRadio.value : (this.currentArchive && this.currentArchive.startPageOrder ? this.currentArchive.startPageOrder : 'chronological');
+
+      const startPagePayload = {
+        order: startPageOrder,
+        showFeatured: showFeatured,
+        featuredTalkId: featuredTalkId || null,
+        showTalks: showTalks,
+        talksMode: talksMode
+      };
 
       const pagRadio = document.querySelector('input[name="editor-enable-pagination"]:checked');
       const enablePagination = pagRadio ? (pagRadio.value !== 'false') : (this.currentArchive && this.currentArchive.enablePagination !== false);
@@ -1457,6 +1735,12 @@ class PKArchiveManagerApp {
         watermark: cpWatermark ? cpWatermark.value.trim() : ''
       };
 
+      const navPayload = {
+        talks: this.editorNavTalks ? this.editorNavTalks.checked : true,
+        events: this.editorNavEvents ? this.editorNavEvents.checked : true,
+        explore: this.editorNavExplore ? this.editorNavExplore.checked : true
+      };
+
       const payload = {
         action: 'save-archive',
         slug: this.currentArchive.archiveSlug,
@@ -1466,7 +1750,9 @@ class PKArchiveManagerApp {
         theme: themeStyle,
         colorScheme: colorScheme,
         startPageOrder: startPageOrder,
+        startPage: startPagePayload,
         enablePagination: enablePagination,
+        navigation: navPayload,
         hideFromSearchEngines: hideFromSearchEngines,
         contentProtection: contentProtectionPayload,
         languages: (enabledLangs.length > 0 ? enabledLangs : ['en', 'de', 'fr', 'es']),
@@ -2061,6 +2347,7 @@ class PKArchiveManagerApp {
       if (this.publishRemotePath) {
         this.publishRemotePath.value = `/var/www/html/archives/${slug}/`;
       }
+      this._updatePublishSanityNotice();
       return;
     }
     try {
@@ -2073,9 +2360,26 @@ class PKArchiveManagerApp {
       if (this.publishSftpPassword && cfg.password) this.publishSftpPassword.value = cfg.password;
       if (this.publishSftpKey && cfg.keyPath) this.publishSftpKey.value = cfg.keyPath;
       if (this.publishPublicUrl && cfg.publicUrl) this.publishPublicUrl.value = cfg.publicUrl;
-      if (this.publishOptDiff && typeof cfg.incremental === 'boolean') this.publishOptDiff.checked = cfg.incremental;
-      if (this.publishOptDelete && typeof cfg.deleteRemote === 'boolean') this.publishOptDelete.checked = cfg.deleteRemote;
+
+      // 1. Sync Mode
+      const isIncremental = (cfg.syncMode === 'incremental') || (cfg.incremental !== false);
+      if (this.publishModeIncremental) this.publishModeIncremental.checked = isIncremental;
+      if (this.publishModeReplace) this.publishModeReplace.checked = !isIncremental;
+
+      // 2. Clean Mirror
+      const cleanMirror = (cfg.cleanMirror === true || cfg.cleanMirror === 'yes' || cfg.deleteRemote === true);
+      if (this.publishMirrorYes) this.publishMirrorYes.checked = cleanMirror;
+      if (this.publishMirrorNo) this.publishMirrorNo.checked = !cleanMirror;
+
+      // 3. Include Components
+      if (this.publishIncApp && typeof cfg.includeApp === 'boolean') this.publishIncApp.checked = cfg.includeApp;
+      if (this.publishIncData && typeof cfg.includeData === 'boolean') this.publishIncData.checked = cfg.includeData;
+      if (this.publishIncMedia && typeof cfg.includeMedia === 'boolean') this.publishIncMedia.checked = cfg.includeMedia;
+
+      // 4. Dry Run Mode
       if (this.publishOptDryRun && typeof cfg.dryRun === 'boolean') this.publishOptDryRun.checked = cfg.dryRun;
+
+      this._updatePublishSanityNotice();
     } catch (e) {
       console.warn('Error loading publish config from localStorage:', e);
     }
@@ -2107,8 +2411,13 @@ class PKArchiveManagerApp {
       password: this.publishSftpPassword ? this.publishSftpPassword.value : '',
       keyPath: this.publishSftpKey ? this.publishSftpKey.value.trim() : '',
       publicUrl: this.publishPublicUrl ? this.publishPublicUrl.value.trim() : '',
-      incremental: this.publishOptDiff ? this.publishOptDiff.checked : true,
-      deleteRemote: this.publishOptDelete ? this.publishOptDelete.checked : false,
+      syncMode: this.publishModeReplace && this.publishModeReplace.checked ? 'replace_all' : 'incremental',
+      incremental: this.publishModeIncremental ? this.publishModeIncremental.checked : true,
+      cleanMirror: this.publishMirrorYes ? this.publishMirrorYes.checked : false,
+      deleteRemote: this.publishMirrorYes ? this.publishMirrorYes.checked : false,
+      includeApp: this.publishIncApp ? this.publishIncApp.checked : true,
+      includeData: this.publishIncData ? this.publishIncData.checked : true,
+      includeMedia: this.publishIncMedia ? this.publishIncMedia.checked : true,
       dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false
     };
     try {
@@ -2126,6 +2435,118 @@ class PKArchiveManagerApp {
       }
     } catch (e) {
       console.warn('Error saving publish config to localStorage:', e);
+    }
+  }
+
+  _updatePublishSanityNotice() {
+    if (!this.publishSanityNotice || !this.publishSanityNoticeText) return;
+
+    const isIncremental = this.publishModeIncremental ? this.publishModeIncremental.checked : true;
+    const isCleanMirror = this.publishMirrorYes ? this.publishMirrorYes.checked : false;
+    const incApp = this.publishIncApp ? this.publishIncApp.checked : true;
+    const incData = this.publishIncData ? this.publishIncData.checked : true;
+    const incMedia = this.publishIncMedia ? this.publishIncMedia.checked : true;
+    const isDryRun = this.publishOptDryRun ? this.publishOptDryRun.checked : false;
+
+    // Update Dry Run button text
+    if (this.btnPublishSync) {
+      if (isDryRun) {
+        this.btnPublishSync.innerHTML = '<span>🧪 Run Dry Run Simulation</span>';
+      } else {
+        this.btnPublishSync.innerHTML = '<span>⚡ Publish &amp; Sync to Remote</span>';
+      }
+    }
+
+    if (!incApp && !incData && !incMedia) {
+      this.publishSanityNotice.style.background = 'rgba(239, 68, 68, 0.15)';
+      this.publishSanityNotice.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+      this.publishSanityNotice.style.color = '#fca5a5';
+      this.publishSanityNoticeText.innerHTML = '<strong>Selection Required:</strong> At least one component (Application, Data, or Media) must be selected for synchronization.';
+      if (this.btnPublishSync) this.btnPublishSync.disabled = true;
+      return;
+    }
+
+    if (this.btnPublishSync) this.btnPublishSync.disabled = false;
+
+    if (incData && !incMedia) {
+      this.publishSanityNotice.style.background = 'rgba(245, 158, 11, 0.15)';
+      this.publishSanityNotice.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+      this.publishSanityNotice.style.color = '#fcd34d';
+      this.publishSanityNoticeText.innerHTML = '⚠️ <strong>Data without Media:</strong> Updating data without media may cause missing slide images or audio files on the remote location if new talks or slides were added. Ensure media files are already present remotely.';
+      return;
+    }
+
+    if (incApp && !incData && !incMedia) {
+      this.publishSanityNotice.style.background = 'rgba(59, 130, 246, 0.15)';
+      this.publishSanityNotice.style.borderColor = 'rgba(59, 130, 246, 0.35)';
+      this.publishSanityNotice.style.color = '#93c5fd';
+      this.publishSanityNoticeText.innerHTML = '⚡ <strong>Rapid App Update:</strong> Only HTML, CSS, JavaScript, and web assets will be updated. Remote data and media will remain untouched.';
+      return;
+    }
+
+    if (isCleanMirror && !incMedia) {
+      this.publishSanityNotice.style.background = 'rgba(245, 158, 11, 0.15)';
+      this.publishSanityNotice.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+      this.publishSanityNotice.style.color = '#fcd34d';
+      this.publishSanityNoticeText.innerHTML = '🛡️ <strong>Selective Mirroring:</strong> Clean Remote Mirror will only prune files within selected components (Application/Data) to safely preserve remote media.';
+      return;
+    }
+
+    if (!isIncremental) {
+      this.publishSanityNotice.style.background = 'rgba(59, 130, 246, 0.15)';
+      this.publishSanityNotice.style.borderColor = 'rgba(59, 130, 246, 0.35)';
+      this.publishSanityNotice.style.color = '#93c5fd';
+      this.publishSanityNoticeText.innerHTML = '⚡ <strong>Always Replace Remote:</strong> All files will be uploaded and overwritten, bypassing date/size checks.';
+      return;
+    }
+
+    // Default clean notice
+    this.publishSanityNotice.style.background = 'rgba(59, 130, 246, 0.1)';
+    this.publishSanityNotice.style.borderColor = 'rgba(59, 130, 246, 0.25)';
+    this.publishSanityNotice.style.color = '#93c5fd';
+    this.publishSanityNoticeText.innerHTML = `<strong>${isDryRun ? 'Dry Run Simulation:' : 'Full Synchronization:'}</strong> Application, Data, and Media are included with ${isIncremental ? 'Incremental transfer' : 'Full Overwrite'}${isCleanMirror ? ' and Clean Mirror pruning' : ''}.`;
+  }
+
+  async runPublishSanityCheck() {
+    if (!this.currentArchive) {
+      alert('Please open or load an archive first.');
+      return;
+    }
+    const targetSlug = (this.currentArchive.archiveSlug || this.currentArchive.slug || this.currentArchive.fileName || '').replace(/\.html$/i, '');
+    if (!targetSlug) {
+      alert('Error: Could not identify the active archive slug.');
+      return;
+    }
+
+    const btn = this.btnPublishSanityCheck;
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span>⏳ Checking...</span>`;
+    }
+
+    try {
+      const resp = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'publish-sanity-check',
+          archiveSlug: targetSlug
+        })
+      });
+      const result = await resp.json();
+      if (result.success) {
+        alert(`🔍 Pre-Publish Sanity Check Results:\n\n${result.summary}`);
+      } else {
+        alert(`❌ Sanity Check Failed:\n\n${result.error || 'Unknown error'}`);
+      }
+    } catch (err) {
+      alert(`❌ Error running sanity check:\n\n${err.message}`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     }
   }
 
@@ -2245,6 +2666,24 @@ class PKArchiveManagerApp {
     if (this.btnDonePublishModal) this.btnDonePublishModal.classList.add('hidden');
     if (this.btnOpenPublishedUrl) this.btnOpenPublishedUrl.classList.add('hidden');
 
+    const incAppEl = document.getElementById('publish-inc-app') || this.publishIncApp;
+    const incDataEl = document.getElementById('publish-inc-data') || this.publishIncData;
+    const incMediaEl = document.getElementById('publish-inc-media') || this.publishIncMedia;
+    const modeReplEl = document.getElementById('publish-mode-replace') || this.publishModeReplace;
+    const modeIncrEl = document.getElementById('publish-mode-incremental') || this.publishModeIncremental;
+    const mirrorYesEl = document.getElementById('publish-mirror-yes') || this.publishMirrorYes;
+    const dryRunEl = document.getElementById('publish-opt-dryrun') || this.publishOptDryRun;
+
+    const incApp = incAppEl ? !!incAppEl.checked : true;
+    const incData = incDataEl ? !!incDataEl.checked : false;
+    const incMedia = incMediaEl ? !!incMediaEl.checked : false;
+    const syncMode = (modeReplEl && modeReplEl.checked) ? 'replace_all' : 'incremental';
+    const isIncremental = (syncMode === 'incremental');
+    const cleanMirror = mirrorYesEl ? !!mirrorYesEl.checked : false;
+    const isDryRun = dryRunEl ? !!dryRunEl.checked : false;
+
+    console.log(`[PK Publish] Starting sync for '${targetSlug}': App=${incApp}, Data=${incData}, Media=${incMedia}, Mode=${syncMode}, DryRun=${isDryRun}`);
+
     try {
       const resp = await fetch('/api/create-archive', {
         method: 'POST',
@@ -2260,9 +2699,14 @@ class PKArchiveManagerApp {
           remotePath,
           options: {
             protocol,
-            incremental: this.publishOptDiff ? this.publishOptDiff.checked : true,
-            deleteRemote: this.publishOptDelete ? this.publishOptDelete.checked : false,
-            dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false
+            syncMode,
+            incremental: isIncremental,
+            cleanMirror,
+            deleteRemote: cleanMirror,
+            includeApp: incApp,
+            includeData: incData,
+            includeMedia: incMedia,
+            dryRun: isDryRun
           }
         })
       });
