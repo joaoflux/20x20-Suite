@@ -117,6 +117,18 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": f"Failed to get publish status: {str(e)}"}, status=500)
             return
 
+        elif parsed.path == "/api/publish/debug-log":
+            try:
+                try:
+                    import scripts.sftp_publisher as publisher
+                except ModuleNotFoundError:
+                    import sftp_publisher as publisher
+                clean_jobs = {jid: {k: v for k, v in j.items() if not k.startswith("_")} for jid, j in publisher._PUBLISH_JOBS.items()}
+                self._send_json({"success": True, "jobs": clean_jobs})
+            except Exception as e:
+                self._send_json({"error": str(e)}, status=500)
+            return
+
         super().do_GET()
 
     def do_POST(self):
@@ -272,56 +284,56 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 action = data.get("action", "")
-                if action == "publish-sync":
+                if action.startswith("publish-"):
+                    import importlib
                     try:
                         import scripts.sftp_publisher as publisher
+                        importlib.reload(publisher)
                     except ModuleNotFoundError:
                         import sftp_publisher as publisher
-                    result = publisher.start_sync_job(
-                        base_dir=BASE_DIR,
-                        archive_slug=data.get("archiveSlug", data.get("slug", "")),
-                        host=data.get("host", ""),
-                        port=data.get("port", 22),
-                        username=data.get("username", ""),
-                        password=data.get("password", ""),
-                        key_path=data.get("keyPath", ""),
-                        remote_path=data.get("remotePath", ""),
-                        options=data.get("options", {})
-                    )
-                    self._send_json(result)
-                    return
-                elif action == "publish-status":
-                    try:
-                        import scripts.sftp_publisher as publisher
-                    except ModuleNotFoundError:
-                        import sftp_publisher as publisher
-                    result = publisher.get_sync_job_progress(data.get("jobId", ""))
-                    self._send_json(result)
-                    return
-                elif action == "publish-test-connection":
-                    try:
-                        import scripts.sftp_publisher as publisher
-                    except ModuleNotFoundError:
-                        import sftp_publisher as publisher
-                    result = publisher.test_sftp_connection(
-                        host=data.get("host", ""),
-                        port=data.get("port"),
-                        username=data.get("username", ""),
-                        password=data.get("password", ""),
-                        key_path=data.get("keyPath", ""),
-                        remote_path=data.get("remotePath", ""),
-                        protocol=data.get("protocol", "sftp")
-                    )
-                    self._send_json(result)
-                    return
-                elif action == "publish-cancel":
-                    try:
-                        import scripts.sftp_publisher as publisher
-                    except ModuleNotFoundError:
-                        import sftp_publisher as publisher
-                    result = publisher.cancel_sync_job(data.get("jobId", ""))
-                    self._send_json(result)
-                    return
+                        importlib.reload(publisher)
+
+                    if action == "publish-sync":
+                        result = publisher.start_sync_job(
+                            base_dir=BASE_DIR,
+                            archive_slug=data.get("archiveSlug", data.get("slug", "")),
+                            host=data.get("host", ""),
+                            port=data.get("port", 22),
+                            username=data.get("username", ""),
+                            password=data.get("password", ""),
+                            key_path=data.get("keyPath", ""),
+                            remote_path=data.get("remotePath", ""),
+                            options=data.get("options", {})
+                        )
+                        self._send_json(result)
+                        return
+                    elif action == "publish-status":
+                        result = publisher.get_sync_job_progress(data.get("jobId", ""))
+                        self._send_json(result)
+                        return
+                    elif action == "publish-test-connection":
+                        result = publisher.test_sftp_connection(
+                            host=data.get("host", ""),
+                            port=data.get("port"),
+                            username=data.get("username", ""),
+                            password=data.get("password", ""),
+                            key_path=data.get("keyPath", ""),
+                            remote_path=data.get("remotePath", ""),
+                            protocol=data.get("protocol", "sftp")
+                        )
+                        self._send_json(result)
+                        return
+                    elif action == "publish-cancel":
+                        result = publisher.cancel_sync_job(data.get("jobId", ""))
+                        self._send_json(result)
+                        return
+                    elif action == "publish-sanity-check":
+                        result = publisher.run_publish_sanity_check(
+                            base_dir=BASE_DIR,
+                            archive_slug=data.get("archiveSlug", data.get("slug", ""))
+                        )
+                        self._send_json(result)
+                        return
 
                 eng = get_engine()
                 result = eng.create_standalone_archive(BASE_DIR, data)

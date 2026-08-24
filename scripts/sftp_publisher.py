@@ -27,6 +27,38 @@ if not hasattr(sys, "_PK_PUBLISH_LOCK"):
 _PUBLISH_JOBS = sys._PK_PUBLISH_JOBS
 _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
 
+# Private handle dictionary (kept strictly separate from _PUBLISH_JOBS to guarantee JSON serializability)
+_ACTIVE_HANDLES = {}
+
+def _register_active_handle(job_id, ftp=None, proc=None):
+    with _PUBLISH_LOCK:
+        if job_id not in _ACTIVE_HANDLES:
+            _ACTIVE_HANDLES[job_id] = {}
+        if ftp is not None:
+            _ACTIVE_HANDLES[job_id]["ftp"] = ftp
+        if proc is not None:
+            _ACTIVE_HANDLES[job_id]["proc"] = proc
+
+def _unregister_active_handle(job_id):
+    with _PUBLISH_LOCK:
+        _ACTIVE_HANDLES.pop(job_id, None)
+
+def _terminate_active_handle(job_id):
+    with _PUBLISH_LOCK:
+        handles = _ACTIVE_HANDLES.pop(job_id, {})
+        ftp = handles.get("ftp")
+        proc = handles.get("proc")
+    if ftp:
+        try:
+            ftp.close()
+        except Exception:
+            pass
+    if proc:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
 
 def _get_relaxed_ssl_context():
     """Creates SSL context suitable for shared hosting cluster certificates."""
@@ -532,20 +564,7 @@ def start_sync_job(base_dir, archive_slug, host, port=None, username="", passwor
                 prior_job["cancelRequested"] = True
                 prior_job["status"] = "cancelled"
                 prior_job["completed"] = True
-                prior_ftp = prior_job.get("_active_ftp")
-                if prior_ftp:
-                    try:
-                        prior_ftp.close()
-                    except Exception:
-                        pass
-                    prior_job["_active_ftp"] = None
-                prior_proc = prior_job.get("_active_proc")
-                if prior_proc:
-                    try:
-                        prior_proc.kill()
-                    except Exception:
-                        pass
-                    prior_job["_active_proc"] = None
+                _terminate_active_handle(prior_id)
 
         _PUBLISH_JOBS[job_id] = {
             "jobId": job_id,
@@ -586,7 +605,8 @@ def get_sync_job_progress(job_id):
         job = _PUBLISH_JOBS.get(job_id)
         if not job:
             return {"success": False, "error": f"Job '{job_id}' not found."}
-        return {"success": True, "job": dict(job)}
+        clean_job = {k: v for k, v in job.items() if not k.startswith("_")}
+        return {"success": True, "job": clean_job}
 
 
 def cancel_sync_job(job_id):
@@ -599,24 +619,8 @@ def cancel_sync_job(job_id):
         job["status"] = "cancelled"
         job["completed"] = True
         job["logs"].append(f"[{time.strftime('%H:%M:%S')}] Cancellation requested by user. Terminating active connection immediately.")
-        
-        active_ftp = job.get("_active_ftp")
-        if active_ftp:
-            try:
-                active_ftp.close()
-            except Exception:
-                pass
-            job["_active_ftp"] = None
-
-        active_proc = job.get("_active_proc")
-        if active_proc:
-            try:
-                active_proc.kill()
-            except Exception:
-                pass
-            job["_active_proc"] = None
-
-        return {"success": True, "message": "Cancellation executed."}
+    _terminate_active_handle(job_id)
+    return {"success": True, "message": "Cancellation executed."}
 
 
 def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, key_path, remote_path, protocol, options):
@@ -853,10 +857,7 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
     )
     os.close(slave_fd)
 
-    with _PUBLISH_LOCK:
-        job = _PUBLISH_JOBS.get(job_id)
-        if job:
-            job["_active_proc"] = proc
+    _register_active_handle(job_id, proc=proc)
 
     password_sent = False
     queue_idx = 0
@@ -980,10 +981,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                     except Exception:
                         pass
             connected = True
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job:
-                    job["_active_ftp"] = ftp
+            _register_active_handle(job_id, ftp=ftp)
             log(f"✓ Authenticated successfully via {'FTPS (TLS)' if use_tls else 'FTP'}.")
             break
         except Exception as e_conn:
@@ -1009,10 +1007,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 ftp.login(username, password)
                 log("✓ Authenticated successfully via standard FTP fallback.")
                 connected = True
-                with _PUBLISH_LOCK:
-                    job = _PUBLISH_JOBS.get(job_id)
-                    if job:
-                        job["_active_ftp"] = ftp
+                _register_active_handle(job_id, ftp=ftp)
             except Exception as e_plain:
                 if dry_run:
                     log(f"⚠️ Note: Remote server '{host}:{port}' not reachable ({e_plain}). Simulating deployment locally based on selected components...")
@@ -1273,7 +1268,4 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         except Exception:
             pass
     finally:
-        with _PUBLISH_LOCK:
-            job = _PUBLISH_JOBS.get(job_id)
-            if job and "_active_ftp" in job:
-                job["_active_ftp"] = None
+        _unregister_active_handle(job_id)
