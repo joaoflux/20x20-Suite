@@ -59,6 +59,8 @@ class PKArchiveManagerApp {
     // Start Page Configuration Elements
     this.editorStartFeaturedSelect = document.getElementById('editor-start-featured-talk-select');
     this.editorFeaturedPickerGroup = document.getElementById('editor-featured-talk-picker-group');
+    this.editorFeaturedTextGroup = document.getElementById('editor-featured-talk-text-group');
+    this.editorStartFeaturedText = document.getElementById('editor-start-featured-text');
 
     // Settings Tabs & Collapsible Panel
     this.settingsTabsBar = document.getElementById('settings-tabs-bar');
@@ -274,7 +276,7 @@ class PKArchiveManagerApp {
         if (this.publishIncMedia) this.publishIncMedia.checked = false;
         this._updatePublishSanityNotice();
         this._savePublishConfig();
-        this.showToast('Scope set to: App + Data JSON');
+        this.showToast('Scope set to: App + Data & Configuration');
       });
     }
     if (btnScopeAll) {
@@ -422,24 +424,27 @@ class PKArchiveManagerApp {
       });
     });
 
-    // Start Page - Show Featured Talk binding
-    document.querySelectorAll('input[name="editor-start-show-featured"]').forEach(radio => {
+    // Start Page - Featured Talk Mode binding (handpicked, random, none)
+    document.querySelectorAll('input[name="editor-start-featured-mode"]').forEach(radio => {
       radio.addEventListener('change', () => {
-        const isShow = (radio.value === 'true');
+        const mode = radio.value; // 'handpicked' | 'random' | 'none'
+        const isHandpicked = (mode === 'handpicked');
+        const isRandom = (mode === 'random');
+        const isShow = (mode !== 'none');
+
         if (this.editorFeaturedPickerGroup) {
-          this.editorFeaturedPickerGroup.classList.toggle('hidden', !isShow);
+          this.editorFeaturedPickerGroup.classList.toggle('hidden', !isHandpicked);
         }
+        if (this.editorFeaturedTextGroup) {
+          this.editorFeaturedTextGroup.classList.toggle('hidden', !isShow);
+        }
+
         if (this.currentArchive) {
           if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          this.currentArchive.startPage.featuredMode = mode;
           this.currentArchive.startPage.showFeatured = isShow;
-          if (!isShow) {
-            (this.currentArchive.events || []).forEach(ev => {
-              (ev.talks || []).forEach(t => t.featured = false);
-            });
-            this.currentArchive.startPage.featuredTalkId = null;
-            document.querySelectorAll('.talk-featured-radio').forEach(r => r.checked = false);
-            if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = '';
-          } else {
+
+          if (isHandpicked) {
             // Auto-select talk if none selected
             if (!this.currentArchive.startPage.featuredTalkId && this.editorStartFeaturedSelect && this.editorStartFeaturedSelect.options.length > 1) {
               this.editorStartFeaturedSelect.selectedIndex = 1;
@@ -452,10 +457,37 @@ class PKArchiveManagerApp {
                 r.checked = (r.value === autoTalkId);
               });
             }
+          } else {
+            // For 'random' or 'none', clear explicit featured talk ID from archive objects
+            (this.currentArchive.events || []).forEach(ev => {
+              (ev.talks || []).forEach(t => t.featured = false);
+            });
+            this.currentArchive.startPage.featuredTalkId = null;
+            document.querySelectorAll('.talk-featured-radio').forEach(r => r.checked = false);
+            if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = '';
           }
         }
         this._setDirtyState();
       });
+    });
+
+    // Start Page - Multilingual Featured Talk Custom Text binding
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-featured-text-${l}`);
+      if (el) {
+        const onFeaturedTextChange = () => {
+          if (this.currentArchive) {
+            if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+            if (typeof this.currentArchive.startPage.featuredText !== 'object' || this.currentArchive.startPage.featuredText === null) {
+              this.currentArchive.startPage.featuredText = {};
+            }
+            this.currentArchive.startPage.featuredText[l] = el.value.trim();
+          }
+          this._setDirtyState();
+        };
+        el.addEventListener('input', onFeaturedTextChange);
+        el.addEventListener('change', onFeaturedTextChange);
+      }
     });
 
     // Start Page - Featured Talk Select dropdown binding
@@ -465,6 +497,7 @@ class PKArchiveManagerApp {
         if (this.currentArchive) {
           if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
           this.currentArchive.startPage.featuredTalkId = talkId || null;
+          this.currentArchive.startPage.featuredMode = talkId ? 'handpicked' : 'none';
           (this.currentArchive.events || []).forEach(ev => {
             (ev.talks || []).forEach(t => {
               t.featured = (t.id === talkId);
@@ -621,7 +654,9 @@ class PKArchiveManagerApp {
         btn.classList.add('active');
 
         ['de', 'en', 'fr', 'es'].forEach(l => {
-          const textarea = document.getElementById(`editor-${page}-text-${l}`);
+          const textarea = document.getElementById(`editor-${page}-text-${l}`)
+            || document.getElementById(`editor-${page}-${l}`)
+            || document.getElementById(`editor-featured-text-${l}`);
           if (textarea) {
             textarea.classList.toggle('hidden', l !== lang);
           }
@@ -702,20 +737,155 @@ class PKArchiveManagerApp {
       });
     }
 
-    // About Page Translate / Fill Button
+    // About Page Auto-Translate / Fill Missing Languages Button
     const btnCopyAbout = document.getElementById('btn-copy-about-langs');
     if (btnCopyAbout) {
-      btnCopyAbout.addEventListener('click', () => {
-        const siteName = (this.editorSiteName ? this.editorSiteName.value.trim() : '') || (this.currentArchive ? (this.currentArchive.siteName || this.currentArchive.archiveSlug) : 'PechaKucha Archive');
-        const texts = this._generateAboutTexts(siteName);
-        ['de', 'en', 'fr', 'es'].forEach(l => {
-          const el = document.getElementById(`editor-about-text-${l}`);
-          if (el && !el.value.trim()) {
-            el.value = texts[l] || '';
+      btnCopyAbout.addEventListener('click', async (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (this._isTranslatingAbout) return;
+
+        const activeTabBtn = document.querySelector('.page-lang-tab-btn.active[data-page="about"]');
+        let activeLang = activeTabBtn ? activeTabBtn.getAttribute('data-lang') : 'de';
+
+        let srcLang = '';
+        let srcText = '';
+
+        const activeEl = document.getElementById(`editor-about-text-${activeLang}`);
+        if (activeEl && activeEl.value.trim()) {
+          srcLang = activeLang;
+          srcText = activeEl.value.trim();
+        } else {
+          for (const l of ['de', 'en', 'fr', 'es']) {
+            const el = document.getElementById(`editor-about-text-${l}`);
+            if (el && el.value.trim()) {
+              srcLang = l;
+              srcText = el.value.trim();
+              break;
+            }
           }
-        });
-        this._setDirtyState();
-        this.showToast('Populated About page text templates!');
+        }
+
+        const labelSpan = btnCopyAbout.querySelector('span') || btnCopyAbout;
+        const originalText = labelSpan.textContent;
+        this._isTranslatingAbout = true;
+        labelSpan.textContent = '⏳ Translating / Populating...';
+
+        try {
+          if (srcText) {
+            const translations = await this._autoTranslateText(srcText, srcLang, ['de', 'en', 'fr', 'es']);
+            for (const l of ['de', 'en', 'fr', 'es']) {
+              const el = document.getElementById(`editor-about-text-${l}`);
+              if (l === srcLang) {
+                if (el) el.value = srcText;
+              } else {
+                const transVal = (translations && translations[l]) ? translations[l] : srcText;
+                if (el) el.value = transVal;
+              }
+            }
+            this._setDirtyState();
+            this.showToast('Auto-translated About text into all languages!');
+          } else {
+            const siteName = (this.editorSiteName ? this.editorSiteName.value.trim() : '') || (this.currentArchive ? (this.currentArchive.siteName || this.currentArchive.archiveSlug) : 'PechaKucha Archive');
+            const texts = this._generateAboutTexts(siteName);
+            ['de', 'en', 'fr', 'es'].forEach(l => {
+              const el = document.getElementById(`editor-about-text-${l}`);
+              if (el) el.value = texts[l] || '';
+            });
+            this._setDirtyState();
+            this.showToast('Populated About page text templates!');
+          }
+        } catch (err) {
+          console.error('About translation error:', err);
+        } finally {
+          this._isTranslatingAbout = false;
+          labelSpan.textContent = originalText;
+        }
+      });
+    }
+
+    // Featured Talk Tagline Auto-Translate / Fill Missing Languages Button
+    const btnTranslateFeatured = document.getElementById('btn-translate-featured-text-langs') || document.getElementById('btn-copy-featured-text-langs');
+    if (btnTranslateFeatured) {
+      btnTranslateFeatured.addEventListener('click', async (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (this._isTranslatingFeatured) return;
+
+        // 1. Check currently active language tab first
+        const activeTabBtn = document.querySelector('.page-lang-tab-btn.active[data-page="featured"]')
+          || document.querySelector('.page-lang-tab-btn.active[data-page="featured-text"]');
+        let activeLang = activeTabBtn ? activeTabBtn.getAttribute('data-lang') : 'en';
+
+        let srcLang = '';
+        let srcText = '';
+
+        const activeEl = document.getElementById(`editor-featured-text-${activeLang}`);
+        if (activeEl && activeEl.value.trim()) {
+          srcLang = activeLang;
+          srcText = activeEl.value.trim();
+        } else {
+          for (const l of ['en', 'de', 'fr', 'es']) {
+            const el = document.getElementById(`editor-featured-text-${l}`);
+            if (el && el.value.trim()) {
+              srcLang = l;
+              srcText = el.value.trim();
+              break;
+            }
+          }
+        }
+
+        if (!srcText) {
+          alert('Please enter a tagline or note in at least one language first.');
+          return;
+        }
+
+        const labelSpan = btnTranslateFeatured.querySelector('span') || btnTranslateFeatured;
+        const originalText = labelSpan.textContent;
+        this._isTranslatingFeatured = true;
+        labelSpan.textContent = '⏳ Translating...';
+
+        try {
+          console.log(`[AutoTranslate] Translating from ${srcLang}: "${srcText}"`);
+          const translations = await this._autoTranslateText(srcText, srcLang, ['de', 'en', 'fr', 'es']);
+          console.log('[AutoTranslate] Received translations:', translations);
+
+          if (!this.currentArchive) this.currentArchive = {};
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          if (typeof this.currentArchive.startPage.featuredText !== 'object' || this.currentArchive.startPage.featuredText === null) {
+            this.currentArchive.startPage.featuredText = {};
+          }
+
+          for (const l of ['de', 'en', 'fr', 'es']) {
+            const el = document.getElementById(`editor-featured-text-${l}`);
+            if (l === srcLang) {
+              if (el) el.value = srcText;
+              this.currentArchive.startPage.featuredText[l] = srcText;
+            } else {
+              const transVal = (translations && translations[l]) ? translations[l] : srcText;
+              if (el) el.value = transVal;
+              this.currentArchive.startPage.featuredText[l] = transVal;
+            }
+          }
+
+          this._setDirtyState();
+          this.showToast('Auto-translated tagline into all languages!');
+        } catch (err) {
+          console.error('[AutoTranslate] Error:', err);
+          for (const l of ['de', 'en', 'fr', 'es']) {
+            const el = document.getElementById(`editor-featured-text-${l}`);
+            if (el && !el.value.trim()) el.value = srcText;
+          }
+          this._setDirtyState();
+          this.showToast('Copied tagline text to missing languages!');
+        } finally {
+          this._isTranslatingFeatured = false;
+          labelSpan.textContent = originalText;
+        }
       });
     }
   }
@@ -1027,8 +1197,10 @@ class PKArchiveManagerApp {
       ? arc.startPage
       : {
           order: arc.startPageOrder || 'chronological',
+          featuredMode: 'none',
           showFeatured: false,
           featuredTalkId: null,
+          featuredText: '',
           showTalks: true,
           talksMode: 'all'
         };
@@ -1040,12 +1212,33 @@ class PKArchiveManagerApp {
       });
     });
 
-    const showFeaturedVal = (startPage.showFeatured === true || !!foundFeaturedTalkId).toString();
-    const featRadio = document.querySelector(`input[name="editor-start-show-featured"][value="${showFeaturedVal}"]`);
-    if (featRadio) featRadio.checked = true;
-    if (this.editorFeaturedPickerGroup) {
-      this.editorFeaturedPickerGroup.classList.toggle('hidden', showFeaturedVal !== 'true');
+    let featuredMode = startPage.featuredMode;
+    if (!featuredMode) {
+      if (startPage.showFeatured === true || !!foundFeaturedTalkId) {
+        featuredMode = 'handpicked';
+      } else {
+        featuredMode = 'none';
+      }
     }
+
+    const featRadio = document.querySelector(`input[name="editor-start-featured-mode"][value="${featuredMode}"]`);
+    if (featRadio) featRadio.checked = true;
+
+    if (this.editorFeaturedPickerGroup) {
+      this.editorFeaturedPickerGroup.classList.toggle('hidden', featuredMode !== 'handpicked');
+    }
+    if (this.editorFeaturedTextGroup) {
+      this.editorFeaturedTextGroup.classList.toggle('hidden', featuredMode === 'none');
+    }
+
+    const featTextObj = (startPage.featuredText && typeof startPage.featuredText === 'object')
+      ? startPage.featuredText
+      : (typeof startPage.featuredText === 'string' ? { de: startPage.featuredText, en: startPage.featuredText } : {});
+
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-featured-text-${l}`);
+      if (el) el.value = featTextObj[l] || '';
+    });
 
     const talksMode = (startPage.showTalks === false) ? 'none' : (startPage.talksMode || 'all');
     const modeRadio = document.querySelector(`input[name="editor-start-talks-mode"][value="${talksMode}"]`);
@@ -1156,6 +1349,21 @@ class PKArchiveManagerApp {
     ['de', 'en', 'fr', 'es'].forEach(l => {
       const el = document.getElementById(`editor-about-text-${l}`);
       if (el) el.value = (aboutText[l] && aboutText[l].trim()) ? aboutText[l] : (defaultAboutTexts[l] || '');
+    });
+
+    // Reset all language selector tabs to active 'de' default
+    ['about', 'featured', 'impressum', 'privacy'].forEach(page => {
+      document.querySelectorAll(`.page-lang-tab-btn[data-page="${page}"]`).forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-lang') === 'de');
+      });
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const textarea = document.getElementById(`editor-${page}-text-${l}`)
+          || document.getElementById(`editor-${page}-${l}`)
+          || document.getElementById(`editor-featured-text-${l}`);
+        if (textarea) {
+          textarea.classList.toggle('hidden', l !== 'de');
+        }
+      });
     });
 
     this.editorSlugPath.textContent = `archives/${arc.archiveSlug}/`;
@@ -1470,12 +1678,14 @@ class PKArchiveManagerApp {
             });
             if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
             this.currentArchive.startPage.featuredTalkId = talk.id;
+            this.currentArchive.startPage.featuredMode = 'handpicked';
             this.currentArchive.startPage.showFeatured = true;
 
-            // Update dropdown and show-featured radio
-            const showFeatRadio = document.querySelector('input[name="editor-start-show-featured"][value="true"]');
-            if (showFeatRadio) showFeatRadio.checked = true;
+            // Update dropdown and featured mode radio
+            const handpickedRadio = document.querySelector('input[name="editor-start-featured-mode"][value="handpicked"]');
+            if (handpickedRadio) handpickedRadio.checked = true;
             if (this.editorFeaturedPickerGroup) this.editorFeaturedPickerGroup.classList.remove('hidden');
+            if (this.editorFeaturedTextGroup) this.editorFeaturedTextGroup.classList.remove('hidden');
             if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = talk.id;
 
             this._setDirtyState();
@@ -1694,9 +1904,18 @@ class PKArchiveManagerApp {
         }
       };
 
-      const showFeatRadio = document.querySelector('input[name="editor-start-show-featured"]:checked');
-      const showFeatured = showFeatRadio ? (showFeatRadio.value === 'true') : false;
-      const featuredTalkId = showFeatured ? (this.editorStartFeaturedSelect ? this.editorStartFeaturedSelect.value : null) : null;
+      const featModeRadio = document.querySelector('input[name="editor-start-featured-mode"]:checked');
+      const featuredMode = featModeRadio ? featModeRadio.value : 'none';
+      const showFeatured = (featuredMode !== 'none');
+      const featuredTalkId = (featuredMode === 'handpicked') ? (this.editorStartFeaturedSelect ? this.editorStartFeaturedSelect.value : null) : null;
+      
+      const featuredTexts = {};
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const el = document.getElementById(`editor-featured-text-${l}`);
+        if (el && el.value.trim()) {
+          featuredTexts[l] = el.value.trim();
+        }
+      });
 
       const talksModeRadio = document.querySelector('input[name="editor-start-talks-mode"]:checked');
       const talksModeVal = talksModeRadio ? talksModeRadio.value : 'all';
@@ -1708,8 +1927,10 @@ class PKArchiveManagerApp {
 
       const startPagePayload = {
         order: startPageOrder,
+        featuredMode: featuredMode,
         showFeatured: showFeatured,
         featuredTalkId: featuredTalkId || null,
+        featuredText: featuredTexts,
         showTalks: showTalks,
         talksMode: talksMode
       };
@@ -2232,6 +2453,44 @@ class PKArchiveManagerApp {
     return { de, en, fr, es };
   }
 
+  async _autoTranslateText(text, srcLang, targetLangs = ['de', 'en', 'fr', 'es']) {
+    if (!text || !text.trim()) {
+      return Array.isArray(targetLangs) ? {} : text;
+    }
+    const targets = Array.isArray(targetLangs) ? targetLangs : [targetLangs];
+    try {
+      const resp = await fetch('/api/create-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'auto-translate',
+          text: text.trim(),
+          sourceLang: srcLang,
+          targetLangs: targets
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.success && data.translations) {
+          if (!Array.isArray(targetLangs)) {
+            return data.translations[targetLangs] || text;
+          }
+          return data.translations;
+        }
+      }
+    } catch (err) {
+      console.warn('Auto-translate request failed:', err);
+    }
+
+    // Fallback if translation fails
+    if (!Array.isArray(targetLangs)) {
+      return text;
+    }
+    const fallback = {};
+    targets.forEach(l => { fallback[l] = text; });
+    return fallback;
+  }
+
   switchSettingsTab(targetTabId) {
     document.querySelectorAll('.settings-tab-btn').forEach(b => {
       const isTarget = b.getAttribute('data-tab') === targetTabId;
@@ -2461,7 +2720,7 @@ class PKArchiveManagerApp {
       this.publishSanityNotice.style.background = 'rgba(239, 68, 68, 0.15)';
       this.publishSanityNotice.style.borderColor = 'rgba(239, 68, 68, 0.4)';
       this.publishSanityNotice.style.color = '#fca5a5';
-      this.publishSanityNoticeText.innerHTML = '<strong>Selection Required:</strong> At least one component (Application, Data, or Media) must be selected for synchronization.';
+      this.publishSanityNoticeText.innerHTML = '<strong>Selection Required:</strong> At least one component (Application, Data &amp; Configuration, or Media) must be selected for synchronization.';
       if (this.btnPublishSync) this.btnPublishSync.disabled = true;
       return;
     }
@@ -2472,7 +2731,7 @@ class PKArchiveManagerApp {
       this.publishSanityNotice.style.background = 'rgba(245, 158, 11, 0.15)';
       this.publishSanityNotice.style.borderColor = 'rgba(245, 158, 11, 0.4)';
       this.publishSanityNotice.style.color = '#fcd34d';
-      this.publishSanityNoticeText.innerHTML = '⚠️ <strong>Data without Media:</strong> Updating data without media may cause missing slide images or audio files on the remote location if new talks or slides were added. Ensure media files are already present remotely.';
+      this.publishSanityNoticeText.innerHTML = '⚠️ <strong>Data &amp; Configuration without Media:</strong> Updating data and settings without media may cause missing slide images or audio files on the remote location if new talks or slides were added. Ensure media files are already present remotely.';
       return;
     }
 
@@ -2480,7 +2739,7 @@ class PKArchiveManagerApp {
       this.publishSanityNotice.style.background = 'rgba(59, 130, 246, 0.15)';
       this.publishSanityNotice.style.borderColor = 'rgba(59, 130, 246, 0.35)';
       this.publishSanityNotice.style.color = '#93c5fd';
-      this.publishSanityNoticeText.innerHTML = '⚡ <strong>Rapid App Update:</strong> Only HTML, CSS, JavaScript, and web assets will be updated. Remote data and media will remain untouched.';
+      this.publishSanityNoticeText.innerHTML = '⚡ <strong>Rapid App Update:</strong> Only HTML, CSS, JavaScript, and web assets will be updated. Remote data, configuration, and media will remain untouched.';
       return;
     }
 
@@ -2488,7 +2747,7 @@ class PKArchiveManagerApp {
       this.publishSanityNotice.style.background = 'rgba(245, 158, 11, 0.15)';
       this.publishSanityNotice.style.borderColor = 'rgba(245, 158, 11, 0.4)';
       this.publishSanityNotice.style.color = '#fcd34d';
-      this.publishSanityNoticeText.innerHTML = '🛡️ <strong>Selective Mirroring:</strong> Clean Remote Mirror will only prune files within selected components (Application/Data) to safely preserve remote media.';
+      this.publishSanityNoticeText.innerHTML = '🛡️ <strong>Selective Mirroring:</strong> Clean Remote Mirror will only prune files within selected components (Application/Data &amp; Configuration) to safely preserve remote media.';
       return;
     }
 

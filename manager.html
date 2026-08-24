@@ -224,6 +224,49 @@
       from { opacity: 0; transform: translateY(15px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    /* Language Selector Tabs in Manager */
+    .page-lang-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 4px;
+      border-radius: var(--radius-sm, 6px);
+      border: 1px solid var(--border-subtle);
+      width: fit-content;
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+
+    .page-lang-tab-btn {
+      padding: 5px 12px !important;
+      font-size: 12.5px !important;
+      font-weight: 500 !important;
+      border-radius: var(--radius-xs, 4px) !important;
+      color: var(--text-secondary, #94a3b8) !important;
+      background: transparent !important;
+      border: 1px solid transparent !important;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    .page-lang-tab-btn:hover {
+      color: var(--text-primary, #ffffff) !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    .page-lang-tab-btn.active {
+      color: #ffffff !important;
+      background: var(--primary, #3b82f6) !important;
+      border-color: var(--primary, #3b82f6) !important;
+      box-shadow: 0 0 10px var(--primary-glow, rgba(59, 130, 246, 0.4)) !important;
+      font-weight: 700 !important;
+    }
   </style>
 </head>
 <body class="theme-dark">
@@ -417,20 +460,31 @@
             <div class="form-group">
               <label>Featured Talk <span class="label-hint">(Display a prominent spotlight talk showcase banner at the top of the start page)</span></label>
               
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 8px;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 8px;">
                 <label class="theme-style-option">
-                  <input type="radio" name="editor-start-show-featured" value="true">
+                  <input type="radio" name="editor-start-featured-mode" value="handpicked">
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">⭐</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Show Featured Talk</div>
-                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Highlights one spotlight talk with a prominent card &amp; quick play button.</div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Handpicked Featured Talk</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Highlights a specific spotlight presentation chosen manually below.</div>
                     </div>
                   </div>
                 </label>
 
                 <label class="theme-style-option">
-                  <input type="radio" name="editor-start-show-featured" value="false" checked>
+                  <input type="radio" name="editor-start-featured-mode" value="random">
+                  <div class="theme-style-card">
+                    <div style="font-size: 28px; line-height: 1;">🎲</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Random Featured Talk</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Randomly spotlights a presentation on each page load.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-start-featured-mode" value="none" checked>
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🚫</div>
                     <div>
@@ -441,7 +495,7 @@
                 </label>
               </div>
 
-              <!-- Featured Talk Dropdown Picker -->
+              <!-- Featured Talk Handpicked Dropdown Picker -->
               <div id="editor-featured-talk-picker-group" class="hidden" style="margin-top: 16px; padding: 14px 18px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
                 <label for="editor-start-featured-talk-select" style="display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; color: #fff;">
                   Select Spotlight Talk:
@@ -452,6 +506,34 @@
                 <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
                   💡 You can also choose the featured talk directly by clicking the <strong>⭐ Feat.</strong> radio in the talks table below. Only one talk can be featured.
                 </div>
+              </div>
+
+              <!-- Featured Talk Custom Tagline / Description (Optional & Multilingual) -->
+              <div id="editor-featured-talk-text-group" class="hidden" style="margin-top: 14px; padding: 16px 20px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                  <label style="font-weight: 600; font-size: 13.5px; color: #fff; margin: 0;">
+                    Featured Talk Tagline / Description <span style="font-size: 11.5px; font-weight: 400; color: var(--text-muted);">(Optional &amp; Multilingual)</span>:
+                  </label>
+                  <button type="button" id="btn-translate-featured-text-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 11.5px;">
+                    <span>⚡ Auto-Translate / Fill Missing Languages</span>
+                  </button>
+                </div>
+                <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0;">
+                  Optional editorial intro, tagline, or curator note (from a few words up to 400 characters) displayed naturally with the spotlight presentation.
+                </p>
+
+                <!-- Language Tabs -->
+                <div class="page-lang-tabs" style="display: flex; gap: 6px; margin-bottom: 8px;">
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="featured" data-lang="de">🇩🇪 Deutsch</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="en">🇬🇧 English</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="fr">🇫🇷 Français</button>
+                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="es">🇪🇸 Español</button>
+                </div>
+
+                <textarea id="editor-featured-text-de" class="form-input page-editor-textarea" rows="3" placeholder="Zusatztext / Tagline für den Featured Talk (Deutsch)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-featured-text-en" class="form-input page-editor-textarea hidden" rows="3" placeholder="Tagline / Description for the featured talk (English)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-featured-text-fr" class="form-input page-editor-textarea hidden" rows="3" placeholder="Texte / Description pour la présentation à la une (Français)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-featured-text-es" class="form-input page-editor-textarea hidden" rows="3" placeholder="Texto / Descripción para la charla destacada (Español)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
               </div>
             </div>
 
@@ -1131,8 +1213,8 @@
                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                       <input type="checkbox" id="publish-inc-data" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Data</span>
-                        <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(archive.json, metadata)</span>
+                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Data &amp; Configuration</span>
+                        <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(archive.json, metadata, settings)</span>
                       </div>
                     </label>
                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
@@ -1395,6 +1477,6 @@
   </div>
 
   <!-- Manager Script -->
-  <script src="js/manager.js?v=88"></script>
+  <script src="js/manager.js?v=96"></script>
 </body>
 </html>
