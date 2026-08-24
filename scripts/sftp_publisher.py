@@ -621,49 +621,72 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
 
 
 def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, dry_run, log):
-    """Executes FTP/FTPS transfer using Python's standard ftplib."""
-    log(f"Connecting to {'FTPS' if use_tls else 'FTP'} server {host}:{port} as '{username}'...")
-    
+    """Executes FTP/FTPS transfer using Python's standard ftplib with resilient directory caching."""
     ftp = None
     ctx = _get_relaxed_ssl_context()
     
-    try:
-        ftp = ftplib.FTP_TLS(context=ctx)
-        ftp.connect(host, port=port, timeout=15.0)
-        ftp.login(username, password)
+    max_retries = 3
+    connected = False
+    last_err = ""
+
+    for attempt in range(1, max_retries + 1):
         try:
-            ftp.prot_p()
-        except Exception:
-            try:
-                ftp.prot_c()
-            except Exception:
-                pass
-        log("Authenticated successfully via FTPS (TLS).")
-    except Exception as e_tls:
-        if ftp:
-            try:
-                ftp.quit()
-            except Exception:
-                pass
-        log(f"FTPS TLS note: {str(e_tls)}. Trying standard FTP...")
-        try:
-            ftp = ftplib.FTP()
-            ftp.connect(host, port=port, timeout=15.0)
+            log(f"Connecting to {'FTPS (TLS)' if use_tls else 'FTP'} {host}:{port} as '{username}' (attempt {attempt}/{max_retries})...")
+            if use_tls:
+                ftp = ftplib.FTP_TLS(context=ctx)
+            else:
+                ftp = ftplib.FTP()
+            ftp.connect(host, port=port, timeout=10.0)
             ftp.login(username, password)
-            log("Authenticated successfully via standard FTP.")
-        except Exception as e_plain:
-            raise RuntimeError(f"FTP Authentication failed for user '{username}' on {host}:{port}.\n- TLS error: {str(e_tls)}\n- Plain error: {str(e_plain)}")
+            if use_tls:
+                try:
+                    ftp.prot_p()
+                except Exception:
+                    try:
+                        ftp.prot_c()
+                    except Exception:
+                        pass
+            connected = True
+            log(f"✓ Authenticated successfully via {'FTPS (TLS)' if use_tls else 'FTP'}.")
+            break
+        except Exception as e_conn:
+            last_err = str(e_conn)
+            log(f"⚠️ Connection attempt {attempt} failed: {e_conn}")
+            if ftp:
+                try:
+                    ftp.quit()
+                except Exception:
+                    pass
+                ftp = None
+            if attempt < max_retries:
+                log("Waiting 2 seconds before retrying connection...")
+                time.sleep(2.0)
+
+    if not connected:
+        # Fallback to plain FTP if FTPS failed
+        if use_tls:
+            log(f"Trying fallback to standard FTP (port {port})...")
+            try:
+                ftp = ftplib.FTP()
+                ftp.connect(host, port=port, timeout=10.0)
+                ftp.login(username, password)
+                log("✓ Authenticated successfully via standard FTP fallback.")
+                connected = True
+            except Exception as e_plain:
+                raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}.\n- TLS error: {last_err}\n- Plain error: {str(e_plain)}\n\nTip: If your IP is temporarily rate-limited, wait 1-2 minutes or check firewall settings.")
+        else:
+            raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}: {last_err}")
 
     # Smart normalize path relative to FTP chroot
     normalized_target = _normalize_ftp_path(ftp, remote_path)
     if normalized_target != remote_path.rstrip("/").replace("\\", "/"):
-        log(f"💡 Normalized remote path: '{remote_path}' -> '{normalized_target}' (relative to FTP root).")
+        log(f"💡 Target remote path resolved: '{normalized_target}/'")
 
     remote_clean = normalized_target.rstrip("/").replace("\\", "/")
     if not remote_clean:
         remote_clean = "."
 
-    log(f"Target remote path on FTP server: '{remote_clean}/'")
+    log(f"📂 Destination directory: '{remote_clean}/'")
 
     def ftp_makedirs(path):
         clean_p = (path or "").strip().replace("\\", "/")
@@ -701,6 +724,26 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
     uploaded_bytes = 0
     skipped_files = 0
 
+    # Directory cache to prevent flooding server with hundreds of SIZE commands
+    remote_dir_cache = {}
+
+    def get_dir_file_sizes(target_dir):
+        if target_dir in remote_dir_cache:
+            return remote_dir_cache[target_dir]
+        sizes = {}
+        try:
+            ftp.cwd(target_dir)
+            try:
+                for name, facts in ftp.mlsd():
+                    if facts.get("type") == "file":
+                        sizes[name] = int(facts.get("size", -1))
+            except Exception:
+                pass
+        except Exception:
+            pass
+        remote_dir_cache[target_dir] = sizes
+        return sizes
+
     for item in local_files:
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
@@ -731,17 +774,22 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
 
         should_upload = True
         if incremental:
-            try:
-                ftp.cwd(dst_dir)
-                rem_size = ftp.size(filename)
-                if rem_size == sz:
-                    should_upload = False
-                    skipped_files += 1
-            except Exception:
-                should_upload = True
+            cached_sizes = get_dir_file_sizes(dst_dir)
+            if filename in cached_sizes and cached_sizes[filename] == sz:
+                should_upload = False
+                skipped_files += 1
+            elif not cached_sizes:
+                try:
+                    ftp.cwd(dst_dir)
+                    rem_size = ftp.size(filename)
+                    if rem_size == sz:
+                        should_upload = False
+                        skipped_files += 1
+                except Exception:
+                    should_upload = True
 
         if not should_upload:
-            log(f"⏩ Skipped identical file: {rel} ({sz / 1024:.1f} KB)")
+            log(f"⏩ Skipped identical: {rel} ({sz / 1024:.1f} KB)")
             uploaded_bytes += sz
             continue
 
