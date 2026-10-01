@@ -12,7 +12,12 @@ class AudioEngine {
       this.audioElement = document.createElement("audio");
       this.audioElement.id = "audio-engine";
       this.audioElement.preload = "auto";
+      this.audioElement.setAttribute("playsinline", "true");
+      this.audioElement.setAttribute("webkit-playsinline", "true");
       document.body.appendChild(this.audioElement);
+    } else {
+      this.audioElement.setAttribute("playsinline", "true");
+      this.audioElement.setAttribute("webkit-playsinline", "true");
     }
     this.syntheticDuration = 400; // 20 slides * 20s
     this.syntheticCurrentTime = 0;
@@ -23,15 +28,65 @@ class AudioEngine {
     this.volume = 1.0;
     this.isMuted = false;
     this.onEndedCallback = null;
+    this.onPlaybackFailed = null;
+    this.onPlayStateChange = null;
+    this._unlocked = false;
+    this._isUnlocking = false;
+    this._seeking = false;
 
     this.audioElement.addEventListener("ended", () => {
       if (this.onEndedCallback) this.onEndedCallback();
     });
 
-    this.audioElement.addEventListener("error", (e) => {
-      console.warn("Audio loading error, falling back to synthetic clock:", e);
-      this.isSynthetic = true;
+    this.audioElement.addEventListener("playing", () => {
+      if (this._isUnlocking) return;
+      this.isPlaying = true;
+      if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(true);
     });
+
+    this.audioElement.addEventListener("pause", () => {
+      if (this._isUnlocking || this._seeking) return;
+      this.isPlaying = false;
+      if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(false);
+    });
+
+    this.audioElement.addEventListener("error", (e) => {
+      // Only fall back to synthetic clock if audio truly failed to load (no valid src)
+      if (!this.audioElement.src || this.audioElement.src.trim() === "" || this.audioElement.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+        this.isSynthetic = true;
+      } else {
+        console.warn("Audio loading notice:", e);
+      }
+    });
+  }
+
+  unlockAudio() {
+    if (this._unlocked || this.isPlaying) return;
+    if (this.audioElement) {
+      this._isUnlocking = true;
+      const prevMuted = this.audioElement.muted;
+      try {
+        this.audioElement.muted = true;
+        const p = this.audioElement.play();
+        if (p !== undefined) {
+          p.then(() => {
+            if (!this.isPlaying) {
+              this.audioElement.pause();
+            }
+            this.audioElement.muted = prevMuted;
+            this._unlocked = true;
+            this._isUnlocking = false;
+          }).catch(() => {
+            this.audioElement.muted = prevMuted;
+            this._isUnlocking = false;
+          });
+        } else {
+          this._isUnlocking = false;
+        }
+      } catch (e) {
+        this._isUnlocking = false;
+      }
+    }
   }
 
   async load(audioSrc, durationSec = 400, useBlob = false) {
@@ -48,7 +103,8 @@ class AudioEngine {
     if (audioSrc && audioSrc.trim() !== "") {
       this.isSynthetic = false;
 
-      if (useBlob && typeof fetch === "function" && !audioSrc.startsWith("blob:") && !audioSrc.startsWith("data:")) {
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints && navigator.maxTouchPoints > 2);
+      if (useBlob && !isMobile && typeof fetch === "function" && !audioSrc.startsWith("blob:") && !audioSrc.startsWith("data:")) {
         try {
           const resp = await fetch(audioSrc);
           if (resp.ok) {
@@ -66,7 +122,10 @@ class AudioEngine {
       }
 
       this.audioElement.playbackRate = this.playbackRate;
-      this.audioElement.volume = this.isMuted ? 0 : this.volume;
+      this.audioElement.muted = this.isMuted;
+      try {
+        this.audioElement.volume = this.isMuted ? 0 : this.volume;
+      } catch (e) {}
       this.audioElement.load();
     } else {
       this.isSynthetic = true;
@@ -75,36 +134,66 @@ class AudioEngine {
     }
   }
 
-  play(fromSec = null) {
+  async play(fromSec = null) {
     this.isPlaying = true;
-    if (this.isSynthetic) {
-      if (fromSec !== null) {
-        this.syntheticCurrentTime = fromSec;
-      }
-      this.syntheticStartTime = performance.now() - (this.syntheticCurrentTime * 1000 / this.playbackRate);
-    } else {
-      if (fromSec !== null && Math.abs(this.audioElement.currentTime - fromSec) > 0.3) {
-        this.audioElement.currentTime = fromSec;
+    if (fromSec !== null) {
+      this.syntheticCurrentTime = fromSec;
+    }
+    this.syntheticStartTime = performance.now() - (this.syntheticCurrentTime * 1000 / this.playbackRate);
+
+    if (!this.isSynthetic && this.audioElement && this.audioElement.src) {
+      if (fromSec !== null && isFinite(fromSec)) {
+        try {
+          if (this.audioElement.readyState >= 1) {
+            if (Math.abs(this.audioElement.currentTime - fromSec) > 0.2) {
+              this.audioElement.currentTime = fromSec;
+            }
+          } else {
+            const onMeta = () => {
+              try {
+                if (Math.abs(this.audioElement.currentTime - fromSec) > 0.2) {
+                  this.audioElement.currentTime = fromSec;
+                }
+              } catch (e) {}
+              this.audioElement.removeEventListener("loadedmetadata", onMeta);
+            };
+            this.audioElement.addEventListener("loadedmetadata", onMeta, { once: true });
+          }
+        } catch (e) {}
       }
       this.audioElement.playbackRate = this.playbackRate;
-      this.audioElement.volume = this.isMuted ? 0 : this.volume;
-      const playPromise = this.audioElement.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(err => {
-          console.warn("Autoplay audio error, falling back to synthetic clock:", err);
-          this.isSynthetic = true;
-          this.syntheticStartTime = performance.now() - (this.syntheticCurrentTime * 1000 / this.playbackRate);
-        });
+      this.audioElement.muted = this.isMuted;
+      try {
+        this.audioElement.volume = this.isMuted ? 0 : this.volume;
+      } catch (e) {}
+
+      try {
+        const playPromise = this.audioElement.play();
+        if (playPromise !== undefined) {
+          await playPromise;
+        }
+        const actuallyPlaying = !this.audioElement.paused;
+        this.isPlaying = actuallyPlaying;
+        return actuallyPlaying;
+      } catch (err) {
+        console.warn("Audio playback gesture needed or delayed:", err.name);
+        this.isPlaying = false;
+        if (typeof this.onPlaybackFailed === "function") {
+          this.onPlaybackFailed(err);
+        }
+        return false;
       }
     }
+    return true;
   }
 
   pause() {
     this.isPlaying = false;
-    if (this.isSynthetic) {
-      this.syntheticCurrentTime = this.getCurrentTime();
-    } else {
-      this.audioElement.pause();
+    this.syntheticCurrentTime = this.getCurrentTime();
+    if (!this.isSynthetic && this.audioElement) {
+      try {
+        this.audioElement.pause();
+      } catch (e) {}
     }
   }
 
@@ -115,20 +204,32 @@ class AudioEngine {
 
   seek(sec) {
     sec = Math.max(0, Math.min(this.getDuration(), sec));
-    if (this.isSynthetic) {
-      this.syntheticCurrentTime = sec;
-      this.syntheticStartTime = performance.now() - (this.syntheticCurrentTime * 1000 / this.playbackRate);
-    } else {
+    this.syntheticCurrentTime = sec;
+    this.syntheticStartTime = performance.now() - (this.syntheticCurrentTime * 1000 / this.playbackRate);
+
+    if (!this.isSynthetic && this.audioElement && this.audioElement.src) {
+      this._seeking = true;
       try {
-        this.audioElement.currentTime = sec;
+        if (this.audioElement.readyState >= 1) {
+          this.audioElement.currentTime = sec;
+          setTimeout(() => { this._seeking = false; }, 50);
+        } else {
+          const onCanPlay = () => {
+            try { this.audioElement.currentTime = sec; } catch(e) {}
+            this.audioElement.removeEventListener("canplay", onCanPlay);
+            setTimeout(() => { this._seeking = false; }, 50);
+          };
+          this.audioElement.addEventListener("canplay", onCanPlay);
+        }
       } catch (err) {
-        this.syntheticCurrentTime = sec;
+        this._seeking = false;
+        console.warn("Seek notice:", err);
       }
     }
   }
 
   getCurrentTime() {
-    if (this.isSynthetic) {
+    if (this.isSynthetic || !this.audioElement || !this.audioElement.src || isNaN(this.audioElement.currentTime)) {
       if (this.isPlaying) {
         const elapsed = (performance.now() - this.syntheticStartTime) * this.playbackRate / 1000;
         return Math.min(this.syntheticDuration, elapsed);
@@ -139,7 +240,7 @@ class AudioEngine {
   }
 
   getDuration() {
-    if (this.isSynthetic || !this.audioElement.duration || isNaN(this.audioElement.duration)) {
+    if (this.isSynthetic || !this.audioElement || !this.audioElement.duration || isNaN(this.audioElement.duration)) {
       return this.syntheticDuration;
     }
     return this.audioElement.duration;
@@ -147,8 +248,10 @@ class AudioEngine {
 
   setPlaybackRate(rate) {
     this.playbackRate = rate;
-    this.audioElement.playbackRate = rate;
-    if (this.isSynthetic && this.isPlaying) {
+    if (this.audioElement) {
+      try { this.audioElement.playbackRate = rate; } catch(e) {}
+    }
+    if (this.isPlaying) {
       const cur = this.getCurrentTime();
       this.syntheticStartTime = performance.now() - (cur * 1000 / this.playbackRate);
     }
@@ -156,14 +259,22 @@ class AudioEngine {
 
   setVolume(vol) {
     this.volume = Math.max(0, Math.min(1, vol));
-    if (!this.isMuted) {
-      this.audioElement.volume = this.volume;
+    if (this.audioElement) {
+      this.audioElement.muted = this.isMuted || this.volume === 0;
+      try {
+        this.audioElement.volume = this.isMuted ? 0 : this.volume;
+      } catch (e) {}
     }
   }
 
   setMute(mute) {
-    this.isMuted = mute;
-    this.audioElement.volume = this.isMuted ? 0 : this.volume;
+    this.isMuted = !!mute;
+    if (this.audioElement) {
+      this.audioElement.muted = this.isMuted;
+      try {
+        this.audioElement.volume = this.isMuted ? 0 : this.volume;
+      } catch (e) {}
+    }
   }
 }
 
@@ -182,6 +293,22 @@ class TalkPlayer {
     // High-performance audio engine
     this.audioEngine = new AudioEngine();
     this.audioEngine.onEndedCallback = () => this._onTalkEnded();
+    this.audioEngine.onPlaybackFailed = () => {
+      this.isPlaying = false;
+      this._stopAnimationLoop();
+      this._updatePlayPauseIcons();
+      this._showSplash();
+    };
+    this.audioEngine.onPlayStateChange = (playing) => {
+      this.isPlaying = !!playing;
+      this._updatePlayPauseIcons();
+      if (playing) {
+        this._startAnimationLoop();
+      } else {
+        this._stopAnimationLoop();
+      }
+    };
+    this.inIntroDelay = false;
 
     // Inactivity timer properties
     this.inactivityTimer = null;
@@ -193,7 +320,10 @@ class TalkPlayer {
     this.stageNavPrev = document.getElementById("player-stage-prev");
     this.stageNavNext = document.getElementById("player-stage-next");
     this.currentSlideImg = document.getElementById("current-slide-img");
+    this.currentSlideVideo = document.getElementById("current-slide-video");
+    this.slideAudioEngine = document.getElementById("slide-audio-engine");
     this.preloadSlideImg = document.getElementById("preload-slide-img");
+    this.currentSlideMediaType = 'image';
     this.slideCanvas = document.getElementById("slide-canvas");
     this.slideCanvasCtx = this.slideCanvas ? this.slideCanvas.getContext("2d") : null;
     this._cachedSlideImages = new Map();
@@ -227,6 +357,18 @@ class TalkPlayer {
     this._initStageNavigation();
     this._initTouchSwipe();
     this._initInactivity();
+    this._initResizeListeners();
+  }
+
+  _initResizeListeners() {
+    const onResize = () => {
+      this._initCanvas();
+      if (this.currentTalk) {
+        this._setSlide(this.currentSlideIndex);
+      }
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("orientationchange", onResize, { passive: true });
   }
 
   _initCanvas() {
@@ -265,22 +407,37 @@ class TalkPlayer {
     if (!stageEl) return;
     let touchStartX = 0;
     let touchStartY = 0;
+    let touchStartTime = 0;
+    let wasControlsHidden = false;
 
     stageEl.addEventListener("touchstart", (e) => {
       if (e.changedTouches && e.changedTouches.length > 0) {
-        touchStartX = e.changedTouches[0].screenX;
-        touchStartY = e.changedTouches[0].screenY;
+        touchStartX = e.changedTouches[0].clientX;
+        touchStartY = e.changedTouches[0].clientY;
+        touchStartTime = Date.now();
+        wasControlsHidden = document.body.classList.contains("inactivity-hidden");
       }
     }, { passive: true });
 
     stageEl.addEventListener("touchend", (e) => {
       if (e.changedTouches && e.changedTouches.length > 0) {
-        const touchEndX = e.changedTouches[0].screenX;
-        const touchEndY = e.changedTouches[0].screenY;
+        const touchEndX = e.changedTouches[0].clientX;
+        const touchEndY = e.changedTouches[0].clientY;
         const diffX = touchEndX - touchStartX;
         const diffY = touchEndY - touchStartY;
+        const elapsed = Date.now() - touchStartTime;
 
-        if (Math.abs(diffX) > 45 && Math.abs(diffX) > Math.abs(diffY)) {
+        // If simple tap on stage (not swiping and not tapping a button/link/control)
+        if (Math.abs(diffX) < 20 && Math.abs(diffY) < 20 && elapsed < 400) {
+          const target = e.target;
+          if (target && !target.closest("button") && !target.closest("a") && !target.closest(".scrubber-track") && !target.closest(".player-controls-dock") && !target.closest(".player-top-bar")) {
+            this.toggleControls();
+            return;
+          }
+        }
+
+        // Horizontal swipe navigation (minimum 40px horizontal threshold)
+        if (Math.abs(diffX) > 40 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {
           if (diffX < 0) {
             this.nextSlide();
           } else {
@@ -292,22 +449,7 @@ class TalkPlayer {
   }
 
   _initInactivity() {
-    const showAndResetInactivity = () => {
-      this.showControls();
-      if (this.isPlaying && window.uiManager && window.uiManager.currentView === "player") {
-        this.inactivityTimer = setTimeout(() => {
-          if (this.isPlaying && window.uiManager && window.uiManager.currentView === "player") {
-            document.body.classList.add("inactivity-hidden");
-          }
-        }, this.inactivityDelayMs);
-      }
-    };
-
-    window.addEventListener("mousemove", showAndResetInactivity, { passive: true });
-    window.addEventListener("pointermove", showAndResetInactivity, { passive: true });
-    window.addEventListener("keydown", showAndResetInactivity, { passive: true });
-    window.addEventListener("touchstart", showAndResetInactivity, { passive: true });
-    window.addEventListener("click", showAndResetInactivity, { passive: true });
+    // Controls stay visible by default during playback unless explicitly toggled via 'C'
   }
 
   showControls() {
@@ -318,17 +460,42 @@ class TalkPlayer {
     }
   }
 
+  hideControls() {
+    document.body.classList.add("inactivity-hidden");
+    if (this.inactivityTimer) {
+      clearTimeout(this.inactivityTimer);
+      this.inactivityTimer = null;
+    }
+  }
+
+  toggleControls() {
+    if (document.body.classList.contains("inactivity-hidden")) {
+      this.showControls();
+    } else {
+      this.hideControls();
+    }
+  }
+
   /**
    * Loads and prepares a talk for playback.
    */
   async loadTalk(talk) {
     if (!talk) return;
+
+    // Ensure playback is completely stopped and reset to a clean paused state
+    this.isPlaying = false;
+    this._stopAnimationLoop();
+    this.audioEngine.stop();
+    this._stopSlideVideo();
+    this._stopSlideAudio();
+    this.currentSlideMediaType = 'image';
     this.showControls();
 
     this.currentTalk = talk;
     this.currentSlideIndex = 1;
     this.slideElapsedMs = 0;
     this.delayMs = talk.delayMs || 0;
+    this.inIntroDelay = (this.delayMs > 0);
     this.totalSlides = talk.slides ? Math.min(talk.slides.length, 20) : 20;
 
     // Update metadata header
@@ -439,12 +606,12 @@ class TalkPlayer {
   _initScrubberHover() {
     if (!this.scrubberTrack || !this.scrubberTooltip) return;
 
-    this.scrubberTrack.addEventListener("mousemove", (e) => {
+    const handleScrubAt = (clientX) => {
       if (!this.currentTalk || !this.currentTalk.slides) return;
       const rect = this.scrubberTrack.getBoundingClientRect();
-      const x = e.clientX - rect.left;
+      const x = clientX - rect.left;
       const pct = Math.max(0, Math.min(1, x / rect.width));
-      const targetSlide = Math.min(this.totalSlides, Math.floor(pct * this.totalSlides) + 1);
+      const targetSlide = Math.min(this.totalSlides, Math.max(1, Math.floor(pct * this.totalSlides) + 1));
 
       const slideIdx = targetSlide - 1;
       if (this.currentTalk.slides[slideIdx]) {
@@ -456,13 +623,52 @@ class TalkPlayer {
         ? window.i18n.t("slideTooltip", { slide: targetSlide, time: this._formatTime(approxSeconds) })
         : `Slide ${targetSlide} (${this._formatTime(approxSeconds)})`;
 
-      this.scrubberTooltip.style.left = `${e.clientX - rect.left}px`;
+      const clampedX = Math.max(20, Math.min(rect.width - 20, x));
+      this.scrubberTooltip.style.left = `${clampedX}px`;
       this.scrubberTooltip.classList.remove("hidden");
+      return targetSlide;
+    };
+
+    this.scrubberTrack.addEventListener("mousemove", (e) => {
+      handleScrubAt(e.clientX);
     });
 
     this.scrubberTrack.addEventListener("mouseleave", () => {
       this.scrubberTooltip.classList.add("hidden");
     });
+
+    // Touch scrubbing support on mobile devices
+    let isTouchScrubbing = false;
+    let touchSlideTarget = 1;
+
+    this.scrubberTrack.addEventListener("touchstart", (e) => {
+      if (e.touches && e.touches.length > 0) {
+        isTouchScrubbing = true;
+        this.showControls();
+        const slide = handleScrubAt(e.touches[0].clientX);
+        if (slide) touchSlideTarget = slide;
+      }
+    }, { passive: true });
+
+    this.scrubberTrack.addEventListener("touchmove", (e) => {
+      if (isTouchScrubbing && e.touches && e.touches.length > 0) {
+        const slide = handleScrubAt(e.touches[0].clientX);
+        if (slide) touchSlideTarget = slide;
+      }
+    }, { passive: true });
+
+    const endTouchScrub = () => {
+      if (isTouchScrubbing) {
+        isTouchScrubbing = false;
+        this.scrubberTooltip.classList.add("hidden");
+        if (touchSlideTarget) {
+          this.jumpToSlide(touchSlideTarget);
+        }
+      }
+    };
+
+    this.scrubberTrack.addEventListener("touchend", endTouchScrub, { passive: true });
+    this.scrubberTrack.addEventListener("touchcancel", endTouchScrub, { passive: true });
   }
 
   _startAnimationLoop() {
@@ -494,9 +700,11 @@ class TalkPlayer {
     let slideNum = 1;
     let slideProgress = 0; // 0 to 1
     let slideRemainingSec = 20;
+    let wasInIntro = this.inIntroDelay;
 
     if (talkTimeMs < 0) {
       // In intro delay offset: audio is playing from the beginning, start screen remains visible!
+      this.inIntroDelay = true;
       slideNum = 1;
       const introProgress = (this.delayMs > 0) ? Math.max(0, Math.min(1, curAudioMs / this.delayMs)) : 0;
       slideProgress = 0;
@@ -509,13 +717,15 @@ class TalkPlayer {
 
       if (this.splashPlayBtnText) {
         const timeStr = `${slideRemainingSec}s`;
-        this.splashPlayBtnText.textContent = this.isPlaying
+        const isAudioActive = this.isPlaying;
+        this.splashPlayBtnText.textContent = isAudioActive
           ? (window.i18n ? window.i18n.t("introPlaying", { time: timeStr }) : `Intro Playing (${timeStr})`)
           : (window.i18n ? window.i18n.t("resumeIntro", { time: timeStr }) : `Resume Intro (${timeStr})`);
       }
 
       this._drawClock(introProgress);
     } else {
+      this.inIntroDelay = false;
       // Delay has elapsed: hide start screen and show slide 1..20
       const splash = this.splashOverlay || this.splashScreen || document.getElementById("player-splash");
       if (splash && !splash.classList.contains("hidden")) {
@@ -530,8 +740,12 @@ class TalkPlayer {
       this._drawClock(slideProgress);
     }
 
-    if (slideNum !== this.currentSlideIndex) {
-      this._setSlide(slideNum);
+    if (slideNum !== this.currentSlideIndex || (talkTimeMs >= 0 && wasInIntro)) {
+      const currentSlideElapsedSec = talkTimeMs >= 0 ? ((talkTimeMs % this.slideDurationMs) / 1000) : 0;
+      this._setSlide(slideNum, currentSlideElapsedSec);
+    } else if (talkTimeMs >= 0) {
+      const slideElapsedMs = talkTimeMs % this.slideDurationMs;
+      this._syncSlideMediaPlayback(slideElapsedMs / 1000);
     }
 
     this._updateHud(slideNum, slideRemainingSec);
@@ -543,37 +757,197 @@ class TalkPlayer {
     }
   }
 
-  _setSlide(slideNum) {
+  _getMediaType(url) {
+    if (!url) return 'image';
+    const cleanUrl = url.split('?')[0].toLowerCase();
+    if (cleanUrl.endsWith('.mp4') || cleanUrl.endsWith('.mov') || cleanUrl.endsWith('.webm') || cleanUrl.endsWith('.m4v') || cleanUrl.endsWith('.ogv')) {
+      return 'video';
+    }
+    if (cleanUrl.endsWith('.mp3') || cleanUrl.endsWith('.ogg') || cleanUrl.endsWith('.m4a') || cleanUrl.endsWith('.wav') || cleanUrl.endsWith('.aac')) {
+      return 'audio';
+    }
+    return 'image';
+  }
+
+  _stopSlideVideo() {
+    if (this.currentSlideVideo) {
+      try {
+        this.currentSlideVideo.pause();
+        this.currentSlideVideo.removeAttribute("src");
+        this.currentSlideVideo.load();
+        this.currentSlideVideo.classList.add("hidden");
+      } catch (e) {}
+    }
+  }
+
+  _stopSlideAudio() {
+    if (this.slideAudioEngine) {
+      try {
+        this.slideAudioEngine.pause();
+        this.slideAudioEngine.removeAttribute("src");
+        this.slideAudioEngine.load();
+      } catch (e) {}
+    }
+  }
+
+  _syncSlideMediaPlayback(slideElapsedSec) {
+    if (!this.currentSlideMediaType || this.inIntroDelay) return;
+
+    if (this.currentSlideMediaType === 'video' && this.currentSlideVideo) {
+      const vidDur = this.currentSlideVideo.duration;
+      const isPastEnd = (vidDur && !isNaN(vidDur) && isFinite(vidDur)) ? (slideElapsedSec >= vidDur - 0.05) : false;
+
+      if (!isPastEnd) {
+        if (typeof slideElapsedSec === 'number' && Math.abs(this.currentSlideVideo.currentTime - slideElapsedSec) > 0.6) {
+          try { this.currentSlideVideo.currentTime = slideElapsedSec; } catch (e) {}
+        }
+        if (this.isPlaying && this.currentSlideVideo.paused && !this.currentSlideVideo.ended) {
+          this.currentSlideVideo.play().catch(() => {});
+        } else if (!this.isPlaying && !this.currentSlideVideo.paused) {
+          this.currentSlideVideo.pause();
+        }
+      } else {
+        if (!this.currentSlideVideo.paused) {
+          this.currentSlideVideo.pause();
+        }
+      }
+    } else if (this.currentSlideMediaType === 'audio' && this.slideAudioEngine) {
+      const audDur = this.slideAudioEngine.duration;
+      const isPastEnd = (audDur && !isNaN(audDur) && isFinite(audDur)) ? (slideElapsedSec >= audDur - 0.05) : false;
+
+      if (!isPastEnd) {
+        if (typeof slideElapsedSec === 'number' && Math.abs(this.slideAudioEngine.currentTime - slideElapsedSec) > 0.6) {
+          try { this.slideAudioEngine.currentTime = slideElapsedSec; } catch (e) {}
+        }
+        if (this.isPlaying && this.slideAudioEngine.paused && !this.slideAudioEngine.ended) {
+          this.slideAudioEngine.play().catch(() => {});
+        } else if (!this.isPlaying && !this.slideAudioEngine.paused) {
+          this.slideAudioEngine.pause();
+        }
+      } else {
+        if (!this.slideAudioEngine.paused) {
+          this.slideAudioEngine.pause();
+        }
+      }
+    }
+  }
+
+  _setSlide(slideNum, explicitElapsedSec = null) {
     this.currentSlideIndex = slideNum;
     const idx = slideNum - 1;
 
     if (!this.currentTalk || !this.currentTalk.slides || !this.currentTalk.slides[idx]) {
+      this._stopSlideVideo();
+      this._stopSlideAudio();
       this._updateNavButtons();
       return;
     }
 
+    const curAudioMs = this.audioEngine.getCurrentTime() * 1000;
+    const talkTimeMs = curAudioMs - this.delayMs;
+    const isDuringIntro = (curAudioMs < this.delayMs);
+    const slideElapsedSec = (explicitElapsedSec !== null)
+      ? explicitElapsedSec
+      : (isDuringIntro ? 0 : Math.max(0, (talkTimeMs % this.slideDurationMs) / 1000));
+
     const slideUrl = this.currentTalk.slides[idx];
-    const cp = window.dataStore && window.dataStore.getContentProtection ? window.dataStore.getContentProtection() : {};
-    const isCpOn = window.dataStore && window.dataStore.isContentProtectionEnabled ? window.dataStore.isContentProtectionEnabled() : false;
-    const useCanvas = isCpOn && (cp.canvasRendering !== false);
+    const mediaType = this._getMediaType(slideUrl);
+    this.currentSlideMediaType = mediaType;
 
-    if (useCanvas && this.slideCanvas) {
+    const splash = this.splashOverlay || this.splashScreen || document.getElementById("player-splash");
+
+    if (mediaType === 'video') {
+      // Hide images / canvas, stop slide audio
       if (this.currentSlideImg) this.currentSlideImg.classList.add("hidden");
-      this.slideCanvas.classList.remove("hidden");
-      this._renderSlideToCanvas(slideUrl, cp.watermark);
+      if (this.slideCanvas) this.slideCanvas.classList.add("hidden");
+      if (splash && !isDuringIntro) this._hideSplash();
+      this._stopSlideAudio();
 
-      // Preload next slide in memory
-      if (this.currentTalk.slides[idx + 1]) {
-        this._preloadImageInMemory(this.currentTalk.slides[idx + 1]);
+      if (this.currentSlideVideo) {
+        if (!isDuringIntro) {
+          this.currentSlideVideo.classList.remove("hidden");
+        } else {
+          this.currentSlideVideo.classList.add("hidden");
+        }
+        const fullSlideUrl = new URL(slideUrl, window.location.href).href;
+        if (this.currentSlideVideo.src !== fullSlideUrl && this.currentSlideVideo.src !== slideUrl) {
+          this.currentSlideVideo.src = slideUrl;
+        }
+        try {
+          this.currentSlideVideo.currentTime = slideElapsedSec;
+        } catch (e) {}
+
+        const isMuted = this.audioEngine ? this.audioEngine.isMuted : false;
+        const masterVol = this.audioEngine ? this.audioEngine.volume : 1;
+        this.currentSlideVideo.muted = isMuted;
+        this.currentSlideVideo.volume = isMuted ? 0 : masterVol;
+
+        if (this.isPlaying && !isDuringIntro) {
+          this.currentSlideVideo.play().catch(() => {});
+        } else {
+          this.currentSlideVideo.pause();
+        }
+      }
+    } else if (mediaType === 'audio') {
+      // Audio slide: display talk start/splash screen visual, hide video, hide image/canvas
+      if (this.currentSlideImg) this.currentSlideImg.classList.add("hidden");
+      if (this.slideCanvas) this.slideCanvas.classList.add("hidden");
+      this._stopSlideVideo();
+
+      if (splash) {
+        this._showSplash();
+      }
+
+      if (this.slideAudioEngine) {
+        const fullSlideUrl = new URL(slideUrl, window.location.href).href;
+        if (this.slideAudioEngine.src !== fullSlideUrl && this.slideAudioEngine.src !== slideUrl) {
+          this.slideAudioEngine.src = slideUrl;
+        }
+        try {
+          this.slideAudioEngine.currentTime = slideElapsedSec;
+        } catch (e) {}
+
+        const isMuted = this.audioEngine ? this.audioEngine.isMuted : false;
+        const masterVol = this.audioEngine ? this.audioEngine.volume : 1;
+        this.slideAudioEngine.muted = isMuted;
+        this.slideAudioEngine.volume = isMuted ? 0 : masterVol;
+
+        if (this.isPlaying && !isDuringIntro) {
+          this.slideAudioEngine.play().catch(() => {});
+        } else {
+          this.slideAudioEngine.pause();
+        }
       }
     } else {
-      if (this.slideCanvas) this.slideCanvas.classList.add("hidden");
-      if (this.currentSlideImg) {
-        this.currentSlideImg.classList.remove("hidden");
-        this.currentSlideImg.src = slideUrl;
+      // Standard image slide
+      this._stopSlideVideo();
+      this._stopSlideAudio();
+      if (splash && !isDuringIntro) {
+        this._hideSplash();
       }
-      if (this.currentTalk.slides[idx + 1] && this.preloadSlideImg) {
-        this.preloadSlideImg.src = this.currentTalk.slides[idx + 1];
+
+      const cp = window.dataStore && window.dataStore.getContentProtection ? window.dataStore.getContentProtection() : {};
+      const isCpOn = window.dataStore && window.dataStore.isContentProtectionEnabled ? window.dataStore.isContentProtectionEnabled() : false;
+      const useCanvas = isCpOn && (cp.canvasRendering !== false);
+
+      if (useCanvas && this.slideCanvas) {
+        if (this.currentSlideImg) this.currentSlideImg.classList.add("hidden");
+        this.slideCanvas.classList.remove("hidden");
+        this._renderSlideToCanvas(slideUrl, cp.watermark);
+
+        // Preload next slide in memory if it's an image
+        if (this.currentTalk.slides[idx + 1] && this._getMediaType(this.currentTalk.slides[idx + 1]) === 'image') {
+          this._preloadImageInMemory(this.currentTalk.slides[idx + 1]);
+        }
+      } else {
+        if (this.slideCanvas) this.slideCanvas.classList.add("hidden");
+        if (this.currentSlideImg) {
+          this.currentSlideImg.classList.remove("hidden");
+          this.currentSlideImg.src = slideUrl;
+        }
+        if (this.currentTalk.slides[idx + 1] && this.preloadSlideImg && this._getMediaType(this.currentTalk.slides[idx + 1]) === 'image') {
+          this.preloadSlideImg.src = this.currentTalk.slides[idx + 1];
+        }
       }
     }
 
@@ -720,11 +1094,15 @@ class TalkPlayer {
     this.currentSlideIndex = 1;
     this.slideElapsedMs = 0;
     this.audioEngine.seek(0);
+    this._stopSlideVideo();
+    this._stopSlideAudio();
 
     if (this.delayMs > 0) {
+      this.inIntroDelay = true;
       this._showSplash();
     } else {
-      this._setSlide(1);
+      this.inIntroDelay = false;
+      this._setSlide(1, 0);
       this._hideSplash();
     }
 
@@ -833,12 +1211,16 @@ class TalkPlayer {
 
     this.currentSlideIndex = targetSlide;
     this.slideElapsedMs = 0;
+    this.inIntroDelay = false;
 
     // Seek audio engine immediately
     this.audioEngine.seek(targetAudioSec);
+    if (this.isPlaying) {
+      this.audioEngine.play(targetAudioSec);
+    }
 
-    // Refresh UI instantly
-    this._setSlide(targetSlide);
+    // Refresh UI instantly with explicit 0 elapsed seconds
+    this._setSlide(targetSlide, 0);
     this._hideSplash();
     this._drawClock(0);
     this._updateHud(targetSlide, 20);
@@ -894,31 +1276,42 @@ class TalkPlayer {
   }
 
   // Playback Control Actions
-  play() {
+  async play() {
     if (!this.currentTalk) return;
     this.isPlaying = true;
     this._updatePlayPauseIcons();
 
     const curAudioSec = this.audioEngine.getCurrentTime();
+    const isDuringIntro = (curAudioSec * 1000 < this.delayMs);
 
     // Only hide splash screen if delay has already elapsed
-    if (curAudioSec * 1000 >= this.delayMs) {
+    if (!isDuringIntro) {
       this._hideSplash();
     } else {
       this._showSplash();
     }
 
-    this.audioEngine.play(curAudioSec);
     this._startAnimationLoop();
 
-    // Reveal controls on play and set clean presentation timer
+    // Reveal controls on play
     this.showControls();
-    if (window.uiManager && window.uiManager.currentView === "player") {
-      this.inactivityTimer = setTimeout(() => {
-        if (this.isPlaying && window.uiManager && window.uiManager.currentView === "player") {
-          document.body.classList.add("inactivity-hidden");
+
+    const started = await this.audioEngine.play(curAudioSec);
+    if (started === false) {
+      this.isPlaying = false;
+      this._stopAnimationLoop();
+      this._updatePlayPauseIcons();
+      this._showSplash();
+      if (this.currentSlideVideo) this.currentSlideVideo.pause();
+      if (this.slideAudioEngine) this.slideAudioEngine.pause();
+    } else {
+      if (!isDuringIntro) {
+        if (this.currentSlideMediaType === 'video' && this.currentSlideVideo && this.currentSlideVideo.paused && !this.currentSlideVideo.ended) {
+          this.currentSlideVideo.play().catch(() => {});
+        } else if (this.currentSlideMediaType === 'audio' && this.slideAudioEngine && this.slideAudioEngine.paused && !this.slideAudioEngine.ended) {
+          this.slideAudioEngine.play().catch(() => {});
         }
-      }, this.inactivityDelayMs);
+      }
     }
   }
 
@@ -927,6 +1320,13 @@ class TalkPlayer {
     this._stopAnimationLoop();
     this._updatePlayPauseIcons();
     this.audioEngine.pause();
+
+    if (this.currentSlideVideo) {
+      this.currentSlideVideo.pause();
+    }
+    if (this.slideAudioEngine) {
+      this.slideAudioEngine.pause();
+    }
 
     // Controls must remain visible when paused
     this.showControls();
@@ -951,6 +1351,8 @@ class TalkPlayer {
   setSpeed(speed) {
     this.showControls();
     this.audioEngine.setPlaybackRate(speed);
+    if (this.currentSlideVideo) this.currentSlideVideo.playbackRate = speed;
+    if (this.slideAudioEngine) this.slideAudioEngine.playbackRate = speed;
     const btn = document.getElementById("btn-speed");
     if (btn) btn.textContent = `${speed.toFixed(1)}×`;
   }
@@ -958,12 +1360,25 @@ class TalkPlayer {
   setVolume(vol) {
     this.showControls();
     this.audioEngine.setVolume(vol);
+    const effVol = this.audioEngine.isMuted ? 0 : vol;
+    if (this.currentSlideVideo) this.currentSlideVideo.volume = effVol;
+    if (this.slideAudioEngine) this.slideAudioEngine.volume = effVol;
     this._updateVolumeIcons();
   }
 
   toggleMute() {
     this.showControls();
     this.audioEngine.setMute(!this.audioEngine.isMuted);
+    const isMuted = this.audioEngine.isMuted;
+    const effVol = isMuted ? 0 : this.audioEngine.volume;
+    if (this.currentSlideVideo) {
+      this.currentSlideVideo.muted = isMuted;
+      this.currentSlideVideo.volume = effVol;
+    }
+    if (this.slideAudioEngine) {
+      this.slideAudioEngine.muted = isMuted;
+      this.slideAudioEngine.volume = effVol;
+    }
     this._updateVolumeIcons();
   }
 
@@ -974,18 +1389,30 @@ class TalkPlayer {
       return;
     }
 
-    const docElm = document.documentElement;
-    const isInFullScreen = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+    try {
+      const docElm = document.documentElement;
+      const isInFullScreen = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
 
-    if (!isInFullScreen) {
-      if (docElm.requestFullscreen) docElm.requestFullscreen();
-      else if (docElm.webkitRequestFullscreen) docElm.webkitRequestFullscreen();
-      else if (docElm.mozRequestFullScreen) docElm.mozRequestFullScreen();
-    } else {
-      if (document.exitFullscreen) document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
-    }
+      if (!isInFullScreen) {
+        if (docElm.requestFullscreen) {
+          const p = docElm.requestFullscreen();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } else if (docElm.webkitRequestFullscreen) {
+          docElm.webkitRequestFullscreen();
+        } else if (docElm.mozRequestFullScreen) {
+          docElm.mozRequestFullScreen();
+        }
+      } else {
+        if (document.exitFullscreen) {
+          const p = document.exitFullscreen();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        }
+      }
+    } catch (e) {}
   }
 
   _showSplash() {
@@ -1008,18 +1435,20 @@ class TalkPlayer {
   }
 
   _updatePlayPauseIcons() {
+    const isPlaying = !!this.isPlaying;
+
     const playIcon = document.getElementById("icon-play");
     const pauseIcon = document.getElementById("icon-pause");
     if (playIcon && pauseIcon) {
-      playIcon.classList.toggle("hidden", this.isPlaying);
-      pauseIcon.classList.toggle("hidden", !this.isPlaying);
+      playIcon.classList.toggle("hidden", isPlaying);
+      pauseIcon.classList.toggle("hidden", !isPlaying);
     }
 
     const splashPlayIcon = document.getElementById("splash-icon-play");
     const splashPauseIcon = document.getElementById("splash-icon-pause");
     if (splashPlayIcon && splashPauseIcon) {
-      splashPlayIcon.classList.toggle("hidden", this.isPlaying);
-      splashPauseIcon.classList.toggle("hidden", !this.isPlaying);
+      splashPlayIcon.classList.toggle("hidden", isPlaying);
+      splashPauseIcon.classList.toggle("hidden", !isPlaying);
     }
   }
 
@@ -1074,6 +1503,10 @@ class TalkPlayer {
           this.splashPlayBtnText.textContent = window.i18n ? window.i18n.t("resumeTalk") : "Resume Talk";
         }
       }
+    }
+    if (this.btnSkipIntro && window.i18n) {
+      this.btnSkipIntro.textContent = window.i18n.t("skipIntro");
+      this.btnSkipIntro.title = window.i18n.t("skipIntroTooltip");
     }
     this._updateNavButtons();
   }

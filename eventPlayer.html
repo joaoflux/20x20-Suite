@@ -8,49 +8,144 @@
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=62">
+  <link rel="stylesheet" href="css/styles.css?v=126">
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
-</head>
-<body class="theme-dark stage-body">
+  <script src="js/tools-styling.js?v=106"></script>
 
-  <main class="stage-viewport" id="stage-viewport">
+  <script>
+    (function() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const eventId = params.get('event') || window.location.hash.replace('#', '') || '';
+        let evData = null;
+        let evSettings = null;
+        if (eventId) {
+          try {
+            const rawData = localStorage.getItem(`pk_event_data_${eventId}`);
+            if (rawData) evData = JSON.parse(rawData);
+            const rawSettings = localStorage.getItem(`pk_event_stage_settings_${eventId}`);
+            if (rawSettings) evSettings = JSON.parse(rawSettings);
+          } catch (e) {}
+        }
+        const evUx = (evSettings && evSettings.ux) || (evData && evData.ux) || {};
+        const scheme = evUx.colorScheme || localStorage.getItem('pk_player_color_scheme') || localStorage.getItem('pk_global_color_scheme') || 'red';
+        const style = evUx.themeStyle || localStorage.getItem('pk_player_theme_style') || localStorage.getItem('pk_global_theme_style') || 'standard';
+        const mode = evUx.mode || localStorage.getItem('pk_player_theme_mode') || localStorage.getItem('pk_global_theme_mode') || 'dark';
+        const resolved = (mode === 'auto')
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        const effective = (style === 'retro') ? `retro-${scheme}` : scheme;
+        document.documentElement.setAttribute('data-theme', effective);
+        document.documentElement.setAttribute('data-theme-style', style);
+        document.documentElement.setAttribute('data-color', scheme);
+        document.documentElement.setAttribute('data-mode', resolved);
+        document.documentElement.setAttribute('data-theme-mode', mode);
+        if (resolved === 'light') {
+          document.documentElement.classList.add('theme-light');
+          document.documentElement.classList.remove('theme-dark');
+        } else {
+          document.documentElement.classList.add('theme-dark');
+          document.documentElement.classList.remove('theme-light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="stage-body controls-hidden">
+
+  <!-- Subtle Top Hover Trigger to reveal controls on mouse hover at top edge -->
+  <div class="stage-top-bar-trigger" id="stage-top-bar-trigger"></div>
+
+  <!-- Stage Top Floating Bar (auto-dims on inactivity, quick access to toggle controls & shortcuts) -->
+  <header class="stage-top-bar" id="stage-top-bar">
+    <div class="stage-top-left">
+      <div class="stage-top-event-info" id="stage-top-event-info">PechaKucha Live</div>
+    </div>
+    <div class="stage-top-right">
+      <button id="stage-btn-toggle-controls" class="stage-top-btn" title="Show/Hide Event Controls (C)" aria-label="Toggle event controls" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14"></line>
+          <line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x1="20" y1="21" x2="20" y2="16"></line>
+          <line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line>
+          <line x1="9" y1="8" x2="15" y2="8"></line>
+          <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+        <span class="btn-label">Controls</span>
+        <span class="btn-kbd">C</span>
+      </button>
+      <button id="stage-btn-shortcuts-toggle" class="stage-top-btn" title="Keyboard Shortcuts (?)" aria-label="Keyboard shortcuts" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+          <line x1="6" y1="8" x2="6" y2="8"></line>
+          <line x1="10" y1="8" x2="10" y2="8"></line>
+          <line x1="14" y1="8" x2="14" y2="8"></line>
+          <line x1="18" y1="8" x2="18" y2="8"></line>
+          <line x1="6" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="18" y2="12"></line>
+          <line x1="8" y1="16" x2="16" y2="16"></line>
+        </svg>
+        <span class="btn-label">Shortcuts</span>
+        <span class="btn-kbd">?</span>
+      </button>
+      <button id="stage-btn-fullscreen-top" class="stage-top-btn stage-top-btn-icon" title="Toggle Fullscreen (F)" aria-label="Fullscreen">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        </svg>
+      </button>
+      <a href="eventManager.html" id="stage-btn-exit-top" class="stage-top-btn stage-top-btn-icon" title="Exit to Event Manager" aria-label="Exit to Event Manager">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <main class="stage-viewport controls-hidden" id="stage-viewport">
 
     <!-- Stage Slide Container -->
-    <div class="stage-slide-container" id="stage-slide-container">
+    <div class="stage-slide-container hidden" id="stage-slide-container">
       <img id="stage-current-slide-img" class="stage-slide-img" src="" alt="Stage Presentation Slide">
+      <video id="stage-current-slide-video" class="stage-slide-video hidden" playsinline preload="auto"></video>
       <img id="stage-preload-slide-img" class="stage-preload-img hidden" src="" alt="Stage preload">
+      <audio id="stage-slide-audio" preload="auto"></audio>
 
-      <!-- Floating Stage Navigation Arrows for Stage Mode -->
-      <button id="stage-nav-prev" class="stage-nav-arrow stage-nav-prev" title="Previous Slide (↑ / PageUp)" aria-label="Previous slide">
+      <!-- Floating Stage Navigation Arrows for Stage Mode (Controlled by toggleControls) -->
+      <button id="stage-nav-prev" class="stage-nav-arrow stage-nav-prev hidden" title="Previous Slide (↑ / PageUp)" aria-label="Previous slide">
         <svg class="icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
       </button>
-      <button id="stage-nav-next" class="stage-nav-arrow stage-nav-next" title="Next Slide (↓ / PageDown)" aria-label="Next slide">
+      <button id="stage-nav-next" class="stage-nav-arrow stage-nav-next hidden" title="Next Slide (↓ / PageDown)" aria-label="Next slide">
         <svg class="icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="9 18 15 12 9 6"></polyline>
         </svg>
       </button>
     </div>
 
-    <!-- Stage Screen: Event Welcome Screen (Select Screen when launched via Launch Event Button) -->
+    <!-- Stage Screen: Event Welcome Screen (Start Screen) -->
     <div id="stage-screen-welcome" class="stage-screen stage-screen-welcome">
       <div class="stage-welcome-box">
         <div class="stage-badge" id="stage-event-badge">PechaKucha Live</div>
-        <h1 id="stage-event-title" class="stage-event-title">Select an Event</h1>
-        <div class="stage-event-details">
+        <h1 id="stage-welcome-title" class="stage-welcome-title">PechaKucha Night</h1>
+        <p id="stage-welcome-message" class="stage-welcome-message">Welcome to PechaKucha Night! Presentations will begin shortly.</p>
+        <div class="stage-event-details" id="stage-event-details">
           <span id="stage-event-location">Location</span>
           <span class="meta-sep">&bull;</span>
           <span id="stage-event-date">Date</span>
         </div>
-        <div class="stage-talks-preview-count">
+        <div class="stage-talks-preview-count" id="stage-talks-preview-count">
           <span id="stage-total-talks-num">0</span> Presentations Scheduled
         </div>
 
         <!-- Interactive Event Selector (Visual Cards with Dates & Talk Counts) -->
-        <div class="stage-event-select-wrapper">
+        <div class="stage-event-select-wrapper" id="stage-event-select-wrapper">
           <div class="stage-select-label">Choose Live Event to Present:</div>
           
           <!-- Visual Event Buttons -->
@@ -86,106 +181,142 @@
           </div>
         </div>
 
-        <div class="stage-actions">
-          <button id="stage-btn-start-first" class="btn btn-primary btn-lg">
-            <span>Begin Presentation (Talk 01)</span>
+        <div class="stage-actions stage-welcome-actions" id="stage-welcome-actions">
+          <button id="stage-btn-start-first" class="btn btn-primary btn-lg" title="Start Event (Space / Enter)">
+            <span>Start Event</span>
             <svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
               <polygon points="5 3 19 12 5 21 5 3"></polygon>
             </svg>
           </button>
-          <a href="index.html" class="btn btn-secondary btn-lg">
-            <span>← Tools Hub</span>
+          <a href="eventManager.html" class="btn btn-ghost btn-lg" title="Return to Event Manager">
+            <span>← Event Manager</span>
           </a>
         </div>
       </div>
     </div>
 
-    <!-- Stage Screen: Talk Title Screen (Direct Landing View when quick-launching a specific event) -->
+    <!-- Stage Screen: Talk Title Screen (Clean Presentation Start Screen: Speaker & Title only) -->
     <div id="stage-screen-talk-title" class="stage-screen stage-screen-talk-title hidden">
       <div class="stage-title-box">
-        <div class="stage-talk-slot-tag" id="stage-talk-slot-tag">Talk 01</div>
         <h1 id="stage-talk-speaker" class="stage-talk-speaker">Speaker Name</h1>
         <h2 id="stage-talk-title" class="stage-talk-title">Presentation Title</h2>
-        <div class="stage-actions">
-          <button id="stage-btn-start-talk" class="btn btn-primary btn-lg">
-            <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-              <polygon points="5 3 19 12 5 21 5 3"></polygon>
-            </svg>
-            <span>Start Presentation (Space / Enter)</span>
+      </div>
+    </div>
+
+    <!-- Stage Screen: Intermission / Break Screen (Configurable Multiple Breaks with Countdown Clock) -->
+    <div id="stage-screen-break" class="stage-screen stage-screen-break hidden">
+      <div class="stage-break-box">
+        <h1 id="stage-break-title" class="stage-break-heading">Intermission</h1>
+        <div id="stage-break-clock-wrap" class="stage-break-clock-wrap">
+          <canvas id="stage-break-clock-canvas" width="140" height="140"></canvas>
+          <div id="stage-break-clock-time" class="stage-break-clock-time">15:00</div>
+        </div>
+        <p id="stage-break-message" class="stage-break-sub">PechaKucha will resume shortly</p>
+      </div>
+    </div>
+
+    <!-- Stage Screen: End / Goodbye Screen (Shown after final talk) -->
+    <div id="stage-screen-end" class="stage-screen stage-screen-end hidden">
+      <div class="stage-end-box">
+        <div class="stage-end-icon">✨</div>
+        <h1 id="stage-end-title" class="stage-end-title">PechaKucha Night</h1>
+        <p id="stage-end-message" class="stage-end-sub">Thank you for attending PechaKucha Night! Have a great evening.</p>
+        <div class="stage-actions stage-end-actions">
+          <button id="stage-btn-restart-event" class="btn btn-primary btn-lg">
+            <span>Restart Event (Talk 01)</span>
           </button>
-          <button id="stage-btn-open-schedule" class="btn btn-secondary btn-lg">
-            <span>📋 Talks Schedule (M)</span>
+          <button id="stage-btn-return-welcome" class="btn btn-secondary btn-lg">
+            <span>Welcome Screen (W)</span>
           </button>
-          <button id="stage-btn-change-event" class="btn btn-ghost btn-lg">
-            <span>🎪 Change Event</span>
-          </button>
-          <a href="index.html" class="btn btn-ghost btn-lg">
-            <span>← Tools Hub</span>
-          </a>
         </div>
       </div>
     </div>
 
-    <!-- Stage Screen: Intermission / Break Screen -->
-    <div id="stage-screen-break" class="stage-screen stage-screen-break hidden">
-      <div class="stage-break-box">
-        <div class="stage-break-icon">☕</div>
-        <h1 class="stage-break-heading">Intermission</h1>
-        <p class="stage-break-sub">PechaKucha will resume shortly</p>
-        <button id="stage-btn-resume-break" class="btn btn-secondary btn-sm">Resume Event (B)</button>
+    <!-- Precision 20s Clock / Counter HUD Overlay -->
+    <div id="stage-clock-hud" class="stage-clock-hud hidden" title="20s Slide Timer & Counter">
+      <div class="stage-hud-clock-wrap">
+        <canvas id="stage-clock-canvas" width="76" height="76"></canvas>
+        <span class="stage-hud-center" id="stage-hud-slide-num">1</span>
       </div>
     </div>
 
-    <!-- Precision 20s Clock HUD Overlay -->
-    <div id="stage-clock-hud" class="stage-clock-hud hidden">
-      <div class="hud-center-wrap">
-        <div class="hud-talk-title" id="stage-hud-talk-title">Speaker — Presentation Title</div>
-        <div class="hud-slide-indicator">Slide <span id="stage-hud-slide-num">1</span> / 20</div>
-      </div>
-      <div class="hud-clock-circle">
-        <canvas id="stage-clock-canvas" width="70" height="70"></canvas>
-      </div>
-    </div>
-
-    <!-- Presenter Quick Nav Floating Bar (hover/activity triggered) -->
-    <div id="stage-presenter-bar" class="stage-presenter-bar">
-      <div class="bar-left">
-        <button id="stage-btn-menu-toggle" class="btn btn-icon btn-ghost" title="Talks Menu (M)" aria-label="Talks menu">
-          <svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+    <!-- Presenter Quick Nav Floating Dock (Hidden by default for live presentation) -->
+    <div id="stage-presenter-bar" class="stage-presenter-bar controls-hidden hidden">
+      <div class="presenter-bar-group">
+        <button id="stage-btn-menu-toggle" class="btn btn-icon btn-ghost" title="Talks Schedule Menu (M)" aria-label="Talks menu">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="3" y1="12" x2="21" y2="12"></line>
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="18" x2="21" y2="18"></line>
           </svg>
         </button>
-        <button id="stage-btn-prev-talk" class="btn btn-icon btn-ghost" title="Previous Talk (←)" aria-label="Previous talk">
+        <button id="stage-btn-prev-talk" class="btn btn-icon btn-ghost" title="Previous Talk (← / J)" aria-label="Previous talk">
           <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="15 18 9 12 15 6"></polyline>
+            <polyline points="11 17 6 12 11 7"></polyline>
+            <polyline points="18 17 13 12 18 7"></polyline>
           </svg>
         </button>
-        <button id="stage-btn-play-pause" class="btn btn-icon btn-ghost" title="Pause / Resume (Space)" aria-label="Play or pause">
-          <svg class="icon" id="stage-icon-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
-          </svg>
-          <svg class="icon hidden" id="stage-icon-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-            <rect x="6" y="4" width="4" height="16"></rect>
-            <rect x="14" y="4" width="4" height="16"></rect>
-          </svg>
-        </button>
-        <button id="stage-btn-next-talk" class="btn btn-icon btn-ghost" title="Next Talk (→)" aria-label="Next talk">
+        <button id="stage-btn-restart-talk" class="btn btn-icon btn-ghost" title="Restart Talk from Slide 1 (R)" aria-label="Restart talk">
           <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="9 18 15 12 9 6"></polyline>
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
           </svg>
         </button>
       </div>
 
-      <div class="bar-right">
+      <div class="presenter-bar-group presenter-bar-center">
+        <button id="stage-btn-prev-slide" class="btn btn-icon btn-ghost" title="Previous Slide (↑ / PgUp / P)" aria-label="Previous slide">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <button id="stage-btn-play-pause" class="btn btn-icon btn-primary btn-stage-play" title="Play / Pause Timer (Space / Enter)" aria-label="Play or pause">
+          <svg class="icon" id="stage-icon-play" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <svg class="icon hidden" id="stage-icon-pause" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+        </button>
+        <button id="stage-btn-next-slide" class="btn btn-icon btn-ghost" title="Next Slide (↓ / PgDn / N)" aria-label="Next slide">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+        <span id="stage-bar-slide-counter" class="stage-bar-slide-counter">Slide 1 / 20</span>
+      </div>
+
+      <div class="presenter-bar-group">
+        <button id="stage-btn-next-talk" class="btn btn-icon btn-ghost" title="Next Talk (→ / L)" aria-label="Next talk">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="13 17 18 12 13 7"></polyline>
+            <polyline points="6 17 11 12 6 7"></polyline>
+          </svg>
+        </button>
         <button id="stage-btn-break-toggle" class="btn btn-ghost btn-sm" title="Toggle Intermission Break Screen (B)">
           <span>☕ Break</span>
         </button>
-        <button id="stage-btn-fullscreen" class="btn btn-icon btn-ghost" title="Fullscreen (F)" aria-label="Fullscreen">
+        <button id="stage-btn-toggle-timer" class="btn btn-icon btn-ghost" title="Toggle Clock HUD (T)" aria-label="Toggle clock timer HUD">
           <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
           </svg>
+        </button>
+        <button id="stage-btn-open-shortcuts" class="btn btn-icon btn-ghost" title="Keyboard Shortcuts (?)" aria-label="Keyboard shortcuts">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+            <line x1="6" y1="8" x2="6" y2="8"></line>
+            <line x1="10" y1="8" x2="10" y2="8"></line>
+            <line x1="14" y1="8" x2="14" y2="8"></line>
+            <line x1="18" y1="8" x2="18" y2="8"></line>
+            <line x1="6" y1="12" x2="6" y2="12"></line>
+            <line x1="18" y1="12" x2="18" y2="12"></line>
+            <line x1="8" y1="16" x2="16" y2="16"></line>
+          </svg>
+        </button>
+        <button id="stage-btn-hide-controls" class="btn btn-ghost btn-sm btn-hide-dock" title="Hide Controls (C)">
+          <span>✕ Hide</span>
         </button>
       </div>
     </div>
@@ -204,1051 +335,66 @@
   </main>
 
   <!-- Help & Shortcuts Modal -->
-  <div id="modal-shortcuts" class="modal-backdrop hidden">
-    <div class="modal-card">
+  <div id="modal-shortcuts" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
+    <div class="modal-card modal-card-wide">
       <div class="modal-header">
-        <h3 class="modal-title">Live Stage Presenter Shortcuts</h3>
-        <button id="btn-close-shortcuts" class="btn btn-ghost btn-icon">&times;</button>
+        <div class="modal-header-title">
+          <span class="modal-icon">⌨️</span>
+          <h3 class="modal-title" id="shortcuts-modal-title">Live Stage Presenter Shortcuts</h3>
+        </div>
+        <button id="btn-close-shortcuts" class="btn btn-ghost btn-icon" aria-label="Close shortcuts modal">&times;</button>
       </div>
-      <div class="shortcuts-grid">
-        <div class="shortcut-item"><kbd>Space</kbd> / <kbd>Enter</kbd> <span>Start presentation / Pause / Resume</span></div>
-        <div class="shortcut-item"><kbd>↓</kbd> / <kbd>PgDn</kbd> <span>Next slide (instant advance)</span></div>
-        <div class="shortcut-item"><kbd>↑</kbd> / <kbd>PgUp</kbd> <span>Previous slide</span></div>
-        <div class="shortcut-item"><kbd>→</kbd> <span>Next talk (title screen)</span></div>
-        <div class="shortcut-item"><kbd>←</kbd> <span>Previous talk</span></div>
-        <div class="shortcut-item"><kbd>B</kbd> <span>Toggle Intermission break screen</span></div>
-        <div class="shortcut-item"><kbd>M</kbd> <span>Toggle Talks menu drawer &amp; event switcher</span></div>
-        <div class="shortcut-item"><kbd>F</kbd> <span>Toggle Fullscreen presentation</span></div>
-        <div class="shortcut-item"><kbd>?</kbd> <span>Show this shortcuts helper</span></div>
-        <div class="shortcut-item"><kbd>Esc</kbd> <span>Close menu or return to talk title</span></div>
+      <div class="modal-body">
+        <div class="shortcuts-columns-grid">
+          <div class="shortcut-section">
+            <h4 class="shortcut-section-title">Presentation &amp; Slides</h4>
+            <div class="shortcut-list">
+              <div class="shortcut-item"><kbd>Space</kbd> / <kbd>Enter</kbd> <span>Start / Pause / Resume</span></div>
+              <div class="shortcut-item"><kbd>↓</kbd> / <kbd>PgDn</kbd> / <kbd>]</kbd> / <kbd>N</kbd> <span>Next slide (advance)</span></div>
+              <div class="shortcut-item"><kbd>↑</kbd> / <kbd>PgUp</kbd> / <kbd>[</kbd> / <kbd>P</kbd> <span>Previous slide</span></div>
+              <div class="shortcut-item"><kbd>Home</kbd> / <kbd>1</kbd> <span>Jump to Slide 1</span></div>
+              <div class="shortcut-item"><kbd>End</kbd> / <kbd>0</kbd> <span>Jump to Slide 20</span></div>
+              <div class="shortcut-item"><kbd>1</kbd>–<kbd>9</kbd> <span>Jump to Slide 1–9</span></div>
+              <div class="shortcut-item"><kbd>R</kbd> <span>Restart current presentation</span></div>
+            </div>
+          </div>
+
+          <div class="shortcut-section">
+            <h4 class="shortcut-section-title">Talk &amp; Event Navigation</h4>
+            <div class="shortcut-list">
+              <div class="shortcut-item"><kbd>→</kbd> / <kbd>L</kbd> / <kbd>&gt;</kbd> <span>Next talk (title screen)</span></div>
+              <div class="shortcut-item"><kbd>←</kbd> / <kbd>J</kbd> / <kbd>&lt;</kbd> <span>Previous talk</span></div>
+              <div class="shortcut-item"><kbd>M</kbd> <span>Schedule drawer &amp; event switcher</span></div>
+              <div class="shortcut-item"><kbd>B</kbd> <span>Toggle Intermission break screen</span></div>
+              <div class="shortcut-item"><kbd>W</kbd> <span>Jump to Welcome / Opening screen</span></div>
+              <div class="shortcut-item"><kbd>E</kbd> <span>Jump to End / Closing screen</span></div>
+            </div>
+          </div>
+
+          <div class="shortcut-section">
+            <h4 class="shortcut-section-title">Display &amp; Controls</h4>
+            <div class="shortcut-list">
+              <div class="shortcut-item highlight-shortcut"><kbd>C</kbd> / <kbd>H</kbd> <span><strong>Toggle Event Controls</strong> (Show/Hide)</span></div>
+              <div class="shortcut-item"><kbd>T</kbd> <span>Toggle 20s Clock HUD overlay</span></div>
+              <div class="shortcut-item"><kbd>F</kbd> <span>Toggle Fullscreen mode</span></div>
+              <div class="shortcut-item"><kbd>?</kbd> / <kbd>/</kbd> <span>Toggle Shortcuts help modal</span></div>
+              <div class="shortcut-item"><kbd>Esc</kbd> <span>Close active modal / hide controls / back</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-footer-hint">Controls are hidden by default during live presentations. Press <kbd>C</kbd> to toggle controls anytime.</span>
+        <button id="btn-shortcuts-done" class="btn btn-primary btn-sm">Got it</button>
       </div>
     </div>
   </div>
 
-  <!-- Embedded Events Data Bundle (Offline & File:// Safe) -->
-  <script>
-    window.PK_EVENTS_DATA = {
-  "manifest": [
-    {
-      "id": "AKL_15",
-      "title": "AKL #15",
-      "date": "09.10.2020",
-      "location": "Online / Zoom",
-      "talkCount": 8,
-      "slideCount": 160,
-      "thumbnail": "events/AKL_15/media/AKL_15/01/01.jpg",
-      "dataPath": "events/AKL_15/data/archive.json"
-    },
-    {
-      "id": "AKL_16",
-      "title": "AKL #16",
-      "date": "13.11.2020",
-      "location": "Online / Zoom",
-      "talkCount": 10,
-      "slideCount": 200,
-      "thumbnail": "events/AKL_16/media/AKL_16/01/01.jpg",
-      "dataPath": "events/AKL_16/data/archive.json"
-    },
-    {
-      "id": "SAMPLE_EVENT",
-      "title": "Sample Event",
-      "date": "06.09.2019",
-      "location": "Demo Venue",
-      "talkCount": 2,
-      "slideCount": 40,
-      "thumbnail": "events/SAMPLE_EVENT/media/SAMPLE_EVENT/01/01.jpg",
-      "dataPath": "events/SAMPLE_EVENT/data/archive.json"
-    },
-    {
-      "id": "SAMPLE_TALK",
-      "title": "Single Talk Showcase",
-      "date": "01.01.1970",
-      "location": "Demo Studio",
-      "talkCount": 1,
-      "slideCount": 20,
-      "thumbnail": "events/SAMPLE_TALK/media/SAMPLE_TALK/01/01.png",
-      "dataPath": "events/SAMPLE_TALK/data/archive.json"
-    }
-  ],
-  "events": {
-    "AKL_15": {
-      "version": "2.0.0",
-      "siteName": "PechaKucha Live - AKL #15",
-      "archiveTitle": "AKL #15",
-      "archiveDescription": "PechaKucha 20x20 presentation event held on 09.10.2020 at Online / Zoom.",
-      "theme": "standard",
-      "colorScheme": "red",
-      "startPageOrder": "chronological",
-      "enablePagination": true,
-      "hideFromSearchEngines": false,
-      "languages": [
-        "en",
-        "de",
-        "fr",
-        "es"
-      ],
-      "defaultLanguage": "en",
-      "showMissingAudioIndicator": true,
-      "totalEvents": 1,
-      "totalTalks": 8,
-      "totalSlides": 160,
-      "events": [
-        {
-          "id": "AKL_15",
-          "title": "AKL #15",
-          "date": "09.10.2020",
-          "location": "Online / Zoom",
-          "talkCount": 8,
-          "talks": [
-            {
-              "id": "AKL_15_01",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "01",
-              "speaker": "Stefan Schmitzer",
-              "title": "electric light. zwei lesarten.",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/01/01.jpg",
-                "media/AKL_15/01/02.jpg",
-                "media/AKL_15/01/03.jpg",
-                "media/AKL_15/01/04.jpg",
-                "media/AKL_15/01/05.jpg",
-                "media/AKL_15/01/06.jpg",
-                "media/AKL_15/01/07.jpg",
-                "media/AKL_15/01/08.jpg",
-                "media/AKL_15/01/09.jpg",
-                "media/AKL_15/01/10.jpg",
-                "media/AKL_15/01/11.jpg",
-                "media/AKL_15/01/12.jpg",
-                "media/AKL_15/01/13.jpg",
-                "media/AKL_15/01/14.jpg",
-                "media/AKL_15/01/15.jpg",
-                "media/AKL_15/01/16.jpg",
-                "media/AKL_15/01/17.jpg",
-                "media/AKL_15/01/18.jpg",
-                "media/AKL_15/01/19.jpg",
-                "media/AKL_15/01/20.jpg"
-              ],
-              "thumbnail": "media/AKL_15/01/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/01/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_02",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "02",
-              "speaker": "Sibylla Vričić Hausmann",
-              "title": "The cure by poetry that cannot be coerced",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/02/01.jpg",
-                "media/AKL_15/02/02.jpeg",
-                "media/AKL_15/02/03.png",
-                "media/AKL_15/02/04.jpg",
-                "media/AKL_15/02/05.jpg",
-                "media/AKL_15/02/06.jpeg",
-                "media/AKL_15/02/07.jpeg",
-                "media/AKL_15/02/08.jpeg",
-                "media/AKL_15/02/09.JPG",
-                "media/AKL_15/02/10.jpg",
-                "media/AKL_15/02/11.jpg",
-                "media/AKL_15/02/12.jpg",
-                "media/AKL_15/02/13.jpeg",
-                "media/AKL_15/02/14.jpg",
-                "media/AKL_15/02/15.jpg",
-                "media/AKL_15/02/16.jpg",
-                "media/AKL_15/02/17.jpeg",
-                "media/AKL_15/02/18.jpg",
-                "media/AKL_15/02/19.JPG",
-                "media/AKL_15/02/20.jpeg"
-              ],
-              "thumbnail": "media/AKL_15/02/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/02/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_03",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "03",
-              "speaker": "Bertram Reinecke",
-              "title": "bilderbilderdessozialenvorurteilevictimisierungen",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/03/01.jpg",
-                "media/AKL_15/03/02.jpg",
-                "media/AKL_15/03/03.jpg",
-                "media/AKL_15/03/04.jpg",
-                "media/AKL_15/03/05.jpg",
-                "media/AKL_15/03/06.jpg",
-                "media/AKL_15/03/07.jpg",
-                "media/AKL_15/03/08.jpg",
-                "media/AKL_15/03/09.jpg",
-                "media/AKL_15/03/10.jpg",
-                "media/AKL_15/03/11.jpg",
-                "media/AKL_15/03/12.jpg",
-                "media/AKL_15/03/13.jpg",
-                "media/AKL_15/03/14.jpg",
-                "media/AKL_15/03/15.jpg",
-                "media/AKL_15/03/16.jpg",
-                "media/AKL_15/03/17.jpg",
-                "media/AKL_15/03/18.jpg",
-                "media/AKL_15/03/19.jpg",
-                "media/AKL_15/03/20.jpg"
-              ],
-              "thumbnail": "media/AKL_15/03/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/03/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_04",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "04",
-              "speaker": "Thomas Hashemi",
-              "title": "wir/scheinen/alle/anders/ohne/die/differenzen - mit Bildern aus Carlo Nordlohs Dublin-Sketchbook",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/04/01.jpg",
-                "media/AKL_15/04/02.jpg",
-                "media/AKL_15/04/03.jpg",
-                "media/AKL_15/04/04.jpg",
-                "media/AKL_15/04/05.jpg",
-                "media/AKL_15/04/06.jpg",
-                "media/AKL_15/04/07.jpg",
-                "media/AKL_15/04/08.jpg",
-                "media/AKL_15/04/09.jpg",
-                "media/AKL_15/04/10.jpg",
-                "media/AKL_15/04/11.jpg",
-                "media/AKL_15/04/12.jpg",
-                "media/AKL_15/04/13.jpg",
-                "media/AKL_15/04/14.jpg",
-                "media/AKL_15/04/15.jpg",
-                "media/AKL_15/04/16.jpg",
-                "media/AKL_15/04/17.jpg",
-                "media/AKL_15/04/18.jpg",
-                "media/AKL_15/04/19.jpg",
-                "media/AKL_15/04/20.jpg"
-              ],
-              "thumbnail": "media/AKL_15/04/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/04/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_05",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "05",
-              "speaker": "Alexander Weinstock",
-              "title": "In den Loop",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/05/01.jpeg",
-                "media/AKL_15/05/02.jpeg",
-                "media/AKL_15/05/03.jpeg",
-                "media/AKL_15/05/04.jpeg",
-                "media/AKL_15/05/05.jpeg",
-                "media/AKL_15/05/06.jpeg",
-                "media/AKL_15/05/07.jpg",
-                "media/AKL_15/05/08.jpeg",
-                "media/AKL_15/05/09.jpeg",
-                "media/AKL_15/05/10.jpeg",
-                "media/AKL_15/05/11.jpeg",
-                "media/AKL_15/05/12.jpeg",
-                "media/AKL_15/05/13.jpeg",
-                "media/AKL_15/05/14.jpeg",
-                "media/AKL_15/05/15.jpeg",
-                "media/AKL_15/05/16.jpg",
-                "media/AKL_15/05/17.jpeg",
-                "media/AKL_15/05/18.jpg",
-                "media/AKL_15/05/19.jpeg",
-                "media/AKL_15/05/20.jpg"
-              ],
-              "thumbnail": "media/AKL_15/05/01.jpeg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/05/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_06",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "06",
-              "speaker": "Alexander Estis",
-              "title": "Critic Novel | Graphiken von Nikolai Estis",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/06/01.png",
-                "media/AKL_15/06/02.png",
-                "media/AKL_15/06/03.png",
-                "media/AKL_15/06/04.png",
-                "media/AKL_15/06/05.png",
-                "media/AKL_15/06/06.png",
-                "media/AKL_15/06/07.png",
-                "media/AKL_15/06/08.png",
-                "media/AKL_15/06/09.png",
-                "media/AKL_15/06/10.png",
-                "media/AKL_15/06/11.png",
-                "media/AKL_15/06/12.png",
-                "media/AKL_15/06/13.png",
-                "media/AKL_15/06/14.png",
-                "media/AKL_15/06/15.png",
-                "media/AKL_15/06/16.png",
-                "media/AKL_15/06/17.png",
-                "media/AKL_15/06/18.png",
-                "media/AKL_15/06/19.png",
-                "media/AKL_15/06/20.png"
-              ],
-              "thumbnail": "media/AKL_15/06/01.png",
-              "hasAudio": true,
-              "audio": "media/AKL_15/06/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_07",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "07",
-              "speaker": "Sara Hauser",
-              "title": "Ich liebe Berlin mit einer Angst in den Knien",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/07/01.JPG",
-                "media/AKL_15/07/02.jpeg",
-                "media/AKL_15/07/03.JPG",
-                "media/AKL_15/07/04.jpeg",
-                "media/AKL_15/07/05.jpg",
-                "media/AKL_15/07/06.jpeg",
-                "media/AKL_15/07/07.JPG",
-                "media/AKL_15/07/08.jpg",
-                "media/AKL_15/07/09.JPG",
-                "media/AKL_15/07/10.JPG",
-                "media/AKL_15/07/11.JPG",
-                "media/AKL_15/07/12.jpg",
-                "media/AKL_15/07/13.jpg",
-                "media/AKL_15/07/14.jpg",
-                "media/AKL_15/07/15.jpg",
-                "media/AKL_15/07/16.JPG",
-                "media/AKL_15/07/17.JPG",
-                "media/AKL_15/07/18.PNG",
-                "media/AKL_15/07/19.JPG",
-                "media/AKL_15/07/20.JPG"
-              ],
-              "thumbnail": "media/AKL_15/07/01.JPG",
-              "hasAudio": true,
-              "audio": "media/AKL_15/07/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_15_08",
-              "eventId": "AKL_15",
-              "eventTitle": "AKL #15",
-              "slot": "08",
-              "speaker": "Dorothée Leidig",
-              "title": "Das Gedicht als Raumwunder. Eine Mäanderung.",
-              "date": "09.10.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_15/08/01.jpg",
-                "media/AKL_15/08/02.jpg",
-                "media/AKL_15/08/03.jpg",
-                "media/AKL_15/08/04.jpg",
-                "media/AKL_15/08/05.jpg",
-                "media/AKL_15/08/06.jpg",
-                "media/AKL_15/08/07.jpg",
-                "media/AKL_15/08/08.jpg",
-                "media/AKL_15/08/09.jpg",
-                "media/AKL_15/08/10.jpg",
-                "media/AKL_15/08/11.jpg",
-                "media/AKL_15/08/12.jpg",
-                "media/AKL_15/08/13.jpg",
-                "media/AKL_15/08/14.jpg",
-                "media/AKL_15/08/15.jpg",
-                "media/AKL_15/08/16.jpg",
-                "media/AKL_15/08/17.jpg",
-                "media/AKL_15/08/18.jpg",
-                "media/AKL_15/08/19.jpg",
-                "media/AKL_15/08/20.jpg"
-              ],
-              "thumbnail": "media/AKL_15/08/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/08/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            }
-          ]
-        }
-      ]
-    },
-    "AKL_16": {
-      "version": "2.0.0",
-      "siteName": "PechaKucha Live - AKL #16",
-      "archiveTitle": "AKL #16",
-      "archiveDescription": "PechaKucha 20x20 presentation event held on 13.11.2020 at Online / Zoom.",
-      "theme": "standard",
-      "colorScheme": "red",
-      "startPageOrder": "chronological",
-      "enablePagination": true,
-      "hideFromSearchEngines": false,
-      "languages": [
-        "en",
-        "de",
-        "fr",
-        "es"
-      ],
-      "defaultLanguage": "en",
-      "showMissingAudioIndicator": true,
-      "totalEvents": 1,
-      "totalTalks": 10,
-      "totalSlides": 200,
-      "events": [
-        {
-          "id": "AKL_16",
-          "title": "AKL #16",
-          "date": "13.11.2020",
-          "location": "Online / Zoom",
-          "talkCount": 10,
-          "talks": [
-            {
-              "id": "AKL_16_01",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "01",
-              "speaker": "Slata Roschal",
-              "title": "ach warum immer diese Diminutive?",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/01/01.jpg",
-                "media/AKL_16/01/02.jpg",
-                "media/AKL_16/01/03.jpg",
-                "media/AKL_16/01/04.jpg",
-                "media/AKL_16/01/05.jpg",
-                "media/AKL_16/01/06.jpg",
-                "media/AKL_16/01/07.jpg",
-                "media/AKL_16/01/08.jpg",
-                "media/AKL_16/01/09.jpg",
-                "media/AKL_16/01/10.jpg",
-                "media/AKL_16/01/11.jpg",
-                "media/AKL_16/01/12.jpg",
-                "media/AKL_16/01/13.jpg",
-                "media/AKL_16/01/14.jpg",
-                "media/AKL_16/01/15.jpg",
-                "media/AKL_16/01/16.jpg",
-                "media/AKL_16/01/17.jpg",
-                "media/AKL_16/01/18.jpg",
-                "media/AKL_16/01/19.jpg",
-                "media/AKL_16/01/20.jpg"
-              ],
-              "thumbnail": "media/AKL_16/01/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/01/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_02",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "02",
-              "speaker": "Daniel Ableev",
-              "title": "Frühstück bei Todesstern: Brief an Don Pinocchio bzgl. FESTER WOHNSITZ IN AUFRUHR (hrsg. & illstr. von Martin Holz)",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/02/01.jpg",
-                "media/AKL_16/02/02.jpg",
-                "media/AKL_16/02/03.jpg",
-                "media/AKL_16/02/04.jpg",
-                "media/AKL_16/02/05.jpg",
-                "media/AKL_16/02/06.jpg",
-                "media/AKL_16/02/07.jpg",
-                "media/AKL_16/02/08.jpg",
-                "media/AKL_16/02/09.jpg",
-                "media/AKL_16/02/10.jpg",
-                "media/AKL_16/02/11.jpg",
-                "media/AKL_16/02/12.jpg",
-                "media/AKL_16/02/13.jpg",
-                "media/AKL_16/02/14.jpg",
-                "media/AKL_16/02/15.jpg",
-                "media/AKL_16/02/16.jpg",
-                "media/AKL_16/02/17.jpg",
-                "media/AKL_16/02/18.jpg",
-                "media/AKL_16/02/19.jpg",
-                "media/AKL_16/02/20.jpg"
-              ],
-              "thumbnail": "media/AKL_16/02/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/02/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_03",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "03",
-              "speaker": "Stefan Schmitzer",
-              "title": "wald vor bäumen. heinz.",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/03/01.jpg",
-                "media/AKL_16/03/02.jpg",
-                "media/AKL_16/03/03.jpg",
-                "media/AKL_16/03/04.jpg",
-                "media/AKL_16/03/05.jpg",
-                "media/AKL_16/03/06.jpg",
-                "media/AKL_16/03/07.jpg",
-                "media/AKL_16/03/08.jpg",
-                "media/AKL_16/03/09.jpg",
-                "media/AKL_16/03/10.jpg",
-                "media/AKL_16/03/11.jpg",
-                "media/AKL_16/03/12.jpg",
-                "media/AKL_16/03/13.jpg",
-                "media/AKL_16/03/14.jpg",
-                "media/AKL_16/03/15.jpg",
-                "media/AKL_16/03/16.jpg",
-                "media/AKL_16/03/17.jpg",
-                "media/AKL_16/03/18.jpg",
-                "media/AKL_16/03/19.jpg",
-                "media/AKL_16/03/20.jpg"
-              ],
-              "thumbnail": "media/AKL_16/03/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/03/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_04",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "04",
-              "speaker": "Alexander Estis",
-              "title": "Bedeutungsverzicht als Bedeutungsgewinn. Die Ökonomie des philologischen Obskurantismus",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/04/01.png",
-                "media/AKL_16/04/02.png",
-                "media/AKL_16/04/03.png",
-                "media/AKL_16/04/04.png",
-                "media/AKL_16/04/05.png",
-                "media/AKL_16/04/06.png",
-                "media/AKL_16/04/07.png",
-                "media/AKL_16/04/08.png",
-                "media/AKL_16/04/09.png",
-                "media/AKL_16/04/10.png",
-                "media/AKL_16/04/11.png",
-                "media/AKL_16/04/12.png",
-                "media/AKL_16/04/13.png",
-                "media/AKL_16/04/14.png",
-                "media/AKL_16/04/15.png",
-                "media/AKL_16/04/16.png",
-                "media/AKL_16/04/17.png",
-                "media/AKL_16/04/18.png",
-                "media/AKL_16/04/19.png",
-                "media/AKL_16/04/20.png"
-              ],
-              "thumbnail": "media/AKL_16/04/01.png",
-              "hasAudio": true,
-              "audio": "media/AKL_16/04/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_05",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "05",
-              "speaker": "Sara Hauser",
-              "title": "Mit Celan die Sprache beizen: Von der Gemengelage zur Melange / Fotografien: Aki König: Die fortbestehende Präsenz eines Rest",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/05/01.jpg",
-                "media/AKL_16/05/02.jpeg",
-                "media/AKL_16/05/03.jpeg",
-                "media/AKL_16/05/04.jpeg",
-                "media/AKL_16/05/05.jpeg",
-                "media/AKL_16/05/06.jpeg",
-                "media/AKL_16/05/07.jpg",
-                "media/AKL_16/05/08.jpg",
-                "media/AKL_16/05/09.jpg",
-                "media/AKL_16/05/10.jpg",
-                "media/AKL_16/05/11.jpeg",
-                "media/AKL_16/05/12.jpeg",
-                "media/AKL_16/05/13.jpeg",
-                "media/AKL_16/05/14.jpg",
-                "media/AKL_16/05/15.jpg",
-                "media/AKL_16/05/16.jpeg",
-                "media/AKL_16/05/17.jpeg",
-                "media/AKL_16/05/18.jpeg",
-                "media/AKL_16/05/19.jpeg",
-                "media/AKL_16/05/20.jpeg"
-              ],
-              "thumbnail": "media/AKL_16/05/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/05/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_06",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "06",
-              "speaker": "Bertram Reinecke",
-              "title": "Tradition als Praxis",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/06/01.jpg",
-                "media/AKL_16/06/02.jpg",
-                "media/AKL_16/06/03.jpg",
-                "media/AKL_16/06/04.jpg",
-                "media/AKL_16/06/05.jpg",
-                "media/AKL_16/06/06.jpg",
-                "media/AKL_16/06/07.jpg",
-                "media/AKL_16/06/08.jpg",
-                "media/AKL_16/06/09.jpg",
-                "media/AKL_16/06/10.jpg",
-                "media/AKL_16/06/11.jpg",
-                "media/AKL_16/06/12.jpg",
-                "media/AKL_16/06/13.jpg",
-                "media/AKL_16/06/14.jpg",
-                "media/AKL_16/06/15.jpg",
-                "media/AKL_16/06/16.jpg",
-                "media/AKL_16/06/17.jpg",
-                "media/AKL_16/06/18.jpg",
-                "media/AKL_16/06/19.jpg",
-                "media/AKL_16/06/20.JPG"
-              ],
-              "thumbnail": "media/AKL_16/06/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/06/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_07",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "07",
-              "speaker": "Sibylla Vričić Hausmann",
-              "title": "Das Dunkle und die Lücke",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/07/01.jpg",
-                "media/AKL_16/07/02.jpg",
-                "media/AKL_16/07/03.jpg",
-                "media/AKL_16/07/04.jpg",
-                "media/AKL_16/07/05.jpg",
-                "media/AKL_16/07/06.jpg",
-                "media/AKL_16/07/07.jpg",
-                "media/AKL_16/07/08.jpg",
-                "media/AKL_16/07/09.jpg",
-                "media/AKL_16/07/10.jpg",
-                "media/AKL_16/07/11.jpg",
-                "media/AKL_16/07/12.jpg",
-                "media/AKL_16/07/13.jpg",
-                "media/AKL_16/07/14.jpg",
-                "media/AKL_16/07/15.jpg",
-                "media/AKL_16/07/16.jpg",
-                "media/AKL_16/07/17.jpg",
-                "media/AKL_16/07/18.jpg",
-                "media/AKL_16/07/19.jpg",
-                "media/AKL_16/07/20.jpg"
-              ],
-              "thumbnail": "media/AKL_16/07/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/07/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_08",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "08",
-              "speaker": "Alexander Weinstock",
-              "title": "Gespräche zwischen Tür und Angel",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/08/01.jpg",
-                "media/AKL_16/08/02.jpg",
-                "media/AKL_16/08/03.jpg",
-                "media/AKL_16/08/04.jpg",
-                "media/AKL_16/08/05.jpg",
-                "media/AKL_16/08/06.jpg",
-                "media/AKL_16/08/07.jpg",
-                "media/AKL_16/08/08.jpg",
-                "media/AKL_16/08/09.jpg",
-                "media/AKL_16/08/10.jpg",
-                "media/AKL_16/08/11.jpeg",
-                "media/AKL_16/08/12.jpg",
-                "media/AKL_16/08/13.jpg",
-                "media/AKL_16/08/14.jpg",
-                "media/AKL_16/08/15.jpg",
-                "media/AKL_16/08/16.jpg",
-                "media/AKL_16/08/17.jpg",
-                "media/AKL_16/08/18.jpg",
-                "media/AKL_16/08/19.jpg",
-                "media/AKL_16/08/20.jpg"
-              ],
-              "thumbnail": "media/AKL_16/08/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/08/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_09",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "09",
-              "speaker": "Florian Neuner",
-              "title": "Baustelle Hirn – Unverständlichkeit als Qualitätsmerkmal gedichtartiger Texte?",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/09/01.jpeg",
-                "media/AKL_16/09/02.jpg",
-                "media/AKL_16/09/03.jpg",
-                "media/AKL_16/09/04.jpg",
-                "media/AKL_16/09/05.jpg",
-                "media/AKL_16/09/06.jpg",
-                "media/AKL_16/09/07.jpg",
-                "media/AKL_16/09/08.jpg",
-                "media/AKL_16/09/09.jpg",
-                "media/AKL_16/09/10.jpg",
-                "media/AKL_16/09/11.jpg",
-                "media/AKL_16/09/12.jpg",
-                "media/AKL_16/09/13.jpg",
-                "media/AKL_16/09/14.jpg",
-                "media/AKL_16/09/15.jpg",
-                "media/AKL_16/09/16.jpg",
-                "media/AKL_16/09/17.jpg",
-                "media/AKL_16/09/18.jpg",
-                "media/AKL_16/09/19.jpg",
-                "media/AKL_16/09/20.jpg"
-              ],
-              "thumbnail": "media/AKL_16/09/01.jpeg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/09/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "AKL_16_10",
-              "eventId": "AKL_16",
-              "eventTitle": "AKL #16",
-              "slot": "10",
-              "speaker": "Patty Nash",
-              "title": "Handhabung",
-              "date": "13.11.2020",
-              "link": "",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/AKL_16/10/01.jpg",
-                "media/AKL_16/10/02.jpeg",
-                "media/AKL_16/10/03.jpeg",
-                "media/AKL_16/10/04.jpeg",
-                "media/AKL_16/10/05.jpeg",
-                "media/AKL_16/10/06.jpeg",
-                "media/AKL_16/10/07.jpeg",
-                "media/AKL_16/10/08.jpeg",
-                "media/AKL_16/10/09.jpeg",
-                "media/AKL_16/10/10.jpeg",
-                "media/AKL_16/10/11.jpeg",
-                "media/AKL_16/10/12.jpeg",
-                "media/AKL_16/10/13.jpeg",
-                "media/AKL_16/10/14.jpeg",
-                "media/AKL_16/10/15.jpeg",
-                "media/AKL_16/10/16.jpeg",
-                "media/AKL_16/10/17.jpeg",
-                "media/AKL_16/10/18.jpeg",
-                "media/AKL_16/10/19.jpeg",
-                "media/AKL_16/10/20.jpeg"
-              ],
-              "thumbnail": "media/AKL_16/10/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_16/10/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            }
-          ]
-        }
-      ]
-    },
-    "SAMPLE_EVENT": {
-      "version": "2.0.0",
-      "siteName": "PechaKucha Live - Sample Event",
-      "archiveTitle": "Sample Event",
-      "archiveDescription": "PechaKucha 20x20 presentation event held on 06.09.2019 at Demo Venue.",
-      "theme": "standard",
-      "colorScheme": "red",
-      "startPageOrder": "chronological",
-      "enablePagination": true,
-      "hideFromSearchEngines": false,
-      "languages": [
-        "en",
-        "de",
-        "fr",
-        "es"
-      ],
-      "defaultLanguage": "en",
-      "showMissingAudioIndicator": true,
-      "totalEvents": 1,
-      "totalTalks": 2,
-      "totalSlides": 40,
-      "events": [
-        {
-          "id": "SAMPLE_EVENT",
-          "title": "Sample Event",
-          "date": "06.09.2019",
-          "location": "Demo Venue",
-          "talkCount": 2,
-          "talks": [
-            {
-              "id": "SAMPLE_EVENT_01",
-              "eventId": "SAMPLE_EVENT",
-              "eventTitle": "Sample Event",
-              "slot": "01",
-              "speaker": "First Speaker",
-              "title": "First Presentation Title",
-              "date": "01.01.1970",
-              "link": "https://pechakucha.de",
-              "delayMs": 20000,
-              "slideCount": 20,
-              "slides": [
-                "media/SAMPLE_EVENT/01/01.jpg",
-                "media/SAMPLE_EVENT/01/02.jpg",
-                "media/SAMPLE_EVENT/01/03.jpg",
-                "media/SAMPLE_EVENT/01/04.jpg",
-                "media/SAMPLE_EVENT/01/05.jpg",
-                "media/SAMPLE_EVENT/01/06.jpg",
-                "media/SAMPLE_EVENT/01/07.jpg",
-                "media/SAMPLE_EVENT/01/08.jpg",
-                "media/SAMPLE_EVENT/01/09.jpg",
-                "media/SAMPLE_EVENT/01/10.jpg",
-                "media/SAMPLE_EVENT/01/11.jpg",
-                "media/SAMPLE_EVENT/01/12.jpg",
-                "media/SAMPLE_EVENT/01/13.jpg",
-                "media/SAMPLE_EVENT/01/14.jpg",
-                "media/SAMPLE_EVENT/01/15.jpg",
-                "media/SAMPLE_EVENT/01/16.jpg",
-                "media/SAMPLE_EVENT/01/17.jpg",
-                "media/SAMPLE_EVENT/01/18.jpg",
-                "media/SAMPLE_EVENT/01/19.jpg",
-                "media/SAMPLE_EVENT/01/20.jpg"
-              ],
-              "thumbnail": "media/SAMPLE_EVENT/01/01.jpg",
-              "hasAudio": true,
-              "audio": "media/SAMPLE_EVENT/01/recording.mp3",
-              "hasNotes": false,
-              "notes": []
-            },
-            {
-              "id": "SAMPLE_EVENT_02",
-              "eventId": "SAMPLE_EVENT",
-              "eventTitle": "Sample Event",
-              "slot": "02",
-              "speaker": "Second Speaker",
-              "title": "Second Presentation Title",
-              "date": "01.01.1970",
-              "link": "https://pechakucha.de",
-              "delayMs": 20000,
-              "slideCount": 20,
-              "slides": [
-                "media/SAMPLE_EVENT/02/01.png",
-                "media/SAMPLE_EVENT/02/02.png",
-                "media/SAMPLE_EVENT/02/03.png",
-                "media/SAMPLE_EVENT/02/04.png",
-                "media/SAMPLE_EVENT/02/05.png",
-                "media/SAMPLE_EVENT/02/06.png",
-                "media/SAMPLE_EVENT/02/07.png",
-                "media/SAMPLE_EVENT/02/08.png",
-                "media/SAMPLE_EVENT/02/09.png",
-                "media/SAMPLE_EVENT/02/10.png",
-                "media/SAMPLE_EVENT/02/11.png",
-                "media/SAMPLE_EVENT/02/12.png",
-                "media/SAMPLE_EVENT/02/13.png",
-                "media/SAMPLE_EVENT/02/14.png",
-                "media/SAMPLE_EVENT/02/15.png",
-                "media/SAMPLE_EVENT/02/16.png",
-                "media/SAMPLE_EVENT/02/17.png",
-                "media/SAMPLE_EVENT/02/18.png",
-                "media/SAMPLE_EVENT/02/19.png",
-                "media/SAMPLE_EVENT/02/20.png"
-              ],
-              "thumbnail": "media/SAMPLE_EVENT/02/01.png",
-              "hasAudio": false,
-              "audio": null,
-              "hasNotes": false,
-              "notes": []
-            }
-          ]
-        }
-      ]
-    },
-    "SAMPLE_TALK": {
-      "version": "2.0.0",
-      "siteName": "PechaKucha Live - Single Talk Showcase",
-      "archiveTitle": "Single Talk Showcase",
-      "archiveDescription": "PechaKucha 20x20 presentation event held on 01.01.1970 at Demo Studio.",
-      "theme": "standard",
-      "colorScheme": "red",
-      "startPageOrder": "chronological",
-      "enablePagination": true,
-      "hideFromSearchEngines": false,
-      "languages": [
-        "en",
-        "de",
-        "fr",
-        "es"
-      ],
-      "defaultLanguage": "en",
-      "showMissingAudioIndicator": true,
-      "totalEvents": 1,
-      "totalTalks": 1,
-      "totalSlides": 20,
-      "events": [
-        {
-          "id": "SAMPLE_TALK",
-          "title": "Single Talk Showcase",
-          "date": "01.01.1970",
-          "location": "Demo Studio",
-          "talkCount": 1,
-          "talks": [
-            {
-              "id": "SAMPLE_TALK_01",
-              "eventId": "SAMPLE_TALK",
-              "eventTitle": "Single Talk Showcase",
-              "slot": "01",
-              "speaker": "Speaker Name",
-              "title": "Presentation Title",
-              "date": "01.01.1970",
-              "link": "https://pechakucha.de",
-              "delayMs": 0,
-              "slideCount": 20,
-              "slides": [
-                "media/SAMPLE_TALK/01/01.png",
-                "media/SAMPLE_TALK/01/02.png",
-                "media/SAMPLE_TALK/01/03.png",
-                "media/SAMPLE_TALK/01/04.png",
-                "media/SAMPLE_TALK/01/05.png",
-                "media/SAMPLE_TALK/01/06.png",
-                "media/SAMPLE_TALK/01/07.png",
-                "media/SAMPLE_TALK/01/08.png",
-                "media/SAMPLE_TALK/01/09.png",
-                "media/SAMPLE_TALK/01/10.png",
-                "media/SAMPLE_TALK/01/11.png",
-                "media/SAMPLE_TALK/01/12.png",
-                "media/SAMPLE_TALK/01/13.png",
-                "media/SAMPLE_TALK/01/14.png",
-                "media/SAMPLE_TALK/01/15.png",
-                "media/SAMPLE_TALK/01/16.png",
-                "media/SAMPLE_TALK/01/17.png",
-                "media/SAMPLE_TALK/01/18.png",
-                "media/SAMPLE_TALK/01/19.png",
-                "media/SAMPLE_TALK/01/20.png"
-              ],
-              "thumbnail": "media/SAMPLE_TALK/01/01.png",
-              "hasAudio": true,
-              "audio": "media/SAMPLE_TALK/01/recording.mp3",
-              "hasNotes": true,
-              "notes": [
-                "<h1>CHEAT - A Quick Tour Showing the PK Tools cheat app</h1>\n<p>(and some ideas on good practices for event organizers)</p>\n<ul>\n<li>This is the PK Tools cheat app / timer</li>\n<li>You can play it on a laptop, tablet or phone, while giving the talk</li>\n<li>It shows the current and upcoming slides, clock and counter</li>\n<li>...and your notes</li>\n</ul>",
-                "<ul>\n<li>You can add notes for each slides in the same manner you add images</li>\n<li>The naming convention is 01.html - 20.html</li>\n<li>Theoretically you can style your notes however you like using HTML and inline CSS</li>\n<li>But there is no need to use HTMl at all, if you just want plain, unformatted text</li>\n<li>For this example I used Headline (h1), paragraph (p)</li>\n<li> and a simple list (ul and li tags, no custom styling)</li>\n</ul>",
-                "<ul>\n<li>The PK Tools cheat app requires server side processing (this will hopefully change in future versions)</li>\n<li>The easiest way to run it, is on a web server</li>\n<li>Of course that means you need internet access to use it</li>\n<li>Make sure you sort that out before your talk</li>\n</ul>",
-                "<ul>\n<li>Alternatively you can install PK Tools on your laptop and run it offline</li>\n<li>This is also fairly simple and certainly no rocket science</li>\n<li>...but I wont cover that part here</li>\n</ul>",
-                "<ul>\n<li>The important thing is that you add your cheat notes to the same directory as your slide images</li>\n<li>And that they are well named (01.html, 02.html, etc.)</li>\n<li>In case you're not used to coding: It's a good idea to use plain text editors (Note Pad, Text Edit)</li>\n<li>Using word processers like MS Word, Pages, Libre Office is a bad idea</li>\n<li>Because you may end up with hidden formatting and broken characters</li>\n</ul>",
-                "<ul>\n<li>You start the cheat player just like the PK Tools player for published talks (with audio tracks) using the play / pause button in the lower left corner</li>\n<li>Via the fullscreen button you can toggle fullscreen</li>\n<li>Especially on phone you should probably switch to fullscreen</li>\n</ul>",
-                "<h1>Some Notes for Event Organizers</h1>\n<ul>\n<li>Best practice is to set up the whole event on your web server</li>\n<li>Ask speakers to send you their slides and notes as properly formatted files</li>\n<li>Upload everything to your event directory (name it whatever you like)</li>\n<li>Name the sub directories for the talks 01, 02, 03, etc., depending on how many speakers you have</li>\n<li>Add and edit the _config.jason files in all talk directories</li>\n</ul>",
-                "<ul>\n<li>The cheat app is installed by adding it in subfolder to each talk</li>\n<li>For this example I named it 'cheat', but you can name it whatever you want</li>\n<li>Important is that application path is properly set</li>\n<li>Hint: Create and configure one directory (you must edit the indexfile to specify the path to yur PK TooLs)</li>\n</ul>",
-                "<p>That should be enough for now. The remaining slides only have the notes I created for testing</p>\n\n<p>In case you were wondering about the green and purple slide thumbnails: Those are also just testing slides. If you add real slides, you will see all your slides as thumbnails</p>",
-                "<p>One thing: Make sure your divice doesn't go to sleep mode while you're talking. You don't want to fiddle around with your gadgets on stage</p>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>",
-                "<ul class='notes'><li>some note</li><li>some note some note some note some note some note some note some note some note some note</li><li>some note</li><li>some note</li></ul>"
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  }
-};
-  </script>
+  <!-- Events Data Bundle -->
+  <script src="events/events-data.js?v=126"></script>
 
   <!-- Scripts -->
-  <script src="js/event-player.js?v=62"></script>
+  <script src="js/event-player.js?v=126"></script>
   <script>
     function initStagePlayer() {
       try {
@@ -1304,34 +450,102 @@
         }
 
         // Helper to load specific event
-        function loadAndDisplayEvent(eventId, goToTalk = false) {
+        async function loadAndDisplayEvent(eventId, goToTalk = false) {
           try {
             let arcJson = null;
-            if (window.PK_EVENTS_DATA && window.PK_EVENTS_DATA.events && window.PK_EVENTS_DATA.events[eventId]) {
-              arcJson = window.PK_EVENTS_DATA.events[eventId];
+
+            // 1. Try to fetch dynamic archive.json for this event over HTTP (bypasses stale file cache)
+            try {
+              const res = await fetch(`events/${eventId}/data/archive.json?t=${Date.now()}`);
+              if (res.ok) {
+                arcJson = await res.json();
+              }
+            } catch (fetchErr) {
+              // File:// or offline mode
             }
 
-            if (arcJson && arcJson.events && arcJson.events.length > 0) {
-              const ev = arcJson.events[0];
+            // 2. Fall back to window.PK_EVENTS_DATA
+            if (!arcJson && window.PK_EVENTS_DATA) {
+              if (window.PK_EVENTS_DATA.events && window.PK_EVENTS_DATA.events[eventId]) {
+                arcJson = window.PK_EVENTS_DATA.events[eventId];
+              } else if (window.PK_EVENTS_DATA[eventId]) {
+                arcJson = window.PK_EVENTS_DATA[eventId];
+              }
+            }
+
+            let ev = (arcJson && arcJson.events && arcJson.events.length > 0) ? arcJson.events[0] : null;
+            if (!ev && arcJson && Array.isArray(arcJson.talks)) {
+              ev = arcJson;
+            }
+
+            // 3. Overlay fresh localStorage overrides if present (breaks, ux, welcome, end)
+            let parsedSettings = null;
+            try {
+              const storedSettings = localStorage.getItem(`pk_event_stage_settings_${eventId}`);
+              parsedSettings = storedSettings ? JSON.parse(storedSettings) : null;
+            } catch (e) {}
+
+            if (ev) {
+              ev.id = eventId;
               ev.basePath = `events/${eventId}/`;
-              if (window.eventPlayer) {
-                window.eventPlayer.loadEvent(ev, 0);
-                if (goToTalk) {
-                  window.eventPlayer.selectTalk(0);
+              if (arcJson && arcJson.theme) ev.theme = arcJson.theme;
+              if (arcJson && arcJson.colorScheme) ev.colorScheme = arcJson.colorScheme;
+              if (arcJson && (arcJson.themeMode || arcJson.mode)) ev.themeMode = arcJson.themeMode || arcJson.mode;
+              if (arcJson && arcJson.ux) ev.ux = arcJson.ux;
+              if (arcJson && Array.isArray(arcJson.breaks)) ev.breaks = arcJson.breaks;
+              if (arcJson && arcJson.welcome) ev.welcome = arcJson.welcome;
+              if (arcJson && arcJson.end) ev.end = arcJson.end;
+            }
+
+            if (parsedData && Array.isArray(parsedData.talks) && parsedData.talks.length > 0) {
+              if (!ev) ev = { id: eventId, basePath: `events/${eventId}/` };
+              ev.talks = parsedData.talks;
+              ev.talkCount = parsedData.talks.length;
+              if (parsedData.title) ev.title = parsedData.title;
+              if (parsedData.date) ev.date = parsedData.date;
+              if (parsedData.location) ev.location = parsedData.location;
+              if (parsedData.ux) ev.ux = parsedData.ux;
+            }
+
+            if (parsedSettings) {
+              if (!ev) ev = { id: eventId, basePath: `events/${eventId}/` };
+              if (Array.isArray(parsedSettings.breaks)) ev.breaks = parsedSettings.breaks;
+              if (parsedSettings.welcome) ev.welcome = parsedSettings.welcome;
+              if (parsedSettings.end) ev.end = parsedSettings.end;
+              if (parsedSettings.ux) ev.ux = parsedSettings.ux;
+              if (parsedSettings.defaultBreakId) ev.defaultBreakId = parsedSettings.defaultBreakId;
+              if (parsedSettings.passwordProtection) ev.passwordProtection = parsedSettings.passwordProtection;
+            }
+
+            if (ev && Array.isArray(ev.talks) && ev.talks.length > 0) {
+              // Check Event Password Protection
+              const pwdProtection = (arcJson && arcJson.passwordProtection) || (ev && ev.passwordProtection) || (parsedSettings && parsedSettings.passwordProtection) || null;
+              if (pwdProtection && pwdProtection.enabled && pwdProtection.hash) {
+                let isUnlocked = false;
+                try {
+                  isUnlocked = sessionStorage.getItem(`pk_unlocked_event_${eventId}`) === '1';
+                } catch (e) {}
+                if (!isUnlocked) {
+                  await showEventPasswordGate(eventId, pwdProtection);
                 }
               }
 
+              if (window.eventPlayer) {
+                window.eventPlayer.loadEvent(ev, 0);
+              }
+
               updatePillsUI(eventId);
+
+              // Toggle event select pills visibility (hide pills when event parameter is set and not ?select=1)
+              const selectWrapper = document.getElementById('stage-event-select-wrapper');
+              if (selectWrapper) {
+                selectWrapper.classList.toggle('hidden', Boolean(rawEventParam && !params.has('select')));
+              }
 
               // Update URL query without reload
               try {
                 const newUrl = new URL(window.location);
                 newUrl.searchParams.set('event', eventId);
-                if (!goToTalk) {
-                  newUrl.searchParams.set('select', '1');
-                } else {
-                  newUrl.searchParams.delete('select');
-                }
                 window.history.replaceState(null, '', newUrl);
               } catch (historyErr) {
                 // Ignore history restriction on file://
@@ -1345,186 +559,160 @@
         // Expose globally
         window.loadAndDisplayEvent = loadAndDisplayEvent;
 
-        // Perform initial load:
-        // - If launched with specific ?event=... -> goes directly to Talk 01!
-        // - If launched with ?select=1 or without ?event=... -> stays on the Select Screen!
-        if (wantsSelectScreen) {
-          loadAndDisplayEvent(selectedEventId, false);
-        } else {
-          loadAndDisplayEvent(selectedEventId, true);
-        }
+        // Perform initial load: Always start on the Welcome Screen!
+        loadAndDisplayEvent(selectedEventId, false);
 
         // Bind stage interactive buttons
-        const btnStartFirst = document.getElementById('stage-btn-start-first');
-        if (btnStartFirst) {
-          btnStartFirst.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.selectTalk(0);
-          };
-        }
-
-        const btnStartTalk = document.getElementById('stage-btn-start-talk');
-        if (btnStartTalk) {
-          btnStartTalk.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.startCurrentTalk();
-          };
-        }
-
-        const btnOpenSchedule = document.getElementById('stage-btn-open-schedule');
-        if (btnOpenSchedule) {
-          btnOpenSchedule.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.toggleMenu(true);
-          };
-        }
-
-        const btnChangeEvent = document.getElementById('stage-btn-change-event');
-        if (btnChangeEvent) {
-          btnChangeEvent.onclick = function() {
-            if (window.eventPlayer) {
-              window.eventPlayer._showScreen('welcome');
-            }
-          };
-        }
-
-        const btnResumeBreak = document.getElementById('stage-btn-resume-break');
-        if (btnResumeBreak) {
-          btnResumeBreak.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.toggleBreak();
-          };
-        }
-
-        const btnBreakToggle = document.getElementById('stage-btn-break-toggle');
-        if (btnBreakToggle) {
-          btnBreakToggle.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.toggleBreak();
-          };
-        }
-
-        const btnMenuToggle = document.getElementById('stage-btn-menu-toggle');
-        if (btnMenuToggle) {
-          btnMenuToggle.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.toggleMenu();
-          };
-        }
-
-        const btnCloseMenu = document.getElementById('stage-btn-close-menu');
-        if (btnCloseMenu) {
-          btnCloseMenu.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.toggleMenu(false);
-          };
-        }
-
-        const btnPrevTalk = document.getElementById('stage-btn-prev-talk');
-        if (btnPrevTalk) {
-          btnPrevTalk.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.prevTalk();
-          };
-        }
-
-        const btnNextTalk = document.getElementById('stage-btn-next-talk');
-        if (btnNextTalk) {
-          btnNextTalk.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.nextTalk();
-          };
-        }
-
-        const btnPlayPause = document.getElementById('stage-btn-play-pause');
-        if (btnPlayPause) {
-          btnPlayPause.onclick = function() {
-            if (window.eventPlayer) window.eventPlayer.togglePlayPause();
-          };
-        }
-
-        const btnFs = document.getElementById('stage-btn-fullscreen');
-        if (btnFs) {
-          btnFs.onclick = function() {
-            const doc = document.documentElement;
-            if (!document.fullscreenElement) {
-              if (doc.requestFullscreen) doc.requestFullscreen();
-            } else {
-              if (document.exitFullscreen) doc.exitFullscreen();
-            }
-          };
-        }
-
-        // Global shortcuts for standalone event player
-        document.onkeydown = function(e) {
-          if (!window.eventPlayer) return;
-          switch (e.key) {
-            case ' ':
-            case 'Enter':
-              e.preventDefault();
-              if (window.eventPlayer.state === 'talk_title') {
-                window.eventPlayer.startCurrentTalk();
-              } else {
-                window.eventPlayer.togglePlayPause();
-              }
-              break;
-            case 'ArrowDown':
-            case 'PageDown':
-              e.preventDefault();
-              window.eventPlayer.nextSlide();
-              break;
-            case 'ArrowUp':
-            case 'PageUp':
-              e.preventDefault();
-              window.eventPlayer.prevSlide();
-              break;
-            case 'ArrowRight':
-              e.preventDefault();
-              window.eventPlayer.nextTalk();
-              break;
-            case 'ArrowLeft':
-              e.preventDefault();
-              window.eventPlayer.prevTalk();
-              break;
-            case 'b':
-            case 'B':
-              e.preventDefault();
-              window.eventPlayer.toggleBreak();
-              break;
-            case 'm':
-            case 'M':
-              e.preventDefault();
-              window.eventPlayer.toggleMenu();
-              break;
-            case 'f':
-            case 'F':
-              e.preventDefault();
-              const doc = document.documentElement;
-              if (!document.fullscreenElement) {
-                if (doc.requestFullscreen) doc.requestFullscreen();
-              } else {
-                if (document.exitFullscreen) doc.exitFullscreen();
-              }
-              break;
-            case '?':
-              e.preventDefault();
-              const mShortcuts = document.getElementById('modal-shortcuts');
-              if (mShortcuts) mShortcuts.classList.toggle('hidden');
-              break;
-            case 'Escape':
-              e.preventDefault();
-              const modal = document.getElementById('modal-shortcuts');
-              if (modal && !modal.classList.contains('hidden')) {
-                modal.classList.add('hidden');
-              } else {
-                window.eventPlayer.selectTalk(0);
-              }
-              break;
-          }
+        const bindClick = (id, fn) => {
+          const el = document.getElementById(id);
+          if (el) el.onclick = fn;
         };
 
-        const btnCloseShortcuts = document.getElementById('btn-close-shortcuts');
-        if (btnCloseShortcuts) {
-          btnCloseShortcuts.onclick = function() {
-            const m = document.getElementById('modal-shortcuts');
-            if (m) m.classList.add('hidden');
-          };
-        }
+        // Welcome / Title / Break / End Screens
+        bindClick('stage-btn-start-first', () => window.eventPlayer && window.eventPlayer.selectTalk(0));
+        bindClick('stage-btn-start-talk', () => window.eventPlayer && window.eventPlayer.startCurrentTalk());
+        bindClick('stage-screen-talk-title', () => window.eventPlayer && window.eventPlayer.startCurrentTalk());
+        bindClick('stage-btn-open-schedule', () => window.eventPlayer && window.eventPlayer.toggleMenu(true));
+        bindClick('stage-btn-change-event', () => window.eventPlayer && window.eventPlayer._showScreen('welcome'));
+        bindClick('stage-screen-break', (e) => {
+          if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) return;
+          window.eventPlayer && window.eventPlayer.toggleBreak();
+        });
+        bindClick('stage-btn-restart-event', () => window.eventPlayer && window.eventPlayer.selectTalk(0));
+        bindClick('stage-btn-return-welcome', () => window.eventPlayer && window.eventPlayer._showScreen('welcome'));
+        bindClick('stage-screen-end', (e) => {
+          if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) return;
+          window.eventPlayer && window.eventPlayer.selectTalk(0);
+        });
+
+        // Top Floating Action Bar
+        bindClick('stage-btn-toggle-controls', () => window.eventPlayer && window.eventPlayer.toggleControls());
+        bindClick('stage-btn-shortcuts-toggle', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal());
+        bindClick('stage-btn-fullscreen-top', () => window.eventPlayer && window.eventPlayer.toggleFullscreen());
+
+        // Presenter Control Dock
+        bindClick('stage-btn-menu-toggle', () => window.eventPlayer && window.eventPlayer.toggleMenu());
+        bindClick('stage-btn-close-menu', () => window.eventPlayer && window.eventPlayer.toggleMenu(false));
+        bindClick('stage-btn-prev-talk', () => window.eventPlayer && window.eventPlayer.prevTalk());
+        bindClick('stage-btn-restart-talk', () => window.eventPlayer && window.eventPlayer.restartTalk());
+        bindClick('stage-btn-prev-slide', () => window.eventPlayer && window.eventPlayer.prevSlide());
+        bindClick('stage-btn-play-pause', () => window.eventPlayer && window.eventPlayer.togglePlayPause());
+        bindClick('stage-btn-next-slide', () => window.eventPlayer && window.eventPlayer.nextSlide());
+        bindClick('stage-btn-next-talk', () => window.eventPlayer && window.eventPlayer.nextTalk());
+        bindClick('stage-btn-break-toggle', () => window.eventPlayer && window.eventPlayer.toggleBreak());
+        bindClick('stage-btn-toggle-timer', () => window.eventPlayer && window.eventPlayer.toggleTimerHud());
+        bindClick('stage-btn-open-shortcuts', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal());
+        bindClick('stage-btn-hide-controls', () => window.eventPlayer && window.eventPlayer.toggleControls(false));
+
+        // Shortcuts Modal
+        bindClick('btn-close-shortcuts', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal(false));
+        bindClick('btn-shortcuts-done', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal(false));
 
       } catch (err) {
         console.error('Stage Player init error:', err);
       }
+    }
+
+    async function verifyEventPassword(inputPassword, passwordHash, salt = 'pk_archive_salt') {
+      if (!passwordHash) return true;
+      if (!inputPassword) return false;
+      try {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(inputPassword + ':' + salt);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const computedHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        return computedHash.toLowerCase() === passwordHash.toLowerCase();
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showEventPasswordGate(eventId, passwordConfig) {
+      return new Promise((resolve) => {
+        const existing = document.getElementById('pk-password-gate');
+        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+        const titleText = (window.i18n ? window.i18n.t('passwordProtectedTitle') : '') || 'Password Protected';
+        const promptText = passwordConfig.hint || (window.i18n ? window.i18n.t('passwordPrompt') : '') || 'Please enter the password to access this live event.';
+        const placeholderText = (window.i18n ? window.i18n.t('passwordPlaceholder') : '') || 'Enter password...';
+        const unlockBtnText = (window.i18n ? window.i18n.t('passwordUnlockBtn') : '') || 'Unlock';
+        const incorrectText = (window.i18n ? window.i18n.t('passwordIncorrect') : '') || 'Incorrect password. Please try again.';
+
+        const gateEl = document.createElement('div');
+        gateEl.className = 'pk-password-gate';
+        gateEl.id = 'pk-password-gate';
+        gateEl.innerHTML = `
+          <div class="pk-password-card">
+            <div class="pk-password-icon-wrapper">
+              <span>🔒</span>
+            </div>
+            <h2 class="pk-password-title">${titleText}</h2>
+            <p class="pk-password-prompt">${promptText}</p>
+            <form class="pk-password-form" id="pk-password-form">
+              <div class="pk-password-input-group">
+                <input type="password" id="pk-password-gate-input" class="pk-password-input" placeholder="${placeholderText}" autofocus autocomplete="current-password">
+                <button type="button" id="pk-password-gate-eye" class="pk-password-eye-btn" title="Show/Hide Password" aria-label="Toggle password visibility">👁️</button>
+              </div>
+              <div class="pk-password-error-msg" id="pk-password-error">${incorrectText}</div>
+              <button type="submit" class="btn btn-primary pk-password-submit-btn">
+                <span>${unlockBtnText}</span>
+              </button>
+            </form>
+          </div>
+        `;
+
+        document.body.appendChild(gateEl);
+
+        const form = gateEl.querySelector('#pk-password-form');
+        const input = gateEl.querySelector('#pk-password-gate-input');
+        const eyeBtn = gateEl.querySelector('#pk-password-gate-eye');
+        const errorEl = gateEl.querySelector('#pk-password-error');
+
+        setTimeout(() => {
+          if (input) input.focus();
+        }, 100);
+
+        if (eyeBtn && input) {
+          eyeBtn.addEventListener('click', () => {
+            const isPwd = input.type === 'password';
+            input.type = isPwd ? 'text' : 'password';
+            eyeBtn.textContent = isPwd ? '🔒' : '👁️';
+          });
+        }
+
+        if (input) {
+          input.addEventListener('input', () => {
+            input.classList.remove('pk-input-error');
+            if (errorEl) errorEl.classList.remove('visible');
+          });
+        }
+
+        if (form) {
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pwd = input ? input.value : '';
+            const isValid = await verifyEventPassword(pwd, passwordConfig.hash);
+            if (isValid) {
+              try {
+                sessionStorage.setItem('pk_unlocked_event_' + eventId, '1');
+              } catch (e) {}
+              gateEl.classList.add('pk-unlocked');
+              setTimeout(() => {
+                if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+              }, 350);
+              resolve();
+            } else {
+              if (input) {
+                input.classList.add('pk-input-error');
+                input.focus();
+                input.select();
+              }
+              if (errorEl) errorEl.classList.add('visible');
+            }
+          });
+        }
+      });
     }
 
     // Run initialization immediately or on DOMContentLoaded

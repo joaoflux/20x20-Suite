@@ -13,6 +13,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.i18n.init(window.dataStore.getLanguages(), window.dataStore.getDefaultLanguage());
     }
 
+    // 1.6. Check Password Protection Gate
+    if (window.dataStore.isPasswordProtected() && !window.dataStore.isSessionUnlocked()) {
+      await showPasswordGate();
+    }
+
     // 1.8. Configure Search Engine Visibility (Robots Meta Tag)
     const metaRobots = document.getElementById('meta-robots') || document.querySelector('meta[name="robots"]');
     if (window.dataStore.isSearchEngineHidden()) {
@@ -36,6 +41,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 4. Register Global Keyboard Shortcuts
     initKeyboardShortcuts();
+
+    // 5. Mobile & Safari Audio Gesture Unlocker
+    const unlockAudioSession = () => {
+      if (window.talkPlayer && window.talkPlayer.audioEngine) {
+        window.talkPlayer.audioEngine.unlockAudio();
+      }
+      window.removeEventListener("touchstart", unlockAudioSession, true);
+      window.removeEventListener("touchend", unlockAudioSession, true);
+      window.removeEventListener("click", unlockAudioSession, true);
+    };
+    window.addEventListener("touchstart", unlockAudioSession, { capture: true, passive: true });
+    window.addEventListener("touchend", unlockAudioSession, { capture: true, passive: true });
+    window.addEventListener("click", unlockAudioSession, { capture: true, passive: true });
 
     console.log('PechaKucha Archive successfully initialized.');
   } catch (err) {
@@ -71,6 +89,20 @@ function initRouter() {
  */
 function initKeyboardShortcuts() {
   document.addEventListener('keydown', (e) => {
+    // If password gate is active, do not intercept keys
+    if (document.getElementById('pk-password-gate')) {
+      return;
+    }
+
+    // Never intercept browser navigation, reload, devtools, or OS combos (Cmd+R, Ctrl+R, F5, etc.)
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      return;
+    }
+
+    if (e.key && e.key.startsWith('F') && e.key.length > 1) {
+      return;
+    }
+
     // If typing in search box or input elements, ignore playback shortcuts
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
       if (e.key === 'Escape') {
@@ -145,6 +177,13 @@ function initKeyboardShortcuts() {
             window.talkPlayer.toggleFullscreen();
           }
           break;
+        case 'c':
+        case 'C':
+          e.preventDefault();
+          if (window.talkPlayer && window.talkPlayer.toggleControls) {
+            window.talkPlayer.toggleControls();
+          }
+          break;
         case 'm':
         case 'M':
           e.preventDefault();
@@ -165,3 +204,92 @@ function initKeyboardShortcuts() {
     }
   });
 }
+
+/**
+ * Renders the secure password gate and awaits authentication.
+ */
+function showPasswordGate() {
+  return new Promise((resolve) => {
+    const config = window.dataStore.getPasswordProtection();
+    const t = (key) => (window.i18n ? window.i18n.t(key) : '');
+
+    const titleText = t('passwordProtectedTitle') || 'Password Protected';
+    const promptText = config.hint || t('passwordPrompt') || 'Please enter the password to access this archive.';
+    const placeholderText = t('passwordPlaceholder') || 'Enter password...';
+    const unlockBtnText = t('passwordUnlockBtn') || 'Unlock';
+    const incorrectText = t('passwordIncorrect') || 'Incorrect password. Please try again.';
+
+    const gateEl = document.createElement('div');
+    gateEl.className = 'pk-password-gate';
+    gateEl.id = 'pk-password-gate';
+    gateEl.innerHTML = `
+      <div class="pk-password-card">
+        <div class="pk-password-icon-wrapper">
+          <span>🔒</span>
+        </div>
+        <h2 class="pk-password-title">${titleText}</h2>
+        <p class="pk-password-prompt">${promptText}</p>
+        <form class="pk-password-form" id="pk-password-form">
+          <div class="pk-password-input-group">
+            <input type="password" id="pk-password-gate-input" class="pk-password-input" placeholder="${placeholderText}" autofocus autocomplete="current-password">
+            <button type="button" id="pk-password-gate-eye" class="pk-password-eye-btn" title="Show/Hide Password" aria-label="Toggle password visibility">👁️</button>
+          </div>
+          <div class="pk-password-error-msg" id="pk-password-error">${incorrectText}</div>
+          <button type="submit" class="btn btn-primary pk-password-submit-btn">
+            <span>${unlockBtnText}</span>
+          </button>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(gateEl);
+
+    const form = gateEl.querySelector('#pk-password-form');
+    const input = gateEl.querySelector('#pk-password-gate-input');
+    const eyeBtn = gateEl.querySelector('#pk-password-gate-eye');
+    const errorEl = gateEl.querySelector('#pk-password-error');
+
+    setTimeout(() => {
+      if (input) input.focus();
+    }, 100);
+
+    if (eyeBtn && input) {
+      eyeBtn.addEventListener('click', () => {
+        const isPwd = input.type === 'password';
+        input.type = isPwd ? 'text' : 'password';
+        eyeBtn.textContent = isPwd ? '🔒' : '👁️';
+      });
+    }
+
+    if (input) {
+      input.addEventListener('input', () => {
+        input.classList.remove('pk-input-error');
+        if (errorEl) errorEl.classList.remove('visible');
+      });
+    }
+
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pwd = input ? input.value : '';
+        const isValid = await window.dataStore.verifyPassword(pwd);
+        if (isValid) {
+          window.dataStore.setSessionUnlocked();
+          gateEl.classList.add('pk-unlocked');
+          setTimeout(() => {
+            if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+          }, 350);
+          resolve();
+        } else {
+          if (input) {
+            input.classList.add('pk-input-error');
+            input.focus();
+            input.select();
+          }
+          if (errorEl) errorEl.classList.add('visible');
+        }
+      });
+    }
+  });
+}
+

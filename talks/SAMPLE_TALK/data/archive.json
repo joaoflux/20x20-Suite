@@ -1,0 +1,204 @@
+{
+  "version": "2.0.0",
+  "isSingleTalk": true,
+  "siteName": "Speaker Name — Single Talk Showcase",
+  "archiveTitle": "Single Talk Showcase",
+  "archiveDescription": {
+    "en": "20 images × 20 seconds. Single Talk Showcase by Speaker Name.",
+    "de": "20 Bilder × 20 Sekunden. Single Talk Showcase von Speaker Name.",
+    "fr": "20 images × 20 secondes. Single Talk Showcase par Speaker Name.",
+    "es": "20 imágenes × 20 segundos. Single Talk Showcase por Speaker Name."
+  },
+  "theme": "standard",
+  "colorScheme": "red",
+  "themeMode": "dark",
+  "languages": [
+    "en",
+    "de",
+    "fr",
+    "es"
+  ],
+  "defaultLanguage": "en",
+  "showMissingAudioIndicator": true,
+  "hideFromSearchEngines": false,
+  "contentProtection": {
+    "enabled": false,
+    "canvasRendering": true,
+    "blobAudioStreaming": true,
+    "preventContextMenu": true
+  },
+  "passwordProtection": {
+    "enabled": false,
+    "password": "",
+    "passwordHint": ""
+  },
+  "contact": {
+    "enabled": true,
+    "endpoint": "",
+    "method": "POST",
+    "headers": {
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    },
+    "fields": {
+      "name": {
+        "enabled": true,
+        "required": true
+      },
+      "email": {
+        "enabled": true,
+        "required": true
+      },
+      "phone": {
+        "enabled": true,
+        "required": false
+      },
+      "topic": {
+        "enabled": true,
+        "required": true
+      },
+      "subject": {
+        "enabled": true,
+        "required": true
+      },
+      "message": {
+        "enabled": true,
+        "required": true
+      }
+    },
+    "texts": {
+      "en": {
+        "title": "Get in Touch",
+        "submitButton": "Send Message",
+        "description": "Feel free to send a message or inquiry regarding this presentation.",
+        "topics": "General Inquiry\nSpeaker Collaboration\nFeedback\nPress",
+        "successTitle": "Message Sent!",
+        "successMessage": "Thank you! Your message has been sent successfully.",
+        "sendAnotherButton": "Send Another Message"
+      },
+      "de": {
+        "title": "Kontaktieren Sie uns",
+        "submitButton": "Nachricht senden",
+        "description": "Haben Sie Fragen oder Feedback zu dieser Präsentation? Schreiben Sie uns!",
+        "topics": "Allgemeine Anfrage\nZusammenarbeit\nFeedback\nPresse",
+        "successTitle": "Vielen Dank!",
+        "successMessage": "Ihre Nachricht wurde erfolgreich übermittelt.",
+        "sendAnotherButton": "Weitere Nachricht senden"
+      },
+      "fr": {
+        "title": "Contactez-nous",
+        "submitButton": "Envoyer le message",
+        "description": "N'hésitez pas à nous envoyer un message concernant cette présentation.",
+        "topics": "Demande générale\nCollaboration\nCommentaires\nPresse",
+        "successTitle": "Message envoyé !",
+        "successMessage": "Merci ! Votre message a été envoyé avec succès.",
+        "sendAnotherButton": "Envoyer un autre message"
+      },
+      "es": {
+        "title": "Contáctenos",
+        "submitButton": "Enviar mensaje",
+        "description": "Envíenos un mensaje o consulta sobre esta presentación.",
+        "topics": "Consulta general\nColaboración\nComentarios\nPrensa",
+        "successTitle": "¡Mensaje enviado!",
+        "successMessage": "¡Gracias! Su mensaje ha sido enviado exitosamente.",
+        "sendAnotherButton": "Enviar otro mensaje"
+      }
+    }
+  },
+  "impressum": {
+    "enabled": true,
+    "name": "Speaker Name",
+    "organization": "",
+    "address": "",
+    "email": "",
+    "phone": "",
+    "website": "",
+    "texts": {
+      "en": "Legal Notice (§ 5 DDG)\n\nPublished by Speaker Name.\nAll presentation materials and slides are subject to copyright.",
+      "de": "Impressum (§ 5 DDG)\n\nVeröffentlicht von Speaker Name.\nAlle Präsentationsmaterialien und Folien unterliegen dem Urheberrecht.",
+      "fr": "Mentions Légales\n\nPublié par Speaker Name.\nTous les éléments de présentation sont protégés par le droit d'auteur.",
+      "es": "Aviso Legal\n\nPublicado por Speaker Name.\nTodos los materiales de la presentación están protegidos por derechos de autor."
+    }
+  },
+  "privacy": {
+    "enabled": true,
+    "texts": {
+      "en": "Privacy Policy (GDPR / DSGVO)\n\nThis presentation site does not track personal data, use tracking cookies, or sell information to third parties.",
+      "de": "Datenschutzerklärung (DSGVO)\n\nDiese Präsentationsseite erfasst keine personenbezogenen Daten, verwendet keine Tracking-Cookies und gibt keine Daten an Dritte weiter.",
+      "fr": "Politique de Confidentialité (RGPD)\n\nCe site de présentation ne collecte pas de données personnelles, n'utilise pas de cookies de suivi et ne transmet aucune information à des tiers.",
+      "es": "Política de Privacidad (RGPD)\n\nEste sitio de presentación no rastrea datos personales, no utiliza cookies de seguimiento ni vende información a terceros."
+    }
+  },
+  "publish": {
+    "protocol": "sftp",
+    "host": "",
+    "port": 22,
+    "username": "",
+    "password": "",
+    "remoteDir": "/var/www/talks/SAMPLE_TALK/",
+    "mode": "incremental",
+    "scope": {
+      "app": true,
+      "data": true,
+      "media": true
+    },
+    "dryRun": false
+  },
+  "totalEvents": 1,
+  "totalTalks": 1,
+  "totalSlides": 20,
+  "events": [
+    {
+      "id": "SAMPLE_TALK",
+      "title": "",
+      "date": "01.01.2026",
+      "location": "Presentation Studio",
+      "talkCount": 1,
+      "talks": [
+        {
+          "id": "SAMPLE_TALK_01",
+          "eventId": "SAMPLE_TALK",
+          "eventTitle": "",
+          "slot": "01",
+          "speaker": "Speaker Name",
+          "title": "Single Talk Showcase",
+          "date": "01.01.2026",
+          "link": "",
+          "delayMs": 0,
+          "slideCount": 20,
+          "description": {
+            "en": "20 images × 20 seconds. Single Talk Showcase by Speaker Name.",
+            "de": "20 Bilder × 20 Sekunden. Single Talk Showcase von Speaker Name.",
+            "fr": "20 images × 20 secondes. Single Talk Showcase par Speaker Name.",
+            "es": "20 imágenes × 20 segundos. Single Talk Showcase por Speaker Name."
+          },
+          "slides": [
+            "media/SAMPLE_TALK/01/01.jpeg",
+            "media/SAMPLE_TALK/01/02.png",
+            "media/SAMPLE_TALK/01/03.png",
+            "media/SAMPLE_TALK/01/04.png",
+            "media/SAMPLE_TALK/01/05.png",
+            "media/SAMPLE_TALK/01/06.png",
+            "media/SAMPLE_TALK/01/07.png",
+            "media/SAMPLE_TALK/01/08.png",
+            "media/SAMPLE_TALK/01/09.png",
+            "media/SAMPLE_TALK/01/10.png",
+            "media/SAMPLE_TALK/01/11.png",
+            "media/SAMPLE_TALK/01/12.png",
+            "media/SAMPLE_TALK/01/13.png",
+            "media/SAMPLE_TALK/01/14.png",
+            "media/SAMPLE_TALK/01/15.png",
+            "media/SAMPLE_TALK/01/16.png",
+            "media/SAMPLE_TALK/01/17.png",
+            "media/SAMPLE_TALK/01/18.png",
+            "media/SAMPLE_TALK/01/19.png",
+            "media/SAMPLE_TALK/01/20.png"
+          ],
+          "thumbnail": "media/SAMPLE_TALK/01/01.jpeg",
+          "hasAudio": true,
+          "audio": "media/SAMPLE_TALK/01/recording.mp3"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>PechaKucha 20x20 Archive</title>
   <meta name="description" content="Archive and Live Player for PechaKucha 20x20 presentations. Browse talks, play synchronized audio recordings, and run live events.">
   <meta name="robots" content="index, follow" id="meta-robots">
@@ -10,8 +13,31 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=58">
+  <link rel="stylesheet" href="css/styles.css?v=126">
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+
+  <script>
+    (function() {
+      try {
+        const root = document.documentElement;
+        const localMode = localStorage.getItem("pk_archive_theme_mode");
+        const defaultMode = root.getAttribute("data-theme-mode") || root.getAttribute("data-mode") || "dark";
+        const mode = localMode || defaultMode;
+        const resolved = (mode === "auto")
+          ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+          : mode;
+        root.setAttribute("data-mode", resolved);
+        root.setAttribute("data-theme-mode", mode);
+        if (resolved === "light") {
+          root.classList.add("theme-light");
+          root.classList.remove("theme-dark");
+        } else {
+          root.classList.add("theme-dark");
+          root.classList.remove("theme-light");
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body class="theme-dark">
 
@@ -48,6 +74,11 @@
       <div class="header-actions">
         <!-- Compact Language Switcher (EN, DE, FR, ES) -->
         <div class="lang-switcher-wrapper" id="lang-switcher-wrapper"></div>
+
+        <!-- Light/Dark Mode Toggle Button -->
+        <button id="btn-theme-toggle" class="btn btn-secondary btn-icon" title="Toggle Light / Dark Mode" aria-label="Toggle light or dark mode">
+          <span class="theme-mode-icon" style="font-size: 14px; line-height: 1;">☀️</span>
+        </button>
 
         <!-- Keyboard Shortcuts Button -->
         <button id="btn-shortcuts-help" class="btn btn-secondary btn-icon" title="Keyboard Shortcuts (K or ?)" data-i18n-title="shortcutsTooltip" aria-label="Keyboard shortcuts" data-i18n-aria="shortcutsTooltip">
@@ -124,6 +155,11 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- Featured Spotlight Talk Banner (if enabled) -->
+        <div id="featured-talk-section" class="featured-talk-section hidden">
+          <!-- Dynamically populated by ui.js -->
         </div>
 
         <!-- Home Content Grid (Events or Talks in configured order) -->
@@ -326,11 +362,12 @@
       </div>
     </section>
 
-    <!-- Global App Footer (Only Legal Notice & Privacy Policy) -->
+    <!-- Global App Footer (Legal Notice, Privacy Policy, Contact) -->
     <footer id="app-footer" class="catalog-footer">
       <div class="footer-links" id="footer-pages-links">
         <button type="button" class="footer-page-link" id="footer-link-impressum" data-i18n="legalNotice">Legal Notice</button>
         <button type="button" class="footer-page-link" id="footer-link-privacy" data-i18n="privacyPolicy">Privacy Policy</button>
+        <button type="button" class="footer-page-link" id="footer-link-contact" data-i18n="contact">Contact</button>
       </div>
       <div class="footer-copy" id="footer-copy-text">
         <span>&copy; <span id="footer-year">2026</span> <span id="footer-brand-name">PechaKucha Archive</span>. <span data-i18n="allRightsReserved">All rights reserved.</span></span>
@@ -379,7 +416,9 @@
           <div class="slide-frame" id="slide-frame">
             <canvas id="slide-canvas" class="slide-canvas hidden"></canvas>
             <img id="current-slide-img" class="slide-image" src="" alt="PechaKucha Slide">
+            <video id="current-slide-video" class="slide-video hidden" playsinline preload="auto"></video>
             <img id="preload-slide-img" class="slide-preload hidden" src="" alt="Preloading next slide">
+            <audio id="slide-audio-engine" preload="auto"></audio>
           </div>
 
           <!-- Floating Stage Navigation Arrows for Jumping Slides -->
@@ -559,6 +598,7 @@
           <div class="shortcut-row"><kbd>End</kbd> <span data-i18n="shortcutEnd">Jump to End (Final Slide)</span></div>
           <div class="shortcut-row"><kbd>F</kbd> <span data-i18n="shortcutFullscreen">Toggle Fullscreen</span></div>
           <div class="shortcut-row"><kbd>M</kbd> <span data-i18n="shortcutMute">Toggle Mute / Audio</span></div>
+          <div class="shortcut-row"><kbd>C</kbd> <span data-i18n="shortcutControls">Toggle Controls</span></div>
           <div class="shortcut-row"><kbd>K</kbd> or <kbd>?</kbd> <span data-i18n="shortcutShortcuts">Toggle Keyboard Shortcuts</span></div>
           <div class="shortcut-row"><kbd>Esc</kbd> <span data-i18n="shortcutClose">Close Modal / Exit to Catalog</span></div>
         </div>
@@ -585,10 +625,10 @@
   <audio id="audio-engine" preload="auto"></audio>
 
   <!-- Application Scripts -->
-  <script src="js/data.js?v=58"></script>
-  <script src="js/i18n.js?v=58"></script>
-  <script src="js/player.js?v=58"></script>
-  <script src="js/ui.js?v=58"></script>
-  <script src="js/app.js?v=58"></script>
+  <script src="js/data.js?v=64"></script>
+  <script src="js/i18n.js?v=64"></script>
+  <script src="js/player.js?v=64"></script>
+  <script src="js/ui.js?v=64"></script>
+  <script src="js/app.js?v=65"></script>
 </body>
 </html>

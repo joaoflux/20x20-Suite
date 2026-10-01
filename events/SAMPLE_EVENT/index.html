@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="red" data-theme-style="standard" data-color="red" data-mode="dark" data-theme-mode="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sample Event - PechaKucha Live</title>
+  <meta name="description" content="Standalone live stage presentation tool for PechaKucha 20x20 events.">
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="css/styles.css?v=126">
+  <link rel="icon" href="../../assets/favicon.ico" type="image/x-icon">
+
+  <script>
+    (function() {
+      try {
+        const root = document.documentElement;
+        const scheme = root.getAttribute('data-color') || 'red';
+        const style = root.getAttribute('data-theme-style') || 'standard';
+        const mode = root.getAttribute('data-theme-mode') || 'dark';
+        const resolved = (mode === 'auto')
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        const effective = (style === 'retro') ? `retro-${scheme}` : scheme;
+        root.setAttribute('data-theme', effective);
+        root.setAttribute('data-theme-style', style);
+        root.setAttribute('data-color', scheme);
+        root.setAttribute('data-mode', resolved);
+        root.setAttribute('data-theme-mode', mode);
+        if (resolved === 'light') {
+          root.classList.add('theme-light');
+          root.classList.remove('theme-dark');
+        } else {
+          root.classList.add('theme-dark');
+          root.classList.remove('theme-light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="theme-dark stage-body controls-hidden">
+
+  <!-- Subtle Top Hover Trigger to reveal controls on mouse hover at top edge -->
+  <div class="stage-top-bar-trigger" id="stage-top-bar-trigger"></div>
+
+  <!-- Stage Top Floating Bar (auto-dims on inactivity, quick access to toggle controls & shortcuts) -->
+  <header class="stage-top-bar" id="stage-top-bar">
+    <div class="stage-top-left">
+      <div class="stage-top-event-info" id="stage-top-event-info">PechaKucha Live</div>
+    </div>
+    <div class="stage-top-right">
+      <button id="stage-btn-toggle-controls" class="stage-top-btn" title="Show/Hide Event Controls (C)" aria-label="Toggle event controls" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14"></line>
+          <line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x1="20" y1="21" x2="20" y2="16"></line>
+          <line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line>
+          <line x1="9" y1="8" x2="15" y2="8"></line>
+          <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+        <span class="btn-label">Controls</span>
+        <span class="btn-kbd">C</span>
+      </button>
+      <button id="stage-btn-shortcuts-toggle" class="stage-top-btn" title="Keyboard Shortcuts (?)" aria-label="Keyboard shortcuts" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+          <line x1="6" y1="8" x2="6" y2="8"></line>
+          <line x1="10" y1="8" x2="10" y2="8"></line>
+          <line x1="14" y1="8" x2="14" y2="8"></line>
+          <line x1="18" y1="8" x2="18" y2="8"></line>
+          <line x1="6" y1="12" x2="6" y2="12"></line>
+          <line x1="18" y1="12" x2="18" y2="12"></line>
+          <line x1="8" y1="16" x2="16" y2="16"></line>
+        </svg>
+        <span class="btn-label">Shortcuts</span>
+        <span class="btn-kbd">?</span>
+      </button>
+      <button id="stage-btn-fullscreen-top" class="stage-top-btn stage-top-btn-icon" title="Toggle Fullscreen (F)" aria-label="Fullscreen">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        </svg>
+      </button>
+      <a href="../../eventManager.html" id="stage-btn-exit-top" class="stage-top-btn stage-top-btn-icon" title="Exit to Event Manager" aria-label="Exit to Event Manager">
+        <svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <main class="stage-viewport controls-hidden" id="stage-viewport">
+
+    <!-- Stage Slide Container -->
+    <div class="stage-slide-container hidden" id="stage-slide-container">
+      <img id="stage-current-slide-img" class="stage-slide-img" src="" alt="Stage Presentation Slide">
+      <video id="stage-current-slide-video" class="stage-slide-video hidden" playsinline preload="auto"></video>
+      <img id="stage-preload-slide-img" class="stage-preload-img hidden" src="" alt="Stage preload">
+      <audio id="stage-slide-audio" preload="auto"></audio>
+
+      <!-- Floating Stage Navigation Arrows for Stage Mode (Controlled by toggleControls) -->
+      <button id="stage-nav-prev" class="stage-nav-arrow stage-nav-prev hidden" title="Previous Slide (↑ / PageUp)" aria-label="Previous slide">
+        <svg class="icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+      <button id="stage-nav-next" class="stage-nav-arrow stage-nav-next hidden" title="Next Slide (↓ / PageDown)" aria-label="Next slide">
+        <svg class="icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Stage Screen: Event Welcome Screen (Start Screen) -->
+    <div id="stage-screen-welcome" class="stage-screen stage-screen-welcome">
+      <div class="stage-welcome-box">
+        <div class="stage-badge" id="stage-event-badge">PechaKucha Live</div>
+        <h1 id="stage-welcome-title" class="stage-welcome-title">PechaKucha Night</h1>
+        <p id="stage-welcome-message" class="stage-welcome-message">Welcome to PechaKucha Night! Presentations will begin shortly.</p>
+        <div class="stage-event-details" id="stage-event-details">
+          <span id="stage-event-location">Location</span>
+          <span class="meta-sep">&bull;</span>
+          <span id="stage-event-date">Date</span>
+        </div>
+        <div class="stage-talks-preview-count" id="stage-talks-preview-count">
+          <span id="stage-total-talks-num">0</span> Presentations Scheduled
+        </div>
+
+        <div class="stage-actions stage-welcome-actions" id="stage-welcome-actions">
+          <button id="stage-btn-start-first" class="btn btn-primary btn-lg" title="Start Event (Space / Enter)">
+            <span>Start Event</span>
+            <svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+          </button>
+          <a href="../../eventManager.html" class="btn btn-ghost btn-lg" title="Return to Event Manager">
+            <span>← Event Manager</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage Screen: Talk Title Screen (Clean Presentation Start Screen: Speaker & Title only) -->
+    <div id="stage-screen-talk-title" class="stage-screen stage-screen-talk-title hidden">
+      <div class="stage-title-box">
+        <h1 id="stage-talk-speaker" class="stage-talk-speaker">Speaker Name</h1>
+        <h2 id="stage-talk-title" class="stage-talk-title">Presentation Title</h2>
+      </div>
+    </div>
+
+    <!-- Stage Screen: Intermission / Break Screen (Configurable Multiple Breaks with Countdown Clock) -->
+    <div id="stage-screen-break" class="stage-screen stage-screen-break hidden">
+      <div class="stage-break-box">
+        <h1 id="stage-break-title" class="stage-break-heading">Intermission</h1>
+        <div id="stage-break-clock-wrap" class="stage-break-clock-wrap">
+          <canvas id="stage-break-clock-canvas" width="140" height="140"></canvas>
+          <div id="stage-break-clock-time" class="stage-break-clock-time">15:00</div>
+        </div>
+        <p id="stage-break-message" class="stage-break-sub">PechaKucha will resume shortly</p>
+      </div>
+    </div>
+
+    <!-- Stage Screen: End / Goodbye Screen (Shown after final talk) -->
+    <div id="stage-screen-end" class="stage-screen stage-screen-end hidden">
+      <div class="stage-end-box">
+        <div class="stage-end-icon">✨</div>
+        <h1 id="stage-end-title" class="stage-end-title">PechaKucha Night</h1>
+        <p id="stage-end-message" class="stage-end-sub">Thank you for attending PechaKucha Night! Have a great evening.</p>
+        <div class="stage-actions stage-end-actions">
+          <button id="stage-btn-restart-event" class="btn btn-primary btn-lg">
+            <span>Restart Event (Talk 01)</span>
+          </button>
+          <button id="stage-btn-return-welcome" class="btn btn-secondary btn-lg">
+            <span>Welcome Screen (W)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Precision 20s Clock / Counter HUD Overlay -->
+    <div id="stage-clock-hud" class="stage-clock-hud hidden" title="20s Slide Timer & Counter">
+      <div class="stage-hud-clock-wrap">
+        <canvas id="stage-clock-canvas" width="76" height="76"></canvas>
+        <span class="stage-hud-center" id="stage-hud-slide-num">1</span>
+      </div>
+    </div>
+
+    <!-- Presenter Quick Nav Floating Dock (Hidden by default for live presentation) -->
+    <div id="stage-presenter-bar" class="stage-presenter-bar controls-hidden hidden">
+      <div class="presenter-bar-group">
+        <button id="stage-btn-menu-toggle" class="btn btn-icon btn-ghost" title="Talks Schedule Menu (M)" aria-label="Talks menu">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <button id="stage-btn-prev-talk" class="btn btn-icon btn-ghost" title="Previous Talk (← / J)" aria-label="Previous talk">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="11 17 6 12 11 7"></polyline>
+            <polyline points="18 17 13 12 18 7"></polyline>
+          </svg>
+        </button>
+        <button id="stage-btn-restart-talk" class="btn btn-icon btn-ghost" title="Restart Talk from Slide 1 (R)" aria-label="Restart talk">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="presenter-bar-group presenter-bar-center">
+        <button id="stage-btn-prev-slide" class="btn btn-icon btn-ghost" title="Previous Slide (↑ / PgUp / P)" aria-label="Previous slide">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <button id="stage-btn-play-pause" class="btn btn-icon btn-primary btn-stage-play" title="Play / Pause Timer (Space / Enter)" aria-label="Play or pause">
+          <svg class="icon" id="stage-icon-play" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <svg class="icon hidden" id="stage-icon-pause" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+        </button>
+        <button id="stage-btn-next-slide" class="btn btn-icon btn-ghost" title="Next Slide (↓ / PgDn / N)" aria-label="Next slide">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+        <span id="stage-bar-slide-counter" class="stage-bar-slide-counter">Slide 1 / 20</span>
+      </div>
+
+      <div class="presenter-bar-group">
+        <button id="stage-btn-next-talk" class="btn btn-icon btn-ghost" title="Next Talk (→ / L)" aria-label="Next talk">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="13 17 18 12 13 7"></polyline>
+            <polyline points="6 17 11 12 6 7"></polyline>
+          </svg>
+        </button>
+        <button id="stage-btn-break-toggle" class="btn btn-ghost btn-sm" title="Toggle Intermission Break Screen (B)">
+          <span>☕ Break</span>
+        </button>
+        <button id="stage-btn-toggle-timer" class="btn btn-icon btn-ghost" title="Toggle Clock HUD (T)" aria-label="Toggle clock timer HUD">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+        </button>
+        <button id="stage-btn-open-shortcuts" class="btn btn-icon btn-ghost" title="Keyboard Shortcuts (?)" aria-label="Keyboard shortcuts">
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+            <line x1="6" y1="8" x2="6" y2="8"></line>
+            <line x1="10" y1="8" x2="10" y2="8"></line>
+            <line x1="14" y1="8" x2="14" y2="8"></line>
+            <line x1="18" y1="8" x2="18" y2="8"></line>
+            <line x1="6" y1="12" x2="6" y2="12"></line>
+            <line x1="18" y1="12" x2="18" y2="12"></line>
+            <line x1="8" y1="16" x2="16" y2="16"></line>
+        </svg>
+        </button>
+        <button id="stage-btn-hide-controls" class="btn btn-ghost btn-sm btn-hide-dock" title="Hide Controls (C)">
+          <span>✕ Hide</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Talks Drawer Menu -->
+    <div id="stage-talks-menu" class="stage-talks-menu hidden">
+      <div class="stage-menu-header">
+        <h2>Event Schedule</h2>
+        <button id="stage-btn-close-menu" class="btn btn-icon btn-ghost" aria-label="Close menu">&times;</button>
+      </div>
+      <div id="stage-menu-list" class="stage-menu-list">
+        <!-- Dynamically populated talk items -->
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Help & Shortcuts Modal -->
+  <div id="modal-shortcuts" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <span class="modal-icon">⌨️</span>
+          <h3 class="modal-title" id="shortcuts-modal-title">Live Stage Presenter Shortcuts</h3>
+        </div>
+        <button id="btn-close-shortcuts" class="btn btn-ghost btn-icon" aria-label="Close shortcuts modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-columns-grid">
+          <div class="shortcut-section">
+            <h4 class="shortcut-section-title">Presentation &amp; Slides</h4>
+            <div class="shortcut-list">
+              <div class="shortcut-item"><kbd>Space</kbd> / <kbd>Enter</kbd> <span>Start / Pause / Resume</span></div>
+              <div class="shortcut-item"><kbd>↓</kbd> / <kbd>PgDn</kbd> / <kbd>]</kbd> / <kbd>N</kbd> <span>Next slide (advance)</span></div>
+              <div class="shortcut-item"><kbd>↑</kbd> / <kbd>PgUp</kbd> / <kbd>[</kbd> / <kbd>P</kbd> <span>Previous slide</span></div>
+              <div class="shortcut-item"><kbd>Home</kbd> / <kbd>1</kbd> <span>Jump to Slide 1</span></div>
+              <div class="shortcut-item"><kbd>End</kbd> / <kbd>0</kbd> <span>Jump to Slide 20</span></div>
+              <div class="shortcut-item"><kbd>1</kbd>–<kbd>9</kbd> <span>Jump to Slide 1–9</span></div>
+              <div class="shortcut-item"><kbd>R</kbd> <span>Restart current presentation</span></div>
+            </div>
+          </div>
+
+          <div class="shortcut-section">
+            <h4 class="shortcut-section-title">Talk &amp; Event Navigation</h4>
+            <div class="shortcut-list">
+              <div class="shortcut-item"><kbd>→</kbd> / <kbd>L</kbd> / <kbd>&gt;</kbd> <span>Next talk (title screen)</span></div>
+              <div class="shortcut-item"><kbd>←</kbd> / <kbd>J</kbd> / <kbd>&lt;</kbd> <span>Previous talk</span></div>
+              <div class="shortcut-item"><kbd>M</kbd> <span>Schedule drawer &amp; event switcher</span></div>
+              <div class="shortcut-item"><kbd>B</kbd> <span>Toggle Intermission break screen</span></div>
+              <div class="shortcut-item"><kbd>W</kbd> <span>Jump to Welcome / Opening screen</span></div>
+              <div class="shortcut-item"><kbd>E</kbd> <span>Jump to End / Closing screen</span></div>
+            </div>
+          </div>
+
+          <div class="shortcut-section">
+            <h4 class="shortcut-section-title">Display &amp; Controls</h4>
+            <div class="shortcut-list">
+              <div class="shortcut-item highlight-shortcut"><kbd>C</kbd> / <kbd>H</kbd> <span><strong>Toggle Event Controls</strong> (Show/Hide)</span></div>
+              <div class="shortcut-item"><kbd>T</kbd> <span>Toggle 20s Clock HUD overlay</span></div>
+              <div class="shortcut-item"><kbd>F</kbd> <span>Toggle Fullscreen mode</span></div>
+              <div class="shortcut-item"><kbd>?</kbd> / <kbd>/</kbd> <span>Toggle Shortcuts help modal</span></div>
+              <div class="shortcut-item"><kbd>Esc</kbd> <span>Close active modal / hide controls / back</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-footer-hint">Controls are hidden by default during live presentations. Press <kbd>C</kbd> to toggle controls anytime.</span>
+        <button id="btn-shortcuts-done" class="btn btn-primary btn-sm">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/i18n.js?v=126"></script>
+  <script src="js/event-player.js?v=126"></script>
+  <script>
+    async function initStandaloneEventPlayer() {
+      try {
+        let arcJson = null;
+        try {
+          const res = await fetch(`data/archive.json?t=${Date.now()}`);
+          if (res.ok) {
+            arcJson = await res.json();
+          }
+        } catch (fetchErr) {
+          console.warn('Could not fetch data/archive.json over HTTP, using embedded fallback:', fetchErr);
+        }
+
+        let ev = (arcJson && arcJson.events && arcJson.events.length > 0) ? arcJson.events[0] : null;
+        if (!ev && arcJson && Array.isArray(arcJson.talks)) {
+          ev = arcJson;
+        }
+
+        if (ev) {
+          ev.basePath = '';
+          if (arcJson && arcJson.theme) ev.theme = arcJson.theme;
+          if (arcJson && arcJson.colorScheme) ev.colorScheme = arcJson.colorScheme;
+          if (arcJson && (arcJson.themeMode || arcJson.mode)) ev.themeMode = arcJson.themeMode || arcJson.mode;
+          if (arcJson && arcJson.ux) ev.ux = arcJson.ux;
+          if (arcJson && Array.isArray(arcJson.breaks)) ev.breaks = arcJson.breaks;
+          if (arcJson && arcJson.welcome) ev.welcome = arcJson.welcome;
+          if (arcJson && arcJson.end) ev.end = arcJson.end;
+          if (arcJson && arcJson.passwordProtection) ev.passwordProtection = arcJson.passwordProtection;
+        }
+
+        if (ev && Array.isArray(ev.talks) && ev.talks.length > 0) {
+          // Check Event Password Protection
+          const pwdProtection = (arcJson && arcJson.passwordProtection) || (ev && ev.passwordProtection) || null;
+          if (pwdProtection && pwdProtection.enabled && pwdProtection.hash) {
+            const eventId = (arcJson && arcJson.id) || (ev && ev.id) || 'standalone';
+            let isUnlocked = false;
+            try {
+              isUnlocked = sessionStorage.getItem(`pk_unlocked_event_${eventId}`) === '1';
+            } catch (e) {}
+            if (!isUnlocked) {
+              await showEventPasswordGate(eventId, pwdProtection);
+            }
+          }
+
+          if (window.eventPlayer) {
+            window.eventPlayer.loadEvent(ev, 0);
+          }
+        }
+
+        // Bind interactive buttons
+        const bindClick = (id, fn) => {
+          const el = document.getElementById(id);
+          if (el) el.onclick = fn;
+        };
+
+        // Welcome / Title / Break / End Screens
+        bindClick('stage-btn-start-first', () => window.eventPlayer && window.eventPlayer.selectTalk(0));
+        bindClick('stage-btn-start-talk', () => window.eventPlayer && window.eventPlayer.startCurrentTalk());
+        bindClick('stage-screen-talk-title', () => window.eventPlayer && window.eventPlayer.startCurrentTalk());
+        bindClick('stage-btn-open-schedule', () => window.eventPlayer && window.eventPlayer.toggleMenu(true));
+        bindClick('stage-btn-change-event', () => window.eventPlayer && window.eventPlayer._showScreen('welcome'));
+        bindClick('stage-screen-break', (e) => {
+          if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) return;
+          window.eventPlayer && window.eventPlayer.toggleBreak();
+        });
+        bindClick('stage-btn-restart-event', () => window.eventPlayer && window.eventPlayer.selectTalk(0));
+        bindClick('stage-btn-return-welcome', () => window.eventPlayer && window.eventPlayer._showScreen('welcome'));
+        bindClick('stage-screen-end', (e) => {
+          if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a')) return;
+          window.eventPlayer && window.eventPlayer.selectTalk(0);
+        });
+
+        // Top Floating Action Bar
+        bindClick('stage-btn-toggle-controls', () => window.eventPlayer && window.eventPlayer.toggleControls());
+        bindClick('stage-btn-shortcuts-toggle', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal());
+        bindClick('stage-btn-fullscreen-top', () => window.eventPlayer && window.eventPlayer.toggleFullscreen());
+
+        // Presenter Control Dock
+        bindClick('stage-btn-menu-toggle', () => window.eventPlayer && window.eventPlayer.toggleMenu());
+        bindClick('stage-btn-close-menu', () => window.eventPlayer && window.eventPlayer.toggleMenu(false));
+        bindClick('stage-btn-prev-talk', () => window.eventPlayer && window.eventPlayer.prevTalk());
+        bindClick('stage-btn-restart-talk', () => window.eventPlayer && window.eventPlayer.restartTalk());
+        bindClick('stage-btn-prev-slide', () => window.eventPlayer && window.eventPlayer.prevSlide());
+        bindClick('stage-btn-play-pause', () => window.eventPlayer && window.eventPlayer.togglePlayPause());
+        bindClick('stage-btn-next-slide', () => window.eventPlayer && window.eventPlayer.nextSlide());
+        bindClick('stage-btn-next-talk', () => window.eventPlayer && window.eventPlayer.nextTalk());
+        bindClick('stage-btn-break-toggle', () => window.eventPlayer && window.eventPlayer.toggleBreak());
+        bindClick('stage-btn-toggle-timer', () => window.eventPlayer && window.eventPlayer.toggleTimerHud());
+        bindClick('stage-btn-open-shortcuts', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal());
+        bindClick('stage-btn-hide-controls', () => window.eventPlayer && window.eventPlayer.toggleControls(false));
+
+        // Shortcuts Modal
+        bindClick('btn-close-shortcuts', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal(false));
+        bindClick('btn-shortcuts-done', () => window.eventPlayer && window.eventPlayer.toggleShortcutsModal(false));
+
+      } catch (err) {
+        console.error('Standalone Stage Player init error:', err);
+      }
+    }
+
+    async function verifyEventPassword(inputPassword, passwordHash, salt = 'pk_archive_salt') {
+      if (!passwordHash) return true;
+      if (!inputPassword) return false;
+      try {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(inputPassword + ':' + salt);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const computedHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        return computedHash.toLowerCase() === passwordHash.toLowerCase();
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showEventPasswordGate(eventId, passwordConfig) {
+      return new Promise((resolve) => {
+        const existing = document.getElementById('pk-password-gate');
+        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+        const titleText = (window.i18n ? window.i18n.t('passwordProtectedTitle') : '') || 'Password Protected';
+        const promptText = passwordConfig.hint || (window.i18n ? window.i18n.t('passwordPrompt') : '') || 'Please enter the password to access this live event.';
+        const placeholderText = (window.i18n ? window.i18n.t('passwordPlaceholder') : '') || 'Enter password...';
+        const unlockBtnText = (window.i18n ? window.i18n.t('passwordUnlockBtn') : '') || 'Unlock';
+        const incorrectText = (window.i18n ? window.i18n.t('passwordIncorrect') : '') || 'Incorrect password. Please try again.';
+
+        const gateEl = document.createElement('div');
+        gateEl.className = 'pk-password-gate';
+        gateEl.id = 'pk-password-gate';
+        gateEl.innerHTML = `
+          <div class="pk-password-card">
+            <div class="pk-password-icon-wrapper">
+              <span>🔒</span>
+            </div>
+            <h2 class="pk-password-title">${titleText}</h2>
+            <p class="pk-password-prompt">${promptText}</p>
+            <form class="pk-password-form" id="pk-password-form">
+              <div class="pk-password-input-group">
+                <input type="password" id="pk-password-gate-input" class="pk-password-input" placeholder="${placeholderText}" autofocus autocomplete="current-password">
+                <button type="button" id="pk-password-gate-eye" class="pk-password-eye-btn" title="Show/Hide Password" aria-label="Toggle password visibility">👁️</button>
+              </div>
+              <div class="pk-password-error-msg" id="pk-password-error">${incorrectText}</div>
+              <button type="submit" class="btn btn-primary pk-password-submit-btn">
+                <span>${unlockBtnText}</span>
+              </button>
+            </form>
+          </div>
+        `;
+
+        document.body.appendChild(gateEl);
+
+        const form = gateEl.querySelector('#pk-password-form');
+        const input = gateEl.querySelector('#pk-password-gate-input');
+        const eyeBtn = gateEl.querySelector('#pk-password-gate-eye');
+        const errorEl = gateEl.querySelector('#pk-password-error');
+
+        setTimeout(() => {
+          if (input) input.focus();
+        }, 100);
+
+        if (eyeBtn && input) {
+          eyeBtn.addEventListener('click', () => {
+            const isPwd = input.type === 'password';
+            input.type = isPwd ? 'text' : 'password';
+            eyeBtn.textContent = isPwd ? '🔒' : '👁️';
+          });
+        }
+
+        if (input) {
+          input.addEventListener('input', () => {
+            input.classList.remove('pk-input-error');
+            if (errorEl) errorEl.classList.remove('visible');
+          });
+        }
+
+        if (form) {
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pwd = input ? input.value : '';
+            const isValid = await verifyEventPassword(pwd, passwordConfig.hash);
+            if (isValid) {
+              try {
+                sessionStorage.setItem('pk_unlocked_event_' + eventId, '1');
+              } catch (e) {}
+              gateEl.classList.add('pk-unlocked');
+              setTimeout(() => {
+                if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+              }, 350);
+              resolve();
+            } else {
+              if (input) {
+                input.classList.add('pk-input-error');
+                input.focus();
+                input.select();
+              }
+              if (errorEl) errorEl.classList.add('visible');
+            }
+          });
+        }
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initStandaloneEventPlayer);
+    } else {
+      initStandaloneEventPlayer();
+    }
+  </script>
+</body>
+</html>

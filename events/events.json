@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "totalEvents": 4,
+  "totalEvents": 5,
   "events": [
     {
       "id": "AKL_15",
@@ -15,7 +15,7 @@
     {
       "id": "AKL_16",
       "title": "AKL #16",
-      "date": "13.11.2020",
+      "date": "10.11.2020",
       "location": "Online / Zoom",
       "talkCount": 10,
       "slideCount": 200,
@@ -41,6 +41,16 @@
       "slideCount": 20,
       "thumbnail": "events/SAMPLE_TALK/media/SAMPLE_TALK/01/01.png",
       "dataPath": "events/SAMPLE_TALK/data/archive.json"
+    },
+    {
+      "id": "test-pwd-event",
+      "title": "Test Password Event",
+      "date": "",
+      "location": "",
+      "talkCount": 0,
+      "slideCount": 0,
+      "thumbnail": "",
+      "dataPath": "events/test-pwd-event/data/archive.json"
     }
   ]
 }

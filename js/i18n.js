@@ -43,6 +43,7 @@
       noAudio: 'No Audio',
       playTalk: 'Play Talk',
       playTalkTooltip: 'Play recorded talk',
+      featuredTalk: 'Featured Talk',
       noTalksFound: 'No talks found',
       noTalksDesc: 'Try adjusting your search terms or clearing the active filters.',
       showAllTalks: 'Show All Talks',
@@ -88,6 +89,7 @@
       shortcutEnd: 'Jump to End (Final Slide)',
       shortcutFullscreen: 'Toggle Fullscreen',
       shortcutMute: 'Toggle Mute / Audio',
+      shortcutControls: 'Toggle Controls',
       shortcutNotes: 'Toggle Speaker Notes',
       shortcutShortcuts: 'Toggle Keyboard Shortcuts',
       shortcutClose: 'Close Modal / Exit to Catalog',
@@ -97,6 +99,8 @@
       about: 'About',
       readMore: '... more',
       showLess: '↑ Less',
+      collapse: 'Collapse',
+      expand: 'Expand',
       shuffle: 'Shuffle',
       shuffleTooltip: 'Shuffle talks in random order',
       legalNotice: 'Legal Notice',
@@ -104,7 +108,30 @@
       pages: 'Pages',
       closePage: 'Close Page',
       contactInfo: 'Contact Information',
-      allRightsReserved: 'All rights reserved.'
+      allRightsReserved: 'All rights reserved.',
+      passwordProtectedTitle: 'Password Protected',
+      passwordPrompt: 'Please enter the password to access this archive.',
+      passwordPlaceholder: 'Enter password...',
+      passwordUnlockBtn: 'Unlock',
+      passwordIncorrect: 'Incorrect password. Please try again.',
+      contact: 'Contact',
+      contactForm: 'Contact Form',
+      contactUs: 'Contact Us',
+      contactName: 'Name',
+      contactEmail: 'Email Address',
+      contactPhone: 'Phone Number',
+      contactTopic: 'Topic',
+      contactSubject: 'Subject',
+      contactMessage: 'Message',
+      contactSelectTopic: '-- Select a topic --',
+      contactSend: 'Send Message',
+      contactSending: 'Sending...',
+      contactSentTitle: 'Message Sent!',
+      contactSentDesc: 'Thank you for reaching out. We will get back to you as soon as possible.',
+      contactSendAnother: 'Send another message',
+      contactError: 'An error occurred while sending your message. Please try again.',
+      contactRequired: 'Required',
+      contactOptional: 'Optional'
     },
     de: {
       home: 'Start',
@@ -141,7 +168,8 @@
       slideCount: '{count} Folien',
       noAudio: 'Ohne Audio',
       playTalk: 'Vortrag abspielen',
-      playTalkTooltip: 'Aufgenommenen Vortrag abspielen',
+      playTalkTooltip: 'Vortrag mit Ton und Folien ansehen',
+      featuredTalk: 'Spotlight-Vortrag',
       noTalksFound: 'Keine Vorträge gefunden',
       noTalksDesc: 'Versuche einen anderen Suchbegriff oder setze die Filter zurück.',
       showAllTalks: 'Alle Vorträge anzeigen',
@@ -187,6 +215,7 @@
       shortcutEnd: 'Zum Ende springen (Letzte Folie)',
       shortcutFullscreen: 'Vollbild umschalten',
       shortcutMute: 'Ton stummschalten / aktivieren',
+      shortcutControls: 'Bedienelemente ein-/ausblenden',
       shortcutNotes: 'Sprechernotizen umschalten',
       shortcutShortcuts: 'Tastaturkürzel anzeigen',
       shortcutClose: 'Schließen / Zurück zum Archiv',
@@ -199,6 +228,8 @@
       about: 'Über das Archiv',
       readMore: '... mehr',
       showLess: '↑ Weniger',
+      collapse: 'Einklappen',
+      expand: 'Ausklappen',
       shuffle: 'Mischen',
       shuffleTooltip: 'Vorträge in zufälliger Reihenfolge anzeigen',
       legalNotice: 'Impressum',
@@ -206,7 +237,30 @@
       pages: 'Seiten',
       closePage: 'Seite schließen',
       contactInfo: 'Kontaktinformationen',
-      allRightsReserved: 'Alle Rechte vorbehalten.'
+      allRightsReserved: 'Alle Rechte vorbehalten.',
+      passwordProtectedTitle: 'Passwortgeschützt',
+      passwordPrompt: 'Bitte geben Sie das Passwort ein, um auf dieses Archiv zuzugreifen.',
+      passwordPlaceholder: 'Passwort eingeben...',
+      passwordUnlockBtn: 'Entsperren',
+      passwordIncorrect: 'Falsches Passwort. Bitte versuchen Sie es erneut.',
+      contact: 'Kontakt',
+      contactForm: 'Kontaktformular',
+      contactUs: 'Kontaktieren Sie uns',
+      contactName: 'Name',
+      contactEmail: 'E-Mail-Adresse',
+      contactPhone: 'Telefonnummer',
+      contactTopic: 'Thema',
+      contactSubject: 'Betreff',
+      contactMessage: 'Ihre Nachricht',
+      contactSelectTopic: '-- Bitte Thema auswählen --',
+      contactSend: 'Nachricht senden',
+      contactSending: 'Wird gesendet...',
+      contactSentTitle: 'Nachricht gesendet!',
+      contactSentDesc: 'Vielen Dank für Ihre Nachricht. Wir werden uns schnellstmöglich bei Ihnen melden.',
+      contactSendAnother: 'Weitere Nachricht senden',
+      contactError: 'Beim Senden Ihrer Nachricht ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.',
+      contactRequired: 'Erforderlich',
+      contactOptional: 'Optional'
     },
     fr: {
       home: 'Accueil',
@@ -244,6 +298,7 @@
       noAudio: 'Sans audio',
       playTalk: 'Lancer la présentation',
       playTalkTooltip: 'Lancer la présentation enregistrée',
+      featuredTalk: 'Présentation à la Une',
       noTalksFound: 'Aucune présentation trouvée',
       noTalksDesc: 'Modifiez vos termes de recherche ou réinitialisez les filtres.',
       showAllTalks: 'Afficher toutes les présentations',
@@ -289,6 +344,7 @@
       shortcutEnd: 'Aller à la fin (Dernière diapo)',
       shortcutFullscreen: 'Basculer en plein écran',
       shortcutMute: 'Couper / Réactiver le son',
+      shortcutControls: 'Afficher / masquer les commandes',
       shortcutNotes: 'Afficher les notes',
       shortcutShortcuts: 'Afficher les raccourcis',
       shortcutClose: 'Fermer / Retour aux archives',
@@ -301,6 +357,8 @@
       about: 'À propos',
       readMore: '... en savoir plus',
       showLess: '↑ Moins',
+      collapse: 'Réduire',
+      expand: 'Développer',
       shuffle: 'Mélanger',
       shuffleTooltip: 'Mélanger les présentations dans un ordre aléatoire',
       legalNotice: 'Mentions légales',
@@ -308,7 +366,30 @@
       pages: 'Pages',
       closePage: 'Fermer la page',
       contactInfo: 'Coordonnées',
-      allRightsReserved: 'Tous droits réservés.'
+      allRightsReserved: 'Tous droits réservés.',
+      passwordProtectedTitle: 'Protégé par mot de passe',
+      passwordPrompt: 'Veuillez entrer le mot de passe pour accéder à cette archive.',
+      passwordPlaceholder: 'Entrez le mot de passe...',
+      passwordUnlockBtn: 'Déverrouiller',
+      passwordIncorrect: 'Mot de passe incorrect. Veuillez réessayer.',
+      contact: 'Contact',
+      contactForm: 'Formulaire de contact',
+      contactUs: 'Contactez-nous',
+      contactName: 'Nom',
+      contactEmail: 'Adresse e-mail',
+      contactPhone: 'Numéro de téléphone',
+      contactTopic: 'Sujet',
+      contactSubject: 'Objet',
+      contactMessage: 'Votre message',
+      contactSelectTopic: '-- Veuillez choisir un sujet --',
+      contactSend: 'Envoyer le message',
+      contactSending: 'Envoi en cours...',
+      contactSentTitle: 'Message envoyé !',
+      contactSentDesc: 'Merci pour votre message. Nous vous répondrons dans les plus brefs délais.',
+      contactSendAnother: 'Envoyer un autre message',
+      contactError: 'Une erreur s\'est produite lors de l\'envoi de votre message. Veuillez réessayer.',
+      contactRequired: 'Obligatoire',
+      contactOptional: 'Facultatif'
     },
     es: {
       home: 'Inicio',
@@ -346,6 +427,7 @@
       noAudio: 'Sin audio',
       playTalk: 'Reproducir charla',
       playTalkTooltip: 'Reproducir charla grabada',
+      featuredTalk: 'Presentación Destacada',
       noTalksFound: 'No se encontraron charlas',
       noTalksDesc: 'Prueba con otros términos de búsqueda o restablece los filtros.',
       showAllTalks: 'Mostrar todas las charlas',
@@ -391,6 +473,7 @@
       shortcutEnd: 'Ir al final (Última diapo)',
       shortcutFullscreen: 'Alternar pantalla completa',
       shortcutMute: 'Silenciar / Activar sonido',
+      shortcutControls: 'Mostrar / ocultar controles',
       shortcutNotes: 'Alternar notas del orador',
       shortcutShortcuts: 'Alternar atajos de teclado',
       shortcutClose: 'Cerrar / Volver al catálogo',
@@ -403,6 +486,8 @@
       about: 'Acerca de',
       readMore: '... más',
       showLess: '↑ Menos',
+      collapse: 'Plegar',
+      expand: 'Desplegar',
       shuffle: 'Aleatorio',
       shuffleTooltip: 'Mezclar charlas en orden aleatorio',
       legalNotice: 'Aviso legal',
@@ -410,7 +495,30 @@
       pages: 'Páginas',
       closePage: 'Cerrar página',
       contactInfo: 'Información de contacto',
-      allRightsReserved: 'Todos los derechos reservados.'
+      allRightsReserved: 'Todos los derechos reservados.',
+      passwordProtectedTitle: 'Protegido con contraseña',
+      passwordPrompt: 'Por favor, introduzca la contraseña para acceder a este archivo.',
+      passwordPlaceholder: 'Introducir contraseña...',
+      passwordUnlockBtn: 'Desbloquear',
+      passwordIncorrect: 'Contraseña incorrecta. Por favor, inténtelo de nuevo.',
+      contact: 'Contacto',
+      contactForm: 'Formulario de contacto',
+      contactUs: 'Contáctanos',
+      contactName: 'Nombre',
+      contactEmail: 'Correo electrónico',
+      contactPhone: 'Número de teléfono',
+      contactTopic: 'Tema',
+      contactSubject: 'Asunto',
+      contactMessage: 'Tu mensaje',
+      contactSelectTopic: '-- Seleccione un tema --',
+      contactSend: 'Enviar mensaje',
+      contactSending: 'Enviando...',
+      contactSentTitle: '¡Mensaje enviado!',
+      contactSentDesc: 'Gracias por contactarnos. Nos pondremos en contacto contigo lo antes posible.',
+      contactSendAnother: 'Enviar otro mensaje',
+      contactError: 'Ocurrió un error al enviar tu mensaje. Por favor intenta de nuevo.',
+      contactRequired: 'Obligatorio',
+      contactOptional: 'Opcional'
     }
   };
 
@@ -591,28 +699,34 @@
 
       // Update shortcuts button accesskey span
       const shortcutsBtn = document.getElementById('btn-shortcuts-help');
-      if (shortcutsBtn) {
-        const label = this.t('keyboardShortcuts');
-        shortcutsBtn.title = this.t('shortcutsTooltip');
-        shortcutsBtn.innerHTML = `
-          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-            <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"></path>
-          </svg>
-          <span class="btn-label"><span class="accesskey">${label.charAt(0)}</span>${label.slice(1)}</span>
-        `;
+      const playerShortcutsBtn = document.getElementById('player-btn-shortcuts');
+      const label = this.t('keyboardShortcuts');
+
+      let formattedHtml = '';
+      if (label.toLowerCase().startsWith('k')) {
+        formattedHtml = `<span class="accesskey">${label.charAt(0)}</span>${label.slice(1)}`;
+      } else {
+        formattedHtml = `${label} (<span class="accesskey">k</span>)`;
       }
 
-      const playerShortcutsBtn = document.getElementById('player-btn-shortcuts');
+      if (shortcutsBtn) {
+        shortcutsBtn.title = this.t('shortcutsTooltip');
+        shortcutsBtn.setAttribute('aria-label', this.t('shortcutsTooltip'));
+        const labelSpan = shortcutsBtn.querySelector('.btn-label');
+        if (labelSpan) {
+          labelSpan.innerHTML = formattedHtml;
+        }
+      }
+
       if (playerShortcutsBtn) {
-        const label = this.t('keyboardShortcuts');
         playerShortcutsBtn.title = this.t('shortcutsTooltip');
+        playerShortcutsBtn.setAttribute('aria-label', this.t('shortcutsTooltip'));
         playerShortcutsBtn.innerHTML = `
           <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="2" y="4" width="20" height="16" rx="2"></rect>
             <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"></path>
           </svg>
-          <span class="btn-text"><span class="accesskey">${label.charAt(0)}</span>${label.slice(1)}</span>
+          <span class="btn-text">${formattedHtml}</span>
         `;
       }
     }

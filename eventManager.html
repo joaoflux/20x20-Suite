@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PechaKucha Live Event Manager</title>
+  
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- PK-Tools Styles -->
+  <link rel="stylesheet" href="css/styles.css?v=126">
+  <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+  <!-- Universal Tools Suite Styling Controller -->
+  <script src="js/tools-styling.js?v=106"></script>
+  <!-- Events Data -->
+  <script src="events/events-data.js?v=126"></script>
+
+  <script>
+    (function() {
+      try {
+        const scope = localStorage.getItem('pk_event_mgr_styling_scope') || localStorage.getItem('pk_global_styling_scope') || 'all';
+        const scheme = (scope === 'current' ? localStorage.getItem('pk_event_mgr_color_scheme') : null) || 
+                       localStorage.getItem('pk_global_color_scheme') || 
+                       localStorage.getItem('pk_manager_color_scheme') || 'red';
+        const style = (scope === 'current' ? localStorage.getItem('pk_event_mgr_theme_style') : null) || 
+                      localStorage.getItem('pk_global_theme_style') || 
+                      localStorage.getItem('pk_manager_theme_style') || 'standard';
+        const mode = (scope === 'current' ? localStorage.getItem('pk_event_mgr_theme_mode') : null) || 
+                     localStorage.getItem('pk_global_theme_mode') || 
+                     localStorage.getItem('pk_manager_theme_mode') || 'dark';
+        const resolved = (mode === 'auto')
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        const effective = (style === 'retro') ? `retro-${scheme}` : scheme;
+        document.documentElement.setAttribute('data-theme', effective);
+        document.documentElement.setAttribute('data-theme-style', style);
+        document.documentElement.setAttribute('data-color', scheme);
+        document.documentElement.setAttribute('data-mode', resolved);
+        document.documentElement.setAttribute('data-theme-mode', mode);
+        if (resolved === 'light') {
+          document.documentElement.classList.add('theme-light');
+        } else {
+          document.documentElement.classList.add('theme-dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <style>
+    .manager-container {
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 32px 24px 80px;
+    }
+
+    .break-row-card {
+      background: rgba(230, 57, 70, 0.08);
+      border: 1px dashed rgba(230, 57, 70, 0.4);
+      border-radius: var(--radius-md);
+      padding: 16px 20px;
+      margin: 14px 0;
+      transition: all var(--transition-fast);
+    }
+
+    .break-row-card:hover {
+      border-color: var(--primary);
+      background: rgba(230, 57, 70, 0.12);
+    }
+
+    /* Sticky Bottom Action Footer (Matches Site Manager) */
+    .importer-footer {
+      position: sticky;
+      bottom: 0;
+      margin: 32px -24px -80px;
+      padding: 16px 24px;
+      background: var(--bg-surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme-style="retro"] .importer-footer,
+    [data-theme^="retro"] .importer-footer {
+      border-top: 2px solid var(--border-medium) !important;
+      box-shadow: 0 -4px 0px rgba(0, 0, 0, 0.8) !important;
+    }
+  </style>
+</head>
+<body class="theme-dark">
+
+  <!-- Top App Navigation Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="logo-area" id="nav-home" role="button" tabindex="0" title="PechaKucha Tools - Return to Event List">
+        <div class="logo-badge">20×20</div>
+        <div class="logo-text">
+          <span class="brand-title">PechaKucha Tools</span>
+        </div>
+      </div>
+
+      <nav class="header-actions" aria-label="Tools Navigation">
+        <a href="index.html" class="btn btn-ghost btn-sm" title="Tools Hub">
+          <span>🏠 Hub</span>
+        </a>
+        <a href="talkEditor.html" class="btn btn-ghost btn-sm" title="Talk Editor">
+          <span>🎙️ Talk Editor</span>
+        </a>
+        <a href="eventManager.html" class="btn btn-ghost btn-sm active" aria-current="page" title="Live Event Manager">
+          <span>🎤 Event Manager</span>
+        </a>
+        <a href="manager.html" class="btn btn-ghost btn-sm" title="Standalone Sites Manager">
+          <span>🗂️ Site Manager</span>
+        </a>
+        <a href="importer.html" class="btn btn-ghost btn-sm" title="Legacy Archive Importer">
+          <span>📥 Legacy Importer</span>
+        </a>
+        <button id="btn-tools-styling" class="btn btn-ghost btn-sm" data-action="open-styling" title="Styling &amp; Color Scheme">
+          <span>🎨 Styling</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="manager-container">
+
+    <!-- ========================================== -->
+    <!-- SCREEN 1: EVENTS OVERVIEW & LAUNCHER      -->
+    <!-- ========================================== -->
+    <section id="screen-events-list">
+
+      <!-- Filter / Search Row -->
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap;">
+        <div class="search-box" style="flex: 1; max-width: 450px;">
+          <svg class="icon search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="input-search-events" placeholder="Search events, venues, or speakers..." aria-label="Search events">
+          <button id="search-clear-btn" class="search-clear-btn hidden" aria-label="Clear search">×</button>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center;">
+          <span id="events-count-pill" class="event-tag-badge">0 Events Found</span>
+          <button id="btn-refresh-events" class="btn btn-secondary btn-sm" title="Refresh events list">
+            <span>🔄 Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Events Cards Grid -->
+      <div id="events-grid" class="events-grid">
+        <div class="event-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
+          <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
+          <p style="color: var(--text-secondary);">Loading live events...</p>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="events-empty-state" class="empty-state hidden">
+        <div class="empty-icon">🎤</div>
+        <h3>No events found</h3>
+        <p>No matching events found in the database. Clear search or check your events directory.</p>
+        <button id="btn-empty-reset" class="btn btn-primary">Reset Filter</button>
+      </div>
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 2: EVENT EDITOR WORKSPACE          -->
+    <!-- ========================================== -->
+    <section id="screen-event-editor" class="hidden">
+      
+      <!-- Top Event Settings Section (Prominent Tab Navigation) -->
+      <div class="archive-settings-wrapper">
+        
+        <!-- Big Prominent Tab Navigation Bar with Toggle Indicators -->
+        <div class="settings-tabs-bar" id="event-settings-tabs-bar">
+          <button type="button" class="settings-tab-btn active" data-tab="tab-settings-identity" aria-expanded="true" title="Active section — Click to collapse settings panel">
+            <span>Identity &amp; Info</span>
+            <svg class="tab-indicator-icon indicator-up" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="18 15 12 9 6 15"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-ux" aria-expanded="false" title="Switch to UX section and expand">
+            <span>UX &amp; Backdrop</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-publish" aria-expanded="false" title="Switch to Publish section and expand">
+            <span>Publish</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Settings Content Card -->
+        <div class="archive-settings-card" id="event-settings-card">
+          
+          <!-- Tab Pane 1: Identity & Info -->
+          <div id="tab-settings-identity" class="settings-tab-pane">
+            <div class="settings-grid-2col">
+              <div class="form-group">
+                <label for="editor-event-title">Event Title <span class="label-hint">(Stage Header &amp; Window Title)</span></label>
+                <input type="text" id="editor-event-title" class="form-input" placeholder="e.g. AKL #15">
+              </div>
+
+              <div class="form-group">
+                <label for="editor-event-slug">Event Slug / ID <span class="label-hint">(Read-only identifier)</span></label>
+                <input type="text" id="editor-event-slug" class="form-input" placeholder="e.g. AKL_15" readonly style="background: var(--bg-surface-elevated); font-family: var(--font-mono);">
+              </div>
+            </div>
+
+            <div class="settings-grid-2col" style="margin-top: 16px;">
+              <div class="form-group">
+                <label for="editor-event-location">Location / Venue</label>
+                <input type="text" id="editor-event-location" class="form-input" placeholder="e.g. Auckland Town Hall">
+              </div>
+
+              <div class="form-group">
+                <label for="editor-event-date">Event Date</label>
+                <input type="text" id="editor-event-date" class="form-input" placeholder="e.g. 09.10.2020">
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 16px;">
+              <label for="editor-event-desc">Event Description</label>
+              <textarea id="editor-event-desc" class="form-input" rows="2" placeholder="e.g. PechaKucha Night Auckland Volume 15." style="resize: vertical; font-family: inherit; font-size: 13.5px;"></textarea>
+            </div>
+
+            <!-- Welcome & End Screens Configuration -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-subtle);">
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px 20px;">
+                <h4 style="margin: 0 0 12px 0; font-size: 14px; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <span>🎬 Welcome Screen</span>
+                </h4>
+                <div class="form-group" style="margin-bottom: 10px;">
+                  <label for="editor-welcome-title" style="font-size: 12px;">Opening Title</label>
+                  <input type="text" id="editor-welcome-title" class="form-input" placeholder="e.g. AKL #15" style="font-size: 13px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="editor-welcome-message" style="font-size: 12px;">Welcome Message</label>
+                  <textarea id="editor-welcome-message" class="form-input" rows="3" placeholder="e.g. Welcome to PechaKucha Night! Presentations will begin shortly." style="font-size: 12.5px; resize: vertical;"></textarea>
+                </div>
+              </div>
+
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px 20px;">
+                <h4 style="margin: 0 0 12px 0; font-size: 14px; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <span>🏁 End Screen</span>
+                </h4>
+                <div class="form-group" style="margin-bottom: 10px;">
+                  <label for="editor-end-title" style="font-size: 12px;">Closing Title</label>
+                  <input type="text" id="editor-end-title" class="form-input" placeholder="e.g. AKL #15 Concluded" style="font-size: 13px;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="editor-end-message" style="font-size: 12px;">Goodbye Message</label>
+                  <textarea id="editor-end-message" class="form-input" rows="3" placeholder="e.g. Thank you for joining us tonight! See you next time." style="font-size: 12.5px; resize: vertical;"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab Pane 2: UX & Backdrop -->
+          <div id="tab-settings-ux" class="settings-tab-pane hidden">
+            
+            <!-- 1. Theme Style -->
+            <div class="form-group">
+              <label>Theme Style <span class="label-hint">(Choose between modern design or authentic 80s CRT retro style)</span></label>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 6px;">
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-theme-style" value="standard" checked>
+                  <div class="theme-style-card" data-style-val="standard">
+                    <div style="font-size: 32px; line-height: 1;">✨</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Standard Theme</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Modern, sleek, and high contrast presentation stage.</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="theme-style-option">
+                  <input type="radio" name="editor-theme-style" value="retro">
+                  <div class="theme-style-card" data-style-val="retro">
+                    <div style="font-size: 32px; line-height: 1;">📺</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 12px; color: var(--text-primary); margin-bottom: 4px; font-family: 'Press Start 2P', monospace;">Retro 80s Theme</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4; font-family: 'JetBrains Mono', monospace;">Phosphor CRT look, pixel typography &amp; vintage accents.</div>
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- 2. Color Scheme with Default Mode Dropdown in Top Right -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                <label style="margin: 0;">Color Scheme <span class="label-hint">(Accent colors on stage indicators, timers &amp; buttons)</span></label>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <label for="editor-theme-mode" style="margin: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary);">Default Mode:</label>
+                  <select id="editor-theme-mode" name="editor-theme-mode" class="form-input" style="width: auto; min-width: 150px; padding: 4px 10px; font-size: 13px; height: 32px;">
+                    <option value="dark" selected>🌙 Dark Mode</option>
+                    <option value="light">☀️ Light Mode</option>
+                    <option value="auto">🔄 Auto (System)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="color-scheme-picker" id="color-scheme-picker" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="red" checked><div class="color-scheme-card"><span class="color-swatch" style="background: #e63946;"></span><div class="color-scheme-info"><span class="color-scheme-name">Red</span><span class="color-scheme-sub">Classic PK</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="blue"><div class="color-scheme-card"><span class="color-swatch" style="background: #2563eb;"></span><div class="color-scheme-info"><span class="color-scheme-name">Blue</span><span class="color-scheme-sub">Cobalt Ocean</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="emerald"><div class="color-scheme-card"><span class="color-swatch" style="background: #00d68f;"></span><div class="color-scheme-info"><span class="color-scheme-name">Emerald</span><span class="color-scheme-sub">Vibrant Green</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="amber"><div class="color-scheme-card"><span class="color-swatch" style="background: #ffb000;"></span><div class="color-scheme-info"><span class="color-scheme-name">Amber</span><span class="color-scheme-sub">Warm Gold</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="purple"><div class="color-scheme-card"><span class="color-swatch" style="background: #8b5cf6;"></span><div class="color-scheme-info"><span class="color-scheme-name">Purple</span><span class="color-scheme-sub">Modern Violet</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="slate"><div class="color-scheme-card"><span class="color-swatch" style="background: #64748b;"></span><div class="color-scheme-info"><span class="color-scheme-name">Slate</span><span class="color-scheme-sub">Silver Gray</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="cyan"><div class="color-scheme-card"><span class="color-swatch" style="background: #00bcd4;"></span><div class="color-scheme-info"><span class="color-scheme-name">Cyan</span><span class="color-scheme-sub">Sky Glow</span></div></div></label>
+                <label class="color-scheme-option"><input type="radio" name="editor-color-scheme" value="orange"><div class="color-scheme-card"><span class="color-swatch" style="background: #f97316;"></span><div class="color-scheme-info"><span class="color-scheme-name">Orange</span><span class="color-scheme-sub">Solar Flare</span></div></div></label>
+              </div>
+            </div>
+
+            <!-- 3. Stage Background Image Upload -->
+            <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
+              <label>Custom Stage Backdrop Image <span class="label-hint">(Used as backdrop on Welcome, End, and Break screens)</span></label>
+              
+              <!-- Upload Zone (shown when no image selected) -->
+              <div id="bg-upload-zone" class="bg-upload-zone" style="margin-top: 8px;">
+                <input type="file" id="editor-bg-image-file" accept="image/*" style="display: none;">
+                <div style="font-size: 32px; margin-bottom: 8px;">🖼️</div>
+                <div style="font-weight: 700; font-size: 14px; color: var(--text-primary); margin-bottom: 4px;">Click to Upload Stage Backdrop Image</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Supports PNG, JPG, WebP. Recommended resolution: 1920×1080 (16:9).</div>
+              </div>
+
+              <!-- Upload Preview Box (shown when image is set) -->
+              <div id="bg-preview-box" class="bg-upload-preview-box hidden" style="margin-top: 8px;">
+                <img id="bg-preview-img" src="" alt="Stage Backdrop Preview" class="bg-upload-thumb">
+                <div class="bg-upload-info">
+                  <div style="font-weight: 700; font-size: 14px; color: var(--text-primary); margin-bottom: 4px;" id="bg-file-name">custom_backdrop.jpg</div>
+                  <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">Applied with auto-darkened contrast overlay for optimal stage legibility.</div>
+                  <div style="display: flex; gap: 8px;">
+                    <button type="button" id="btn-change-bg-image" class="btn btn-secondary btn-sm">Change Image</button>
+                    <button type="button" id="btn-remove-bg-image" class="btn btn-ghost btn-sm" style="color: #f87171;">Remove Backdrop</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Default Event Language -->
+            <div class="form-group" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-subtle);">
+              <label for="editor-event-lang">Default Language <span class="label-hint">(Primary spoken language for presentations in this event)</span></label>
+              <select id="editor-event-lang" class="form-input" style="max-width: 240px; margin-top: 6px;">
+                <option value="en" selected>🇬🇧 English</option>
+                <option value="de">🇩🇪 Deutsch</option>
+                <option value="fr">🇫🇷 Français</option>
+                <option value="es">🇪🇸 Español</option>
+                <option value="it">🇮🇹 Italiano</option>
+                <option value="ja">🇯🇵 日本語 (Japanese)</option>
+              </select>
+            </div>
+
+          </div>
+
+          <!-- Tab Pane 3: Publish -->
+          <div id="tab-settings-publish" class="settings-tab-pane hidden">
+            
+            <!-- 1. Local Target & Statistics -->
+            <div class="settings-grid-2col" style="margin-bottom: 24px;">
+              <div class="form-group">
+                <label>Target Location (Local)</label>
+                <div id="editor-slug-path" class="form-readonly-val" style="font-family: var(--font-mono); font-size: 13px;">
+                  events/...
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Event Stats &amp; Estimated Size</label>
+                <div id="editor-stats-summary" class="form-readonly-val" style="font-weight: 600; color: var(--text-primary);">
+                  0 Talks • 0 Slides
+                </div>
+                <div id="editor-size-summary" style="font-size: 12px; color: var(--text-secondary); margin-top: 6px;">
+                  📦 Estimated size: ~0 MB
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Remote Target Location & Credentials -->
+            <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 24px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 10px;">
+                <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <span>🌐 Remote Target &amp; Connection</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <label for="publish-protocol" style="font-size: 12px; font-weight: 600; color: var(--text-muted);">Protocol:</label>
+                  <select id="publish-protocol" class="form-input" style="padding: 5px 12px; font-size: 12.5px; height: auto; border-radius: var(--radius-sm); background: var(--bg-surface);">
+                    <option value="sftp" selected>SFTP (SSH - Port 22)</option>
+                    <option value="ftp">FTP (Standard - Port 21)</option>
+                    <option value="ftps">FTPS (SSL/TLS - Port 21/990)</option>
+                    <option value="github">GitHub Pages / Git Remote</option>
+                    <option value="local">Local Directory / USB Drive</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Server Host & Port -->
+              <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px;">
+                <div class="form-group" style="margin: 0;">
+                  <label for="publish-sftp-host">Server Address / Host <span class="label-hint">(Domain or IP)</span></label>
+                  <input type="text" id="publish-sftp-host" class="form-input" placeholder="e.g. sftp.yourserver.com or 192.168.1.100">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                  <label for="publish-sftp-port">Port</label>
+                  <input type="number" id="publish-sftp-port" class="form-input" placeholder="22" value="22">
+                </div>
+              </div>
+
+              <!-- Remote Target Directory -->
+              <div class="form-group" style="margin-bottom: 16px;">
+                <label for="publish-remote-path">Target Location (Remote Directory Path)</label>
+                <input type="text" id="publish-remote-path" class="form-input" placeholder="/var/www/html/events/akl_15/">
+                <span class="form-help">Destination folder on the remote server where the event player bundle will be deployed.</span>
+              </div>
+
+              <!-- Username & Password -->
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+                <div class="form-group" style="margin: 0;">
+                  <label for="publish-sftp-user">Username</label>
+                  <input type="text" id="publish-sftp-user" class="form-input" placeholder="e.g. webmaster or deploy">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                  <label for="publish-sftp-password">Password / Token</label>
+                  <input type="password" id="publish-sftp-password" class="form-input" placeholder="••••••••••••">
+                </div>
+              </div>
+
+              <!-- SSH Key Path (Optional) -->
+              <div class="form-group" style="margin-bottom: 16px;">
+                <label for="publish-sftp-key">SSH Private Key Path <span class="label-hint">(Optional for SFTP key-based auth)</span></label>
+                <input type="text" id="publish-sftp-key" class="form-input" placeholder="~/.ssh/id_rsa or ~/.ssh/id_ed25519">
+              </div>
+
+              <!-- Public Web URL -->
+              <div class="form-group" style="margin: 0;">
+                <label for="publish-public-url">Public Web URL <span class="label-hint">(Optional, for opening live event player after sync)</span></label>
+                <input type="url" id="publish-public-url" class="form-input" placeholder="https://events.yourdomain.org/akl_15/">
+              </div>
+            </div>
+
+            <!-- 3. Publish Options -->
+            <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 24px;">
+              <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+                <span>⚙️ Publish Options</span>
+              </div>
+
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+                
+                <!-- 1. Sync Mode -->
+                <div style="background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); padding: 14px 16px;">
+                  <label style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 10px;">
+                    1. Sync Mode
+                  </label>
+                  <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                      <input type="radio" name="publish-sync-mode" id="publish-mode-incremental" value="incremental" checked style="margin-top: 3px; accent-color: var(--primary);">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Incremental Sync</span>
+                        <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Only transfers new and modified files (fastest).</p>
+                      </div>
+                    </label>
+                    <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                      <input type="radio" name="publish-sync-mode" id="publish-mode-replace" value="replace_all" style="margin-top: 3px; accent-color: var(--primary);">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Always Replace Remote</span>
+                        <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Forces full re-upload of all assets.</p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- 2. Clean Mirror -->
+                <div style="background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); padding: 14px 16px;">
+                  <label style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 10px;">
+                    2. Clean Mirror (Delete Remote)
+                  </label>
+                  <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                      <input type="radio" name="publish-clean-mirror" id="publish-mirror-no" value="no" checked style="margin-top: 3px; accent-color: var(--primary);">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">No (Safe Mode)</span>
+                        <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Preserves all existing remote files.</p>
+                      </div>
+                    </label>
+                    <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                      <input type="radio" name="publish-clean-mirror" id="publish-mirror-yes" value="yes" style="margin-top: 3px; accent-color: var(--primary);">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Yes (Clean Mirror)</span>
+                        <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Deletes remote files no longer in local event bundle.</p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- 3. Include Scope -->
+                <div style="background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); padding: 14px 16px;">
+                  <label style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 10px;">
+                    3. Include Scope
+                  </label>
+                  <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                      <input type="checkbox" id="publish-inc-app" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Application</span>
+                        <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(eventPlayer.html, CSS, JS)</span>
+                      </div>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                      <input type="checkbox" id="publish-inc-data" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Data &amp; Lineup</span>
+                        <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(manifest, talk info, breaks)</span>
+                      </div>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                      <input type="checkbox" id="publish-inc-media" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                      <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Slide Images</span>
+                        <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(presentation slides &amp; backdrop)</span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Notice Box -->
+              <div id="publish-sanity-notice" style="margin-top: 16px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 12px; background: var(--primary-glow); border: 1px solid var(--border-medium); color: var(--text-primary); display: flex; align-items: flex-start; gap: 8px;">
+                <span>ℹ️</span>
+                <div id="publish-sanity-notice-text">
+                  <strong>Full Event Deployment:</strong> Stage Player, Event Schedule, and Presentation Slides will be synced to remote server.
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Access & Password Protection -->
+            <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 24px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+                <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <span>🔒 Access &amp; Password Protection</span>
+                </div>
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary);">
+                  <input type="checkbox" id="publish-enable-password" style="accent-color: var(--primary); width: 16px; height: 16px;">
+                  <span>Require Password to Access Live Event Player</span>
+                </label>
+              </div>
+
+              <div id="publish-password-fields-container" class="hidden" style="transition: all 0.2s ease;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px;">
+                  <div class="form-group" style="margin: 0;">
+                    <label for="publish-password">Event Access Password <span class="label-hint">(Required when enabled)</span></label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                      <input type="password" id="publish-password" class="form-input" placeholder="Enter access password" style="padding-right: 40px;">
+                      <button type="button" id="btn-toggle-publish-password" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; font-size: 15px;" title="Show/Hide Password" aria-label="Toggle password visibility">👁️</button>
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label for="publish-password-hint">Custom Hint / Prompt Message <span class="label-hint">(Optional)</span></label>
+                    <input type="text" id="publish-password-hint" class="form-input" placeholder="e.g. Please enter the live event passcode">
+                  </div>
+                </div>
+                <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 10px;">
+                  🛡️ Access is secured using client-side SHA-256 cryptographic verification. Presenters/viewers must enter the password once per browser session.
+                </div>
+              </div>
+            </div>
+
+            <!-- 5. Sync Actions & Connection Test -->
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding-top: 8px;">
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <button id="btn-publish-test-conn" class="btn btn-secondary" type="button">
+                  <span>🔌 Test Connection</span>
+                </button>
+                <button id="btn-publish-sanity-check" class="btn btn-secondary" type="button" title="Verify event slides and lineup integrity before publishing">
+                  <span>🔍 Sanity Check</span>
+                </button>
+              </div>
+
+              <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; font-weight: 600; color: var(--text-primary); background: var(--bg-surface-elevated); padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-medium);">
+                  <input type="checkbox" id="publish-opt-dryrun" style="accent-color: var(--primary); width: 16px; height: 16px;">
+                  <span>🧪 Dry Run Mode</span>
+                </label>
+
+                <button id="btn-publish-sync" class="btn btn-primary btn-lg" type="button">
+                  <span>⚡ Publish &amp; Sync to Remote</span>
+                </button>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- Events & Talks Toolbar with Filters -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 14px;">
+        <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-weight: 700; color: var(--text-primary); font-size: 15px;" id="editor-stats-heading">Talks &amp; Intermissions Lineup</span>
+            <span class="event-tag-badge" id="editor-total-badge">0 Talks</span>
+          </div>
+
+          <!-- List Filter Pills -->
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="filter-pill editor-filter-btn active" id="btn-filter-all" data-filter="all">
+              All <span class="filter-pill-count" id="count-filter-all">(0)</span>
+            </button>
+            <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-incomplete-info" data-filter="incomplete-info" title="Filter presentations missing speaker name or topic/title">
+              ⚠️ Incomplete Info <span class="filter-pill-count" id="count-filter-incomplete-info">(0)</span>
+            </button>
+            <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-incomplete-media" data-filter="incomplete-media" title="Filter presentations with fewer than 20 slides">
+              ⚠️ Incomplete Media <span class="filter-pill-count" id="count-filter-incomplete-media">(0)</span>
+            </button>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="btn-editor-add-break" class="btn btn-secondary btn-sm" title="Add Intermission / Break between presentations">
+            <span>➕ Add Break</span>
+          </button>
+          <button id="btn-editor-expand-all" class="btn btn-ghost btn-sm" title="Expand all talks">▼ Expand All</button>
+          <button id="btn-editor-collapse-all" class="btn btn-ghost btn-sm" title="Collapse all talks">▶ Collapse All</button>
+        </div>
+      </div>
+
+      <!-- Talks & Breaks Container -->
+      <div id="editor-talks-container">
+        <!-- Rendered dynamically by js/event-manager.js -->
+      </div>
+
+      <!-- Sticky Action Footer -->
+      <div class="importer-footer">
+        <div>
+          <span id="editor-save-status" style="font-size: 13px; font-weight: 600; color: #10b981;">✓ All changes saved</span>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center;">
+          <button id="btn-editor-back" class="btn btn-secondary">&larr; Back to Events</button>
+          <button id="btn-editor-launch" class="btn btn-ghost"><span>🚀 Launch Event ↗</span></button>
+          <button id="btn-editor-save" class="btn btn-primary"><span>💾 Save Changes</span></button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- SFTP Publish & Sync Modal -->
+  <div id="modal-publish-sync" class="modal-overlay hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 9999;">
+    <div class="modal-card" style="background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-lg); width: 100%; max-width: 640px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); overflow: hidden; margin: 20px;">
+      
+      <!-- Modal Header -->
+      <div style="padding: 20px 24px; background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 20px;">⚡</span>
+          <h3 style="margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 700;" id="publish-modal-title">Publish Event</h3>
+        </div>
+        <button type="button" id="btn-close-publish-modal" style="background: none; border: none; color: var(--text-muted); font-size: 24px; cursor: pointer; padding: 0 4px; line-height: 1;">&times;</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div style="padding: 24px;">
+        
+        <!-- Target Info Pill -->
+        <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;">
+          <div>
+            <span style="color: var(--text-muted);">Remote Target:</span>
+            <strong style="color: var(--text-primary); margin-left: 6px;" id="publish-modal-target-label">sftp://...</strong>
+          </div>
+          <span class="event-tag-badge" id="publish-modal-scope-badge">App + Data + Media</span>
+        </div>
+
+        <!-- Progress Section -->
+        <div style="margin-bottom: 20px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">
+            <span id="publish-progress-status">Preparing event bundle...</span>
+            <span id="publish-progress-percent" style="font-family: var(--font-mono); color: var(--primary);">0%</span>
+          </div>
+
+          <!-- Progress Bar Container -->
+          <div style="background: rgba(255,255,255,0.08); border-radius: 6px; height: 10px; overflow: hidden; position: relative;">
+            <div id="publish-progress-bar" style="background: linear-gradient(90deg, #e11d48, #f43f5e); height: 100%; width: 0%; transition: width 0.2s ease;"></div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 6px;">
+            <span id="publish-file-counter">0 / 0 files transferred</span>
+            <span id="publish-speed-eta">-- KB/s</span>
+          </div>
+        </div>
+
+        <!-- Live Terminal Stream Log -->
+        <div style="margin-bottom: 20px;">
+          <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 6px;">Transfer Activity Log</label>
+          <pre id="publish-log-stream" style="background: #090d16; border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-sm); padding: 12px 14px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; color: #94a3b8; height: 160px; overflow-y: auto; white-space: pre-wrap; margin: 0;"></pre>
+        </div>
+
+        <!-- Modal Footer Actions -->
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <button type="button" id="btn-cancel-publish-job" class="btn btn-secondary btn-sm">Cancel</button>
+          <div style="display: flex; gap: 10px;">
+            <a id="btn-open-published-url" href="#" target="_blank" class="btn btn-secondary btn-sm hidden"><span>🌐 View Online ↗</span></a>
+            <button type="button" id="btn-done-publish-modal" class="btn btn-primary btn-sm hidden"><span>Done</span></button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-event-mgr" class="toast-notification hidden">
+    <span>✓</span>
+    <span id="toast-event-msg">Event settings saved successfully!</span>
+  </div>
+
+  <!-- Event Manager Script -->
+  <script src="js/event-manager.js?v=126"></script>
+</body>
+</html>

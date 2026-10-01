@@ -44,6 +44,16 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/archives/"):
+            # Redirect legacy /archives/... requests to /sites/...
+            new_path = "/sites/" + parsed.path[len("/archives/"):]
+            if parsed.query:
+                new_path += "?" + parsed.query
+            self.send_response(301)
+            self.send_header("Location", new_path)
+            self.end_headers()
+            return
+
         if parsed.path == "/api/list-import-folders":
             eng = get_engine()
             folders = eng.list_import_directories(BASE_DIR)
@@ -61,10 +71,22 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             result = eng.get_event_detail(BASE_DIR, event_id)
             self._send_json(result)
             return
-        elif parsed.path == "/api/list-existing-archives":
+        elif parsed.path in ("/api/list-existing-sites", "/api/list-existing-archives"):
             eng = get_engine()
-            archives = eng.list_existing_archives(BASE_DIR)
-            self._send_json({"success": True, "archives": archives})
+            sites = eng.list_existing_sites(BASE_DIR)
+            self._send_json({"success": True, "sites": sites, "archives": sites})
+            return
+        elif parsed.path == "/api/list-talks":
+            eng = get_engine()
+            talks = eng.list_existing_talks(BASE_DIR)
+            self._send_json({"success": True, "talks": talks})
+            return
+        elif parsed.path == "/api/get-talk-detail":
+            params = urllib.parse.parse_qs(parsed.query)
+            slug = params.get("slug", params.get("talkSlug", [""]))[0]
+            eng = get_engine()
+            result = eng.get_talk_detail(BASE_DIR, slug)
+            self._send_json(result)
             return
         elif parsed.path == "/api/scan-import":
             params = urllib.parse.parse_qs(parsed.query)
@@ -74,18 +96,18 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             self._send_json(result)
             return
 
-        elif parsed.path == "/api/check-archive-exists":
+        elif parsed.path in ("/api/check-site-exists", "/api/check-archive-exists"):
             params = urllib.parse.parse_qs(parsed.query)
-            filename = params.get("filename", [""])[0]
+            filename = params.get("filename", params.get("slug", [""]))[0]
             eng = get_engine()
-            result = eng.check_archive_exists(BASE_DIR, filename)
+            result = eng.check_site_exists(BASE_DIR, filename)
             self._send_json({"success": True, **result})
             return
-        elif parsed.path == "/api/get-archive-detail":
+        elif parsed.path in ("/api/get-site-detail", "/api/get-archive-detail"):
             params = urllib.parse.parse_qs(parsed.query)
-            slug = params.get("slug", [""])[0]
+            slug = params.get("slug", params.get("siteSlug", params.get("archiveSlug", [""])))[0]
             eng = get_engine()
-            result = eng.get_archive_detail(BASE_DIR, slug)
+            result = eng.get_site_detail(BASE_DIR, slug)
             self._send_json(result)
             return
 
@@ -148,7 +170,8 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                     username=data.get("username", ""),
                     password=data.get("password", ""),
                     key_path=data.get("keyPath", ""),
-                    remote_path=data.get("remotePath", "")
+                    remote_path=data.get("remotePath", ""),
+                    protocol=data.get("protocol", "sftp")
                 )
                 self._send_json(result)
             except Exception as e:
@@ -227,42 +250,69 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": f"Failed to cancel detection: {str(e)}"}, status=500)
             return
 
-        elif parsed.path == "/api/check-archive-exists":
+        elif parsed.path == "/api/auto-translate":
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:
                 data = json.loads(body.decode("utf-8"))
-                filename = data.get("fileName", data.get("archiveSlug", ""))
+                text = data.get("text", "")
+                src_lang = data.get("sourceLang", "en")
+                target_langs = data.get("targetLangs", ["de", "en", "fr", "es"])
                 eng = get_engine()
-                result = eng.check_archive_exists(BASE_DIR, filename)
+                translations = eng.auto_translate_text_multi(text, src_lang, target_langs)
+                self._send_json({"success": True, "sourceLang": src_lang, "translations": translations})
+            except Exception as e:
+                self._send_json({"error": f"Failed to translate: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path in ("/api/check-site-exists", "/api/check-archive-exists"):
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                filename = data.get("fileName", data.get("siteSlug", data.get("slug", data.get("archiveSlug", ""))))
+                eng = get_engine()
+                result = eng.check_site_exists(BASE_DIR, filename)
                 self._send_json({"success": True, **result})
             except Exception as e:
                 self._send_json({"error": f"Invalid payload: {str(e)}"}, status=400)
             return
 
-        elif parsed.path == "/api/get-archive-detail":
+        elif parsed.path in ("/api/get-site-detail", "/api/get-archive-detail"):
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:
                 data = json.loads(body.decode("utf-8"))
-                slug = data.get("slug", data.get("archiveSlug", ""))
+                slug = data.get("slug", data.get("siteSlug", data.get("archiveSlug", "")))
                 eng = get_engine()
-                result = eng.get_archive_detail(BASE_DIR, slug)
+                result = eng.get_site_detail(BASE_DIR, slug)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Invalid payload: {str(e)}"}, status=400)
             return
 
-        elif parsed.path == "/api/save-archive":
+        elif parsed.path in ("/api/save-site", "/api/save-archive"):
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:
                 data = json.loads(body.decode("utf-8"))
                 eng = get_engine()
-                result = eng.save_archive_data(BASE_DIR, data)
+                result = eng.save_site_data(BASE_DIR, data)
                 self._send_json(result)
             except Exception as e:
-                self._send_json({"error": f"Failed to save archive: {str(e)}"}, status=500)
+                self._send_json({"error": f"Failed to save site: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/save-event":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                eng = get_engine()
+                result = eng.save_event_data(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to save event: {str(e)}"}, status=500)
             return
 
         elif parsed.path == "/api/scan-import":
@@ -278,7 +328,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": f"Invalid JSON payload: {str(e)}"}, status=400)
             return
 
-        elif parsed.path == "/api/create-archive":
+        elif parsed.path in ("/api/create-site", "/api/create-archive"):
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:
@@ -296,7 +346,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                     if action == "publish-sync":
                         result = publisher.start_sync_job(
                             base_dir=BASE_DIR,
-                            archive_slug=data.get("archiveSlug", data.get("slug", "")),
+                            archive_slug=data.get("siteSlug", data.get("archiveSlug", data.get("slug", ""))),
                             host=data.get("host", ""),
                             port=data.get("port", 22),
                             username=data.get("username", ""),
@@ -330,16 +380,117 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                     elif action == "publish-sanity-check":
                         result = publisher.run_publish_sanity_check(
                             base_dir=BASE_DIR,
-                            archive_slug=data.get("archiveSlug", data.get("slug", ""))
+                            archive_slug=data.get("siteSlug", data.get("archiveSlug", data.get("slug", "")))
                         )
                         self._send_json(result)
                         return
 
                 eng = get_engine()
-                result = eng.create_standalone_archive(BASE_DIR, data)
+                result = eng.create_standalone_site(BASE_DIR, data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to process request: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/save-talk":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                eng = get_engine()
+                result = eng.save_talk_data(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to save talk: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/create-talk":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                action = data.get("action", "")
+                if action.startswith("publish-"):
+                    import importlib
+                    try:
+                        import scripts.sftp_publisher as publisher
+                        importlib.reload(publisher)
+                    except ModuleNotFoundError:
+                        import sftp_publisher as publisher
+                        importlib.reload(publisher)
+
+                    if action == "publish-sync":
+                        result = publisher.start_sync_job(
+                            base_dir=BASE_DIR,
+                            archive_slug=data.get("talkSlug", data.get("slug", "")),
+                            host=data.get("host", ""),
+                            port=data.get("port", 22),
+                            username=data.get("username", ""),
+                            password=data.get("password", ""),
+                            key_path=data.get("keyPath", ""),
+                            remote_path=data.get("remotePath", ""),
+                            options=data.get("options", {})
+                        )
+                        self._send_json(result)
+                        return
+                    elif action == "publish-status":
+                        result = publisher.get_sync_job_progress(data.get("jobId", ""))
+                        self._send_json(result)
+                        return
+                    elif action == "publish-test-connection":
+                        result = publisher.test_sftp_connection(
+                            host=data.get("host", ""),
+                            port=data.get("port"),
+                            username=data.get("username", ""),
+                            password=data.get("password", ""),
+                            key_path=data.get("keyPath", ""),
+                            remote_path=data.get("remotePath", ""),
+                            protocol=data.get("protocol", "sftp")
+                        )
+                        self._send_json(result)
+                        return
+                    elif action == "publish-cancel":
+                        result = publisher.cancel_sync_job(data.get("jobId", ""))
+                        self._send_json(result)
+                        return
+                    elif action == "publish-sanity-check":
+                        result = publisher.run_publish_sanity_check(
+                            base_dir=BASE_DIR,
+                            archive_slug=data.get("talkSlug", data.get("slug", ""))
+                        )
+                        self._send_json(result)
+                        return
+
+                eng = get_engine()
+                result = eng.create_standalone_talk(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to process talk request: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/upload-talk-media":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                eng = get_engine()
+                result = eng.upload_talk_media(BASE_DIR, data)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to upload talk media: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/delete-talk":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                slug = data.get("slug", data.get("talkSlug", ""))
+                eng = get_engine()
+                result = eng.delete_talk_site(BASE_DIR, slug)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"error": f"Failed to delete talk: {str(e)}"}, status=500)
             return
 
         self.send_error(404, "Endpoint Not Found")
@@ -417,6 +568,9 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(total_length))
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         self.send_header("Last-Modified", self.date_time_string(fs.st_mtime))
         self.end_headers()
         return f
@@ -468,9 +622,11 @@ def run(port=PORT):
     print(f"\n=======================================================")
     print(f"  PechaKucha Server Running at: http://localhost:{current_port}")
     print(f"=======================================================")
-    print(f"  * Importer App: http://localhost:{current_port}/importer.html")
-    print(f"  * Archive App:  http://localhost:{current_port}/index.html")
-    print(f"  * Stage Player: http://localhost:{current_port}/eventPlayer.html")
+    print(f"  * Tools Hub:               http://localhost:{current_port}/index.html")
+    print(f"  * Event Manager:           http://localhost:{current_port}/eventManager.html")
+    print(f"  * Site Manager:            http://localhost:{current_port}/manager.html")
+    print(f"  * Legacy Archive Importer: http://localhost:{current_port}/importer.html")
+    print(f"  * Live Stage Player:       http://localhost:{current_port}/eventPlayer.html")
     print(f"=======================================================\n")
 
     try:

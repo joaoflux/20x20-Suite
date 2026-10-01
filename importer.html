@@ -3,15 +3,41 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PechaKucha Archive Importer & Builder</title>
-  <meta name="description" content="Import PechaKucha talks from import folders and generate standalone archive web applications.">
+  <title>PechaKucha Legacy Archive Importer & Builder</title>
+  <meta name="description" content="Import PechaKucha talks from import folders and generate standalone site web applications.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=58">
+  <link rel="stylesheet" href="css/styles.css?v=126">
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+  <script src="js/tools-styling.js?v=106"></script>
+
+  <script>
+    (function() {
+      try {
+        const scope = localStorage.getItem('pk_importer_styling_scope') || localStorage.getItem('pk_global_styling_scope') || 'all';
+        const scheme = (scope === 'current' ? localStorage.getItem('pk_importer_color_scheme') : null) || localStorage.getItem('pk_global_color_scheme') || localStorage.getItem('pk_manager_color_scheme') || 'red';
+        const style = (scope === 'current' ? localStorage.getItem('pk_importer_theme_style') : null) || localStorage.getItem('pk_global_theme_style') || localStorage.getItem('pk_manager_theme_style') || 'standard';
+        const mode = (scope === 'current' ? localStorage.getItem('pk_importer_theme_mode') : null) || localStorage.getItem('pk_global_theme_mode') || localStorage.getItem('pk_manager_theme_mode') || 'dark';
+        const resolved = (mode === 'auto')
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        const effective = (style === 'retro') ? `retro-${scheme}` : scheme;
+        document.documentElement.setAttribute('data-theme', effective);
+        document.documentElement.setAttribute('data-theme-style', style);
+        document.documentElement.setAttribute('data-color', scheme);
+        document.documentElement.setAttribute('data-mode', resolved);
+        document.documentElement.setAttribute('data-theme-mode', mode);
+        if (resolved === 'light') {
+          document.documentElement.classList.add('theme-light');
+        } else {
+          document.documentElement.classList.add('theme-dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
   
   <style>
     /* Importer-specific layout & components */
@@ -201,6 +227,46 @@
       border-color: var(--pk-red);
     }
 
+    .target-folder-input-wrapper {
+      display: flex;
+      align-items: stretch;
+      background-color: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .target-folder-input-wrapper:focus-within {
+      border-color: var(--primary, var(--pk-red));
+      box-shadow: 0 0 0 1px var(--primary, var(--pk-red));
+    }
+
+    .folder-prefix, .folder-suffix {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      user-select: none;
+      background-color: rgba(255, 255, 255, 0.04);
+    }
+
+    .target-folder-input-wrapper .folder-slug-input {
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      padding: 10px 12px !important;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      flex: 1;
+      color: var(--text-primary);
+      width: 100%;
+    }
+
     .transfer-options {
       display: flex;
       gap: 16px;
@@ -385,23 +451,41 @@
 </head>
 <body class="theme-dark">
 
-  <div class="importer-container">
-    
-    <!-- Top Header -->
-    <header class="importer-header">
-      <div class="importer-title-group">
-        <h1>PechaKucha Archive Importer & Builder</h1>
-        <p>Scan import folders, edit talk metadata, and generate standalone archive web apps.</p>
+  <!-- Top App Navigation Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="logo-area" id="nav-home" role="button" tabindex="0" title="PechaKucha Tools - Return to Select Folder">
+        <div class="logo-badge">20×20</div>
+        <div class="logo-text">
+          <span class="brand-title">PechaKucha Tools</span>
+        </div>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center;">
-        <a href="index.html" class="btn btn-ghost btn-sm" style="text-decoration: none;">
-          <span>← Tools Hub</span>
+
+      <nav class="header-actions" aria-label="Tools Navigation">
+        <a href="index.html" class="btn btn-ghost btn-sm" title="Tools Hub">
+          <span>🏠 Hub</span>
         </a>
-        <a href="manager.html" class="btn btn-secondary btn-sm" style="text-decoration: none;">
-          <span>🗂️ Manage Archives</span>
+        <a href="talkEditor.html" class="btn btn-ghost btn-sm" title="Talk Editor">
+          <span>🎙️ Talk Editor</span>
         </a>
-      </div>
-    </header>
+        <a href="eventManager.html" class="btn btn-ghost btn-sm" title="Live Event Manager">
+          <span>🎤 Event Manager</span>
+        </a>
+        <a href="manager.html" class="btn btn-ghost btn-sm" title="Standalone Sites Manager">
+          <span>🗂️ Site Manager</span>
+        </a>
+        <a href="importer.html" class="btn btn-ghost btn-sm active" aria-current="page" title="Legacy Archive Importer">
+          <span>📥 Legacy Importer</span>
+        </a>
+        <button id="btn-tools-styling" class="btn btn-ghost btn-sm" data-action="open-styling" title="Styling &amp; Color Scheme">
+          <span>🎨 Styling</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="importer-container">
 
     <!-- Progress Step Indicators -->
     <div class="importer-steps">
@@ -415,7 +499,7 @@
       </div>
       <div class="step-pill" id="pill-step-3">
         <span class="step-num">3</span>
-        <span>Create Archive</span>
+        <span>Create Site</span>
       </div>
     </div>
 
@@ -445,7 +529,7 @@
     <!-- VIEW 2: CONFIRMATION & EDITING SCREEN -->
     <section id="view-review" class="hidden">
       
-      <!-- Top Archive Settings Card -->
+      <!-- Top Site Settings Card -->
       <div class="archive-config-card" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));">
         <div class="form-group">
           <label for="input-site-name">Site Name (Top Bar & Window Title)</label>
@@ -453,21 +537,29 @@
         </div>
 
         <div class="form-group">
-          <label for="input-archive-title">Archive Title (Catalog Hero Heading)</label>
-          <input type="text" id="input-archive-title" class="form-input" placeholder="e.g. PechaKucha Presentation Archive">
+          <label for="input-archive-title">Site Title (Catalog Hero Heading)</label>
+          <input type="text" id="input-archive-title" class="form-input" placeholder="e.g. PechaKucha Presentation Site">
         </div>
         
         <div class="form-group" style="grid-column: 1 / -1;">
-          <label for="input-archive-desc">Archive Description (Catalog Subtitle)</label>
-          <textarea id="input-archive-desc" class="form-input" rows="2" placeholder="e.g. 20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.4; padding: 8px 12px;"></textarea>
+          <label for="input-archive-desc">Site Description (Catalog Subtitle)</label>
+          <textarea id="input-archive-desc" class="form-input" rows="2" placeholder="e.g. 20 images × 20 seconds. Explore and listen to recorded talks." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.4; padding: 8px 12px;"></textarea>
         </div>
 
-        <div class="form-group">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <label for="input-archive-filename">Target Filename (in <code>archives/</code>)</label>
+        <div class="form-group" style="grid-column: 1 / -1;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+            <label for="input-archive-filename" style="margin: 0;">Target Site Folder (in <code>sites/</code>)</label>
             <span id="target-archive-status" style="font-size: 11px; font-weight: 600; font-family: var(--font-mono);"></span>
           </div>
-          <input type="text" id="input-archive-filename" class="form-input" placeholder="e.g. my-pk-archive.html" list="existing-archives-datalist" autocomplete="off">
+          <div class="target-folder-input-wrapper">
+            <span class="folder-prefix">sites/</span>
+            <input type="text" id="input-archive-filename" class="form-input folder-slug-input" placeholder="e.g. pk-berlin-site" list="existing-archives-datalist" autocomplete="off" spellcheck="false">
+            <span class="folder-suffix">/</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 12px; color: var(--text-muted); flex-wrap: wrap; gap: 8px;">
+            <span>Edit this folder name to create a new site, or choose an existing site to merge/update.</span>
+            <span id="target-folder-preview" style="font-family: var(--font-mono); color: var(--text-secondary); font-weight: 600;"></span>
+          </div>
           <datalist id="existing-archives-datalist"></datalist>
         </div>
 
@@ -495,117 +587,10 @@
           </div>
         </div>
 
-        <div class="form-group" style="grid-column: 1 / -1; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--border-subtle);">
-          <label>Theme Style &amp; Visual Mode</label>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 6px;">
-            <label class="theme-style-option">
-              <input type="radio" name="importer-theme-style" value="standard" checked>
-              <div class="theme-style-card" data-style-val="standard">
-                <div style="font-size: 24px; line-height: 1;">✨</div>
-                <div>
-                  <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">Standard Theme</div>
-                  <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3;">Modern UI with rounded accents.</div>
-                </div>
-              </div>
-            </label>
 
-            <label class="theme-style-option">
-              <input type="radio" name="importer-theme-style" value="retro">
-              <div class="theme-style-card" data-style-val="retro">
-                <div style="font-size: 24px; line-height: 1;">📺</div>
-                <div>
-                  <div style="font-weight: 700; font-size: 11px; color: #fff; margin-bottom: 2px; font-family: 'Press Start 2P', monospace;">Retro 80s Theme</div>
-                  <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3; font-family: 'JetBrains Mono', monospace;">Phosphor CRT look &amp; scanlines.</div>
-                </div>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div class="form-group" style="grid-column: 1 / -1;">
-          <label>Color Scheme Accent</label>
-          <div class="color-scheme-picker" style="margin-top: 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;">
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="red" checked>
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #e63946;"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Red</span>
-                  <span class="color-scheme-sub">Classic</span>
-                </div>
-              </div>
-            </label>
-
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="blue">
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #2563eb;"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Blue</span>
-                  <span class="color-scheme-sub">Ocean</span>
-                </div>
-              </div>
-            </label>
-
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="emerald">
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #00d68f; box-shadow: 0 0 8px rgba(0, 214, 143, 0.4);"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Emerald</span>
-                  <span class="color-scheme-sub">Vibrant Green</span>
-                </div>
-              </div>
-            </label>
-
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="amber">
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #ffb000; box-shadow: 0 0 8px rgba(255, 176, 0, 0.4);"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Amber</span>
-                  <span class="color-scheme-sub">Warm Gold</span>
-                </div>
-              </div>
-            </label>
-
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="purple">
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #8b5cf6;"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Purple</span>
-                  <span class="color-scheme-sub">Violet</span>
-                </div>
-              </div>
-            </label>
-
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="slate">
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #64748b;"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Slate</span>
-                  <span class="color-scheme-sub">Monochrome</span>
-                </div>
-              </div>
-            </label>
-
-            <label class="color-scheme-option">
-              <input type="radio" name="importer-color-scheme" value="cyan">
-              <div class="color-scheme-card" style="padding: 8px 10px;">
-                <span class="color-swatch" style="background: #00bcd4; box-shadow: 0 0 8px rgba(0, 188, 212, 0.4);"></span>
-                <div class="color-scheme-info">
-                  <span class="color-scheme-name" style="font-size: 12px;">Cyan</span>
-                  <span class="color-scheme-sub">Electric Teal</span>
-                </div>
-              </div>
-            </label>
-          </div>
-        </div>
 
         <div class="form-group">
-          <label>If Archive Already Exists</label>
+          <label>If Site Already Exists</label>
           <div class="transfer-options" style="flex-direction: column; gap: 6px;">
             <label class="radio-label">
               <input type="radio" name="write-mode" value="ask" checked>
@@ -623,17 +608,17 @@
         </div>
       </div>
 
-      <!-- Existing Archive Warning Banner -->
+      <!-- Existing Site Warning Banner -->
       <div id="existing-archive-banner" class="hidden" style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: var(--radius-md); padding: 14px 20px; margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
         <div style="display: flex; align-items: center; gap: 12px;">
           <span style="font-size: 24px;">📦</span>
           <div>
-            <div style="color: #fff; font-weight: 700; font-size: 14px;" id="banner-archive-title">Target archive already exists</div>
+            <div style="color: #fff; font-weight: 700; font-size: 14px;" id="banner-archive-title">Target site already exists</div>
             <div style="color: var(--text-secondary); font-size: 12px;" id="banner-archive-details">Contains existing events</div>
           </div>
         </div>
         <div>
-          <button id="btn-banner-change-name" class="btn btn-secondary btn-sm">Change Filename</button>
+          <button id="btn-banner-change-name" class="btn btn-secondary btn-sm">✏️ Edit Target Folder</button>
         </div>
       </div>
 
@@ -670,7 +655,7 @@
         <div style="display: flex; gap: 12px;">
           <button id="btn-cancel-review" class="btn btn-secondary">Cancel</button>
           <button id="btn-execute-import" class="btn btn-primary btn-lg">
-            <span>Compile Standalone Archive</span>
+            <span>Compile Standalone Site</span>
             <svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
               <polygon points="5 3 19 12 5 21 5 3"></polygon>
             </svg>
@@ -683,8 +668,8 @@
     <section id="view-success" class="hidden">
       <div class="success-card">
         <div class="success-icon">🎉</div>
-        <h2 style="font-family: var(--font-display); color: #fff; margin-bottom: 8px;" id="success-title">Archive Created Successfully!</h2>
-        <p style="color: var(--text-secondary);" id="success-desc">Your standalone archive has been compiled and is ready to play.</p>
+        <h2 style="font-family: var(--font-display); color: #fff; margin-bottom: 8px;" id="success-title">Site Created Successfully!</h2>
+        <p style="color: var(--text-secondary);" id="success-desc">Your standalone site has been compiled and is ready to play.</p>
 
         <div class="success-stats">
           <div class="stat-card">
@@ -702,76 +687,78 @@
         </div>
 
         <p style="font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); margin-bottom: 24px;" id="success-filepath">
-          archives/my-pk-archive/index.html
+          sites/my-pk-site/index.html
         </p>
 
-        <div style="display: flex; justify-content: center; gap: 16px;">
-          <a id="success-launch-btn" href="#" class="btn btn-primary btn-lg" target="_blank">
-            <span>Launch Standalone Archive ↗</span>
+        <div style="display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;">
+          <a id="success-launch-btn" href="#" class="btn btn-primary btn-lg" target="_blank" style="text-decoration: none;">
+            <span>🚀 Launch Standalone Site ↗</span>
           </a>
-          <button id="btn-import-another" class="btn btn-secondary btn-lg">
+          <a id="success-manage-btn" href="manager.html" class="btn btn-secondary btn-lg" style="text-decoration: none;">
+            <span>🗂️ Manage Site</span>
+          </a>
+          <button id="btn-import-another" class="btn btn-ghost btn-lg">
             <span>Import Another Folder</span>
           </button>
         </div>
       </div>
     </section>
+  </main>
 
-    <!-- CONFLICT / MERGE MODAL -->
-    <div id="modal-conflict" style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.88); backdrop-filter: blur(10px); z-index: 99999; display: none; align-items: center; justify-content: center; padding: 20px;">
-      <div class="modal-card" style="max-width: 520px; width: 100%; padding: 28px; background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);">
-        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
-          <div style="font-size: 32px;">📦</div>
-          <div>
-            <h3 style="color: #fff; margin: 0; font-size: 18px; font-family: var(--font-display);">Archive Already Exists</h3>
-            <p style="color: var(--text-secondary); font-size: 13px; margin: 2px 0 0;" id="conflict-modal-subheading">
-              Target folder <code>archives/pkberlin-archive</code> exists.
-            </p>
-          </div>
-        </div>
-
-        <div style="background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 20px; font-size: 13px;" id="conflict-existing-summary">
-          <!-- Existing events summary rendered dynamically -->
-        </div>
-
-        <p style="font-size: 13px; color: var(--text-primary); margin-bottom: 14px; font-weight: 600;">
-          How would you like to handle this export?
-        </p>
-
-        <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <button id="btn-conflict-merge" class="btn btn-primary" style="justify-content: flex-start; text-align: left; padding: 12px 16px; height: auto;">
-            <div>
-              <div style="font-weight: 700; font-size: 14px;">➕ Add to Existing Archive (Merge)</div>
-              <div style="font-size: 12px; opacity: 0.85; font-weight: normal; margin-top: 2px;">
-                Keep existing events in this archive and add/update your newly selected events.
-              </div>
-            </div>
-          </button>
-
-          <button id="btn-conflict-replace" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 12px 16px; height: auto;">
-            <div>
-              <div style="font-weight: 700; font-size: 14px; color: var(--pk-amber);">🔄 Overwrite / Replace Existing Archive</div>
-              <div style="font-size: 12px; color: var(--text-muted); font-weight: normal; margin-top: 2px;">
-                Erase existing contents and replace with only the newly selected events.
-              </div>
-            </div>
-          </button>
-
-          <button id="btn-conflict-rename" class="btn btn-ghost" style="justify-content: flex-start; text-align: left; padding: 12px 16px; height: auto; border: 1px solid var(--border-subtle);">
-            <div>
-              <div style="font-weight: 700; font-size: 14px; color: #fff;">✏️ Create New Archive (Change Filename)</div>
-              <div style="font-size: 12px; color: var(--text-muted); font-weight: normal; margin-top: 2px;">
-                Enter a different name to create a separate independent archive.
-              </div>
-            </div>
-          </button>
-        </div>
-
-        <div style="display: flex; justify-content: flex-end;">
-          <button id="btn-conflict-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+  <!-- CONFLICT / MERGE MODAL -->
+  <div id="modal-conflict" style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.88); backdrop-filter: blur(10px); z-index: 99999; display: none; align-items: center; justify-content: center; padding: 20px;">
+    <div class="modal-card" style="max-width: 520px; width: 100%; padding: 28px; background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);">
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
+        <div style="font-size: 32px;">📦</div>
+        <div>
+          <h3 style="color: #fff; margin: 0; font-size: 18px; font-family: var(--font-display);">Site Already Exists</h3>
+          <p style="color: var(--text-secondary); font-size: 13px; margin: 2px 0 0;" id="conflict-modal-subheading">
+            Target folder <code>sites/pkberlin-archive</code> exists.
+          </p>
         </div>
       </div>
-    </div>
 
+      <div style="background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 20px; font-size: 13px;" id="conflict-existing-summary">
+        <!-- Existing events summary rendered dynamically -->
+      </div>
+
+      <p style="font-size: 13px; color: var(--text-primary); margin-bottom: 14px; font-weight: 600;">
+        How would you like to handle this export?
+      </p>
+
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+        <button id="btn-conflict-merge" class="btn btn-primary" style="justify-content: flex-start; text-align: left; padding: 12px 16px; height: auto;">
+          <div>
+            <div style="font-weight: 700; font-size: 14px;">➕ Add to Existing Site (Merge)</div>
+            <div style="font-size: 12px; opacity: 0.85; font-weight: normal; margin-top: 2px;">
+              Keep existing events in this site and add/update your newly selected events.
+            </div>
+          </div>
+        </button>
+
+        <button id="btn-conflict-replace" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 12px 16px; height: auto;">
+          <div>
+            <div style="font-weight: 700; font-size: 14px; color: var(--pk-amber);">🔄 Overwrite / Replace Existing Site</div>
+            <div style="font-size: 12px; color: var(--text-muted); font-weight: normal; margin-top: 2px;">
+              Erase existing contents and replace with only the newly selected events.
+            </div>
+          </div>
+        </button>
+
+        <button id="btn-conflict-rename" class="btn btn-ghost" style="justify-content: flex-start; text-align: left; padding: 12px 16px; height: auto; border: 1px solid var(--border-subtle);">
+          <div>
+            <div style="font-weight: 700; font-size: 14px; color: #fff;">✏️ Create New Site (Change Target Folder)</div>
+            <div style="font-size: 12px; color: var(--text-muted); font-weight: normal; margin-top: 2px;">
+              Enter a different folder name to create a separate independent site.
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end;">
+        <button id="btn-conflict-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+      </div>
+    </div>
   </div>
 
   <!-- Language Detection Modal -->
@@ -878,6 +865,6 @@
   </div>
 
   <!-- Importer Frontend Controller Script -->
-  <script src="js/importer.js?v=44"></script>
+  <script src="js/importer.js?v=46"></script>
 </body>
 </html>

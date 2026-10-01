@@ -1,0 +1,18 @@
+{
+  "repository": "joaoflux/PK-Tools",
+  "project_owner": "joaoflux",
+  "project_owner_type": "user",
+  "project_number": 3,
+  "default_status": "Ready for Agent",
+  "columns": [
+    "Backlog",
+    "Ready for Agent",
+    "In Progress",
+    "Review",
+    "Done"
+  ],
+  "default_labels": [
+    "agent-ready",
+    "needs-triage"
+  ]
+}

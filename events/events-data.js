@@ -14,7 +14,7 @@ window.PK_EVENTS_DATA = {
     {
       "id": "AKL_16",
       "title": "AKL #16",
-      "date": "13.11.2020",
+      "date": "10.11.2020",
       "location": "Online / Zoom",
       "talkCount": 10,
       "slideCount": 200,
@@ -40,6 +40,16 @@ window.PK_EVENTS_DATA = {
       "slideCount": 20,
       "thumbnail": "events/SAMPLE_TALK/media/SAMPLE_TALK/01/01.png",
       "dataPath": "events/SAMPLE_TALK/data/archive.json"
+    },
+    {
+      "id": "test-pwd-event",
+      "title": "Test Password Event",
+      "date": "",
+      "location": "",
+      "talkCount": 0,
+      "slideCount": 0,
+      "thumbnail": "",
+      "dataPath": "events/test-pwd-event/data/archive.json"
     }
   ],
   "events": {
@@ -105,11 +115,7 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_15/01/19.jpg",
                 "media/AKL_15/01/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/01/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/01/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_02",
@@ -124,31 +130,27 @@ window.PK_EVENTS_DATA = {
               "slideCount": 20,
               "slides": [
                 "media/AKL_15/02/01.jpg",
-                "media/AKL_15/02/02.jpeg",
-                "media/AKL_15/02/03.png",
+                "media/AKL_15/02/02.jpg",
+                "media/AKL_15/02/03.jpg",
                 "media/AKL_15/02/04.jpg",
                 "media/AKL_15/02/05.jpg",
-                "media/AKL_15/02/06.jpeg",
-                "media/AKL_15/02/07.jpeg",
-                "media/AKL_15/02/08.jpeg",
-                "media/AKL_15/02/09.JPG",
+                "media/AKL_15/02/06.jpg",
+                "media/AKL_15/02/07.jpg",
+                "media/AKL_15/02/08.jpg",
+                "media/AKL_15/02/09.jpg",
                 "media/AKL_15/02/10.jpg",
                 "media/AKL_15/02/11.jpg",
                 "media/AKL_15/02/12.jpg",
-                "media/AKL_15/02/13.jpeg",
+                "media/AKL_15/02/13.jpg",
                 "media/AKL_15/02/14.jpg",
                 "media/AKL_15/02/15.jpg",
                 "media/AKL_15/02/16.jpg",
-                "media/AKL_15/02/17.jpeg",
+                "media/AKL_15/02/17.jpg",
                 "media/AKL_15/02/18.jpg",
-                "media/AKL_15/02/19.JPG",
-                "media/AKL_15/02/20.jpeg"
+                "media/AKL_15/02/19.jpg",
+                "media/AKL_15/02/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/02/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/02/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_03",
@@ -183,11 +185,7 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_15/03/19.jpg",
                 "media/AKL_15/03/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/03/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/03/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_04",
@@ -222,11 +220,7 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_15/04/19.jpg",
                 "media/AKL_15/04/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/04/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/04/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_05",
@@ -240,32 +234,28 @@ window.PK_EVENTS_DATA = {
               "delayMs": 0,
               "slideCount": 20,
               "slides": [
-                "media/AKL_15/05/01.jpeg",
-                "media/AKL_15/05/02.jpeg",
-                "media/AKL_15/05/03.jpeg",
-                "media/AKL_15/05/04.jpeg",
-                "media/AKL_15/05/05.jpeg",
-                "media/AKL_15/05/06.jpeg",
+                "media/AKL_15/05/01.jpg",
+                "media/AKL_15/05/02.jpg",
+                "media/AKL_15/05/03.jpg",
+                "media/AKL_15/05/04.jpg",
+                "media/AKL_15/05/05.jpg",
+                "media/AKL_15/05/06.jpg",
                 "media/AKL_15/05/07.jpg",
-                "media/AKL_15/05/08.jpeg",
-                "media/AKL_15/05/09.jpeg",
-                "media/AKL_15/05/10.jpeg",
-                "media/AKL_15/05/11.jpeg",
-                "media/AKL_15/05/12.jpeg",
-                "media/AKL_15/05/13.jpeg",
-                "media/AKL_15/05/14.jpeg",
-                "media/AKL_15/05/15.jpeg",
+                "media/AKL_15/05/08.jpg",
+                "media/AKL_15/05/09.jpg",
+                "media/AKL_15/05/10.jpg",
+                "media/AKL_15/05/11.jpg",
+                "media/AKL_15/05/12.jpg",
+                "media/AKL_15/05/13.jpg",
+                "media/AKL_15/05/14.jpg",
+                "media/AKL_15/05/15.jpg",
                 "media/AKL_15/05/16.jpg",
-                "media/AKL_15/05/17.jpeg",
+                "media/AKL_15/05/17.jpg",
                 "media/AKL_15/05/18.jpg",
-                "media/AKL_15/05/19.jpeg",
+                "media/AKL_15/05/19.jpg",
                 "media/AKL_15/05/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/05/01.jpeg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/05/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_06",
@@ -279,32 +269,28 @@ window.PK_EVENTS_DATA = {
               "delayMs": 0,
               "slideCount": 20,
               "slides": [
-                "media/AKL_15/06/01.png",
-                "media/AKL_15/06/02.png",
-                "media/AKL_15/06/03.png",
-                "media/AKL_15/06/04.png",
-                "media/AKL_15/06/05.png",
-                "media/AKL_15/06/06.png",
-                "media/AKL_15/06/07.png",
-                "media/AKL_15/06/08.png",
-                "media/AKL_15/06/09.png",
-                "media/AKL_15/06/10.png",
-                "media/AKL_15/06/11.png",
-                "media/AKL_15/06/12.png",
-                "media/AKL_15/06/13.png",
-                "media/AKL_15/06/14.png",
-                "media/AKL_15/06/15.png",
-                "media/AKL_15/06/16.png",
-                "media/AKL_15/06/17.png",
-                "media/AKL_15/06/18.png",
-                "media/AKL_15/06/19.png",
-                "media/AKL_15/06/20.png"
+                "media/AKL_15/06/01.jpg",
+                "media/AKL_15/06/02.jpg",
+                "media/AKL_15/06/03.jpg",
+                "media/AKL_15/06/04.jpg",
+                "media/AKL_15/06/05.jpg",
+                "media/AKL_15/06/06.jpg",
+                "media/AKL_15/06/07.jpg",
+                "media/AKL_15/06/08.jpg",
+                "media/AKL_15/06/09.jpg",
+                "media/AKL_15/06/10.jpg",
+                "media/AKL_15/06/11.jpg",
+                "media/AKL_15/06/12.jpg",
+                "media/AKL_15/06/13.jpg",
+                "media/AKL_15/06/14.jpg",
+                "media/AKL_15/06/15.jpg",
+                "media/AKL_15/06/16.jpg",
+                "media/AKL_15/06/17.jpg",
+                "media/AKL_15/06/18.jpg",
+                "media/AKL_15/06/19.jpg",
+                "media/AKL_15/06/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/06/01.png",
-              "hasAudio": true,
-              "audio": "media/AKL_15/06/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_07",
@@ -318,32 +304,28 @@ window.PK_EVENTS_DATA = {
               "delayMs": 0,
               "slideCount": 20,
               "slides": [
-                "media/AKL_15/07/01.JPG",
-                "media/AKL_15/07/02.jpeg",
-                "media/AKL_15/07/03.JPG",
-                "media/AKL_15/07/04.jpeg",
+                "media/AKL_15/07/01.jpg",
+                "media/AKL_15/07/02.jpg",
+                "media/AKL_15/07/03.jpg",
+                "media/AKL_15/07/04.jpg",
                 "media/AKL_15/07/05.jpg",
-                "media/AKL_15/07/06.jpeg",
-                "media/AKL_15/07/07.JPG",
+                "media/AKL_15/07/06.jpg",
+                "media/AKL_15/07/07.jpg",
                 "media/AKL_15/07/08.jpg",
-                "media/AKL_15/07/09.JPG",
-                "media/AKL_15/07/10.JPG",
-                "media/AKL_15/07/11.JPG",
+                "media/AKL_15/07/09.jpg",
+                "media/AKL_15/07/10.jpg",
+                "media/AKL_15/07/11.jpg",
                 "media/AKL_15/07/12.jpg",
                 "media/AKL_15/07/13.jpg",
                 "media/AKL_15/07/14.jpg",
                 "media/AKL_15/07/15.jpg",
-                "media/AKL_15/07/16.JPG",
-                "media/AKL_15/07/17.JPG",
-                "media/AKL_15/07/18.PNG",
-                "media/AKL_15/07/19.JPG",
-                "media/AKL_15/07/20.JPG"
+                "media/AKL_15/07/16.jpg",
+                "media/AKL_15/07/17.jpg",
+                "media/AKL_15/07/18.jpg",
+                "media/AKL_15/07/19.jpg",
+                "media/AKL_15/07/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/07/01.JPG",
-              "hasAudio": true,
-              "audio": "media/AKL_15/07/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             },
             {
               "id": "AKL_15_08",
@@ -378,21 +360,33 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_15/08/19.jpg",
                 "media/AKL_15/08/20.jpg"
               ],
-              "thumbnail": "media/AKL_15/08/01.jpg",
-              "hasAudio": true,
-              "audio": "media/AKL_15/08/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "hasAudio": true
             }
           ]
         }
-      ]
+      ],
+      "breaks": [
+        {
+          "id": "break_1",
+          "afterTalkSlot": "02",
+          "title": "Midway Break",
+          "durationSeconds": 600,
+          "message": "Grab some coffee"
+        }
+      ],
+      "themeMode": "dark",
+      "ux": {
+        "themeStyle": "standard",
+        "colorScheme": "red",
+        "mode": "dark",
+        "language": "en"
+      }
     },
     "AKL_16": {
       "version": "2.0.0",
       "siteName": "PechaKucha Live - AKL #16",
       "archiveTitle": "AKL #16",
-      "archiveDescription": "PechaKucha 20x20 presentation event held on 13.11.2020 at Online / Zoom.",
+      "archiveDescription": "",
       "theme": "standard",
       "colorScheme": "red",
       "startPageOrder": "chronological",
@@ -413,7 +407,7 @@ window.PK_EVENTS_DATA = {
         {
           "id": "AKL_16",
           "title": "AKL #16",
-          "date": "13.11.2020",
+          "date": "10.11.2020",
           "location": "Online / Zoom",
           "talkCount": 10,
           "talks": [
@@ -422,8 +416,8 @@ window.PK_EVENTS_DATA = {
               "eventId": "AKL_16",
               "eventTitle": "AKL #16",
               "slot": "01",
-              "speaker": "Slata Roschal",
-              "title": "ach warum immer diese Diminutive?",
+              "speaker": "Daniel Ableev",
+              "title": "Frühstück bei Todesstern: Brief an Don Pinocchio bzgl. FESTER WOHNSITZ IN AUFRUHR (hrsg. & illstr. von Martin Holz)",
               "date": "13.11.2020",
               "link": "",
               "delayMs": 0,
@@ -450,19 +444,16 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/01/19.jpg",
                 "media/AKL_16/01/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/01/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/01/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_02",
               "eventId": "AKL_16",
               "eventTitle": "AKL #16",
               "slot": "02",
-              "speaker": "Daniel Ableev",
-              "title": "Frühstück bei Todesstern: Brief an Don Pinocchio bzgl. FESTER WOHNSITZ IN AUFRUHR (hrsg. & illstr. von Martin Holz)",
+              "speaker": "Stefan Schmitzer",
+              "title": "wald vor bäumen. heinz.",
               "date": "13.11.2020",
               "link": "",
               "delayMs": 0,
@@ -489,19 +480,16 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/02/19.jpg",
                 "media/AKL_16/02/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/02/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/02/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_03",
               "eventId": "AKL_16",
               "eventTitle": "AKL #16",
               "slot": "03",
-              "speaker": "Stefan Schmitzer",
-              "title": "wald vor bäumen. heinz.",
+              "speaker": "Slata Roschal",
+              "title": "ach warum immer diese Diminutive?",
               "date": "13.11.2020",
               "link": "",
               "delayMs": 0,
@@ -528,11 +516,8 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/03/19.jpg",
                 "media/AKL_16/03/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/03/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/03/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_04",
@@ -546,32 +531,29 @@ window.PK_EVENTS_DATA = {
               "delayMs": 0,
               "slideCount": 20,
               "slides": [
-                "media/AKL_16/04/01.png",
-                "media/AKL_16/04/02.png",
-                "media/AKL_16/04/03.png",
-                "media/AKL_16/04/04.png",
-                "media/AKL_16/04/05.png",
-                "media/AKL_16/04/06.png",
-                "media/AKL_16/04/07.png",
-                "media/AKL_16/04/08.png",
-                "media/AKL_16/04/09.png",
-                "media/AKL_16/04/10.png",
-                "media/AKL_16/04/11.png",
-                "media/AKL_16/04/12.png",
-                "media/AKL_16/04/13.png",
-                "media/AKL_16/04/14.png",
-                "media/AKL_16/04/15.png",
-                "media/AKL_16/04/16.png",
-                "media/AKL_16/04/17.png",
-                "media/AKL_16/04/18.png",
-                "media/AKL_16/04/19.png",
-                "media/AKL_16/04/20.png"
+                "media/AKL_16/04/01.jpg",
+                "media/AKL_16/04/02.jpg",
+                "media/AKL_16/04/03.jpg",
+                "media/AKL_16/04/04.jpg",
+                "media/AKL_16/04/05.jpg",
+                "media/AKL_16/04/06.jpg",
+                "media/AKL_16/04/07.jpg",
+                "media/AKL_16/04/08.jpg",
+                "media/AKL_16/04/09.jpg",
+                "media/AKL_16/04/10.jpg",
+                "media/AKL_16/04/11.jpg",
+                "media/AKL_16/04/12.jpg",
+                "media/AKL_16/04/13.jpg",
+                "media/AKL_16/04/14.jpg",
+                "media/AKL_16/04/15.jpg",
+                "media/AKL_16/04/16.jpg",
+                "media/AKL_16/04/17.jpg",
+                "media/AKL_16/04/18.jpg",
+                "media/AKL_16/04/19.jpg",
+                "media/AKL_16/04/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/04/01.png",
               "hasAudio": true,
-              "audio": "media/AKL_16/04/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_05",
@@ -586,31 +568,28 @@ window.PK_EVENTS_DATA = {
               "slideCount": 20,
               "slides": [
                 "media/AKL_16/05/01.jpg",
-                "media/AKL_16/05/02.jpeg",
-                "media/AKL_16/05/03.jpeg",
-                "media/AKL_16/05/04.jpeg",
-                "media/AKL_16/05/05.jpeg",
-                "media/AKL_16/05/06.jpeg",
+                "media/AKL_16/05/02.jpg",
+                "media/AKL_16/05/03.jpg",
+                "media/AKL_16/05/04.jpg",
+                "media/AKL_16/05/05.jpg",
+                "media/AKL_16/05/06.jpg",
                 "media/AKL_16/05/07.jpg",
                 "media/AKL_16/05/08.jpg",
                 "media/AKL_16/05/09.jpg",
                 "media/AKL_16/05/10.jpg",
-                "media/AKL_16/05/11.jpeg",
-                "media/AKL_16/05/12.jpeg",
-                "media/AKL_16/05/13.jpeg",
+                "media/AKL_16/05/11.jpg",
+                "media/AKL_16/05/12.jpg",
+                "media/AKL_16/05/13.jpg",
                 "media/AKL_16/05/14.jpg",
                 "media/AKL_16/05/15.jpg",
-                "media/AKL_16/05/16.jpeg",
-                "media/AKL_16/05/17.jpeg",
-                "media/AKL_16/05/18.jpeg",
-                "media/AKL_16/05/19.jpeg",
-                "media/AKL_16/05/20.jpeg"
+                "media/AKL_16/05/16.jpg",
+                "media/AKL_16/05/17.jpg",
+                "media/AKL_16/05/18.jpg",
+                "media/AKL_16/05/19.jpg",
+                "media/AKL_16/05/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/05/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/05/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_06",
@@ -643,13 +622,10 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/06/17.jpg",
                 "media/AKL_16/06/18.jpg",
                 "media/AKL_16/06/19.jpg",
-                "media/AKL_16/06/20.JPG"
+                "media/AKL_16/06/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/06/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/06/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_07",
@@ -684,11 +660,8 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/07/19.jpg",
                 "media/AKL_16/07/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/07/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/07/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_08",
@@ -712,7 +685,7 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/08/08.jpg",
                 "media/AKL_16/08/09.jpg",
                 "media/AKL_16/08/10.jpg",
-                "media/AKL_16/08/11.jpeg",
+                "media/AKL_16/08/11.jpg",
                 "media/AKL_16/08/12.jpg",
                 "media/AKL_16/08/13.jpg",
                 "media/AKL_16/08/14.jpg",
@@ -723,11 +696,8 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/08/19.jpg",
                 "media/AKL_16/08/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/08/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/08/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_09",
@@ -741,7 +711,7 @@ window.PK_EVENTS_DATA = {
               "delayMs": 0,
               "slideCount": 20,
               "slides": [
-                "media/AKL_16/09/01.jpeg",
+                "media/AKL_16/09/01.jpg",
                 "media/AKL_16/09/02.jpg",
                 "media/AKL_16/09/03.jpg",
                 "media/AKL_16/09/04.jpg",
@@ -762,11 +732,8 @@ window.PK_EVENTS_DATA = {
                 "media/AKL_16/09/19.jpg",
                 "media/AKL_16/09/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/09/01.jpeg",
               "hasAudio": true,
-              "audio": "media/AKL_16/09/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             },
             {
               "id": "AKL_16_10",
@@ -781,35 +748,79 @@ window.PK_EVENTS_DATA = {
               "slideCount": 20,
               "slides": [
                 "media/AKL_16/10/01.jpg",
-                "media/AKL_16/10/02.jpeg",
-                "media/AKL_16/10/03.jpeg",
-                "media/AKL_16/10/04.jpeg",
-                "media/AKL_16/10/05.jpeg",
-                "media/AKL_16/10/06.jpeg",
-                "media/AKL_16/10/07.jpeg",
-                "media/AKL_16/10/08.jpeg",
-                "media/AKL_16/10/09.jpeg",
-                "media/AKL_16/10/10.jpeg",
-                "media/AKL_16/10/11.jpeg",
-                "media/AKL_16/10/12.jpeg",
-                "media/AKL_16/10/13.jpeg",
-                "media/AKL_16/10/14.jpeg",
-                "media/AKL_16/10/15.jpeg",
-                "media/AKL_16/10/16.jpeg",
-                "media/AKL_16/10/17.jpeg",
-                "media/AKL_16/10/18.jpeg",
-                "media/AKL_16/10/19.jpeg",
-                "media/AKL_16/10/20.jpeg"
+                "media/AKL_16/10/02.jpg",
+                "media/AKL_16/10/03.jpg",
+                "media/AKL_16/10/04.jpg",
+                "media/AKL_16/10/05.jpg",
+                "media/AKL_16/10/06.jpg",
+                "media/AKL_16/10/07.jpg",
+                "media/AKL_16/10/08.jpg",
+                "media/AKL_16/10/09.jpg",
+                "media/AKL_16/10/10.jpg",
+                "media/AKL_16/10/11.jpg",
+                "media/AKL_16/10/12.jpg",
+                "media/AKL_16/10/13.jpg",
+                "media/AKL_16/10/14.jpg",
+                "media/AKL_16/10/15.jpg",
+                "media/AKL_16/10/16.jpg",
+                "media/AKL_16/10/17.jpg",
+                "media/AKL_16/10/18.jpg",
+                "media/AKL_16/10/19.jpg",
+                "media/AKL_16/10/20.jpg"
               ],
-              "thumbnail": "media/AKL_16/10/01.jpg",
               "hasAudio": true,
-              "audio": "media/AKL_16/10/recording.mp3",
-              "hasNotes": false,
-              "notes": []
+              "language": "en"
             }
           ]
         }
-      ]
+      ],
+      "breaks": [
+        {
+          "id": "break_1787917823021_2",
+          "title": "Intermission 1",
+          "durationMinutes": 1,
+          "afterTalkIndex": 3,
+          "enableClock": true,
+          "isDefault": false,
+          "activeMessage": "PechaKucha will resume shortly. Grab a drink and meet our speakers!",
+          "endedMessage": "Intermission has concluded. Please take your seats, presentations are continuing!"
+        },
+        {
+          "id": "break_AKL_16_1788170492108",
+          "title": "Intermission 2",
+          "durationMinutes": 3,
+          "afterTalkIndex": 3,
+          "enableClock": false,
+          "isDefault": true,
+          "activeMessage": "We are taking a short intermission. Please enjoy a drink and stretch!",
+          "endedMessage": "Intermission has concluded. The next presentation is about to begin!"
+        },
+        {
+          "id": "break_1787917579682_1",
+          "title": "Intermission 3",
+          "durationMinutes": 1,
+          "afterTalkIndex": 4,
+          "enableClock": true,
+          "isDefault": false,
+          "activeMessage": "PechaKucha will resume in a minutes. Grab a drink and meet our speakers!",
+          "endedMessage": "Intermission has concluded. Please take your seats, presentations are continuing!"
+        }
+      ],
+      "welcome": {
+        "title": "AKL #16",
+        "message": "Welcome to PechaKucha Night! \nEnjoy the talks"
+      },
+      "end": {
+        "title": "AKL #16",
+        "message": "Thank you for attending PechaKucha Night! Have a wonderful evening."
+      },
+      "ux": {
+        "themeStyle": "standard",
+        "colorScheme": "red",
+        "mode": "dark",
+        "language": "en"
+      },
+      "themeMode": "dark"
     },
     "SAMPLE_EVENT": {
       "version": "2.0.0",
@@ -1014,6 +1025,17 @@ window.PK_EVENTS_DATA = {
           ]
         }
       ]
+    },
+    "test-pwd-event": {
+      "title": "Initial Event",
+      "talks": [],
+      "archiveTitle": "Test Password Event",
+      "siteName": "PechaKucha Live - Test Password Event",
+      "passwordProtection": {
+        "enabled": true,
+        "hash": "9cc150afabe036ca3a0786a1c036b239b06c73cfe6c3b31bc8a048e362d88792",
+        "hint": "Event VIP code"
+      }
     }
   }
 };

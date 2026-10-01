@@ -42,6 +42,10 @@ class PKArchiveManagerApp {
     this.editorSiteName = document.getElementById('editor-site-name');
     this.editorArchiveTitle = document.getElementById('editor-archive-title');
     this.editorArchiveDesc = document.getElementById('editor-archive-desc');
+    this.editorArchiveDescDe = document.getElementById('editor-archive-desc-de');
+    this.editorArchiveDescEn = document.getElementById('editor-archive-desc-en');
+    this.editorArchiveDescFr = document.getElementById('editor-archive-desc-fr');
+    this.editorArchiveDescEs = document.getElementById('editor-archive-desc-es');
     this.editorShowMissingAudio = document.getElementById('editor-show-missing-audio');
     this.editorSlugPath = document.getElementById('editor-slug-path');
     this.editorStatsSummary = document.getElementById('editor-stats-summary');
@@ -136,8 +140,14 @@ class PKArchiveManagerApp {
     this.publishProgressDetail = document.getElementById('publish-progress-detail');
     this.publishProgressCount = document.getElementById('publish-progress-count');
     this.publishLogStream = document.getElementById('publish-log-stream');
+    this.publishEnablePassword = document.getElementById('publish-enable-password');
+    this.publishPasswordFieldsContainer = document.getElementById('publish-password-fields-container');
+    this.publishPassword = document.getElementById('publish-password');
+    this.publishPasswordHint = document.getElementById('publish-password-hint');
+    this.btnTogglePublishPassword = document.getElementById('btn-toggle-publish-password');
     this.currentPublishJobId = null;
     this._publishPollTimer = null;
+    this.btnManagerStyling = document.getElementById('btn-tools-styling') || document.getElementById('btn-manager-styling');
   }
 
   bindEvents() {
@@ -151,7 +161,22 @@ class PKArchiveManagerApp {
     }
 
     if (this.btnRefresh) {
-      this.btnRefresh.addEventListener('click', () => this.loadArchivesList());
+      this.btnRefresh.addEventListener('click', async () => {
+        const origContent = this.btnRefresh.innerHTML;
+        this.btnRefresh.disabled = true;
+        this.btnRefresh.innerHTML = '<span>⏳ Refreshing...</span>';
+        try {
+          await this.loadArchivesList(true);
+        } finally {
+          this.btnRefresh.disabled = false;
+          this.btnRefresh.innerHTML = origContent;
+        }
+      });
+    }
+
+    // Styling Modal trigger
+    if (this.btnManagerStyling) {
+      this.btnManagerStyling.addEventListener('click', () => this.openStylingModal());
     }
 
     if (this.btnOpenImporter) {
@@ -290,14 +315,15 @@ class PKArchiveManagerApp {
       });
     }
     
-    // Auto-save SFTP inputs to localStorage & update real-time sanity notice
+    // Auto-save SFTP & Publish inputs to localStorage & update real-time sanity notice
     const pubInputs = [
       this.publishProtocol, this.publishSftpHost, this.publishSftpPort, this.publishRemotePath,
       this.publishSftpUser, this.publishSftpPassword, this.publishSftpKey, this.publishPublicUrl,
       this.publishModeIncremental, this.publishModeReplace,
       this.publishMirrorNo, this.publishMirrorYes,
       this.publishIncApp, this.publishIncData, this.publishIncMedia,
-      this.publishOptDryRun
+      this.publishOptDryRun,
+      this.publishEnablePassword, this.publishPassword, this.publishPasswordHint
     ];
     pubInputs.forEach(input => {
       if (input) {
@@ -311,6 +337,25 @@ class PKArchiveManagerApp {
         });
       }
     });
+
+    if (this.publishEnablePassword) {
+      this.publishEnablePassword.addEventListener('change', () => {
+        if (this.publishPasswordFieldsContainer) {
+          this.publishPasswordFieldsContainer.classList.toggle('hidden', !this.publishEnablePassword.checked);
+        }
+        this._setDirtyState();
+        this._savePublishConfig();
+      });
+    }
+
+    if (this.btnTogglePublishPassword && this.publishPassword) {
+      this.btnTogglePublishPassword.addEventListener('click', () => {
+        const isPwd = this.publishPassword.type === 'password';
+        this.publishPassword.type = isPwd ? 'text' : 'password';
+        this.btnTogglePublishPassword.textContent = isPwd ? '🔒' : '👁️';
+        this.btnTogglePublishPassword.title = isPwd ? 'Hide Password' : 'Show Password';
+      });
+    }
 
     if (this.publishProtocol) {
       this.publishProtocol.addEventListener('change', () => {
@@ -330,8 +375,9 @@ class PKArchiveManagerApp {
     }
 
     const launchHandler = () => {
-      if (this.currentArchive && this.currentArchive.archiveSlug) {
-        window.open(`archives/${this.currentArchive.archiveSlug}/index.html`, '_blank');
+      const slug = this.currentArchive && (this.currentArchive.siteSlug || this.currentArchive.archiveSlug || this.currentArchive.slug);
+      if (slug) {
+        window.open(`sites/${slug}/index.html`, '_blank');
       }
     };
 
@@ -361,6 +407,21 @@ class PKArchiveManagerApp {
         }
       });
     }
+
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-archive-desc-${l}`);
+      if (el) {
+        el.addEventListener('input', (e) => {
+          if (this.currentArchive) {
+            if (typeof this.currentArchive.archiveDescription !== 'object' || this.currentArchive.archiveDescription === null) {
+              this.currentArchive.archiveDescription = {};
+            }
+            this.currentArchive.archiveDescription[l] = e.target.value;
+            this._setDirtyState();
+          }
+        });
+      }
+    });
 
     if (this.editorArchiveDesc) {
       this.editorArchiveDesc.addEventListener('input', (e) => {
@@ -471,22 +532,38 @@ class PKArchiveManagerApp {
       });
     });
 
-    // Start Page - Multilingual Featured Talk Custom Text binding
+    // Start Page - Multilingual Featured Talk Custom Title & Text binding
     ['de', 'en', 'fr', 'es'].forEach(l => {
-      const el = document.getElementById(`editor-featured-text-${l}`);
-      if (el) {
+      const titleEl = document.getElementById(`editor-featured-title-${l}`);
+      if (titleEl) {
+        const onFeaturedTitleChange = () => {
+          if (this.currentArchive) {
+            if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+            if (typeof this.currentArchive.startPage.featuredTitle !== 'object' || this.currentArchive.startPage.featuredTitle === null) {
+              this.currentArchive.startPage.featuredTitle = {};
+            }
+            this.currentArchive.startPage.featuredTitle[l] = titleEl.value.trim();
+          }
+          this._setDirtyState();
+        };
+        titleEl.addEventListener('input', onFeaturedTitleChange);
+        titleEl.addEventListener('change', onFeaturedTitleChange);
+      }
+
+      const textEl = document.getElementById(`editor-featured-text-${l}`);
+      if (textEl) {
         const onFeaturedTextChange = () => {
           if (this.currentArchive) {
             if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
             if (typeof this.currentArchive.startPage.featuredText !== 'object' || this.currentArchive.startPage.featuredText === null) {
               this.currentArchive.startPage.featuredText = {};
             }
-            this.currentArchive.startPage.featuredText[l] = el.value.trim();
+            this.currentArchive.startPage.featuredText[l] = textEl.value.trim();
           }
           this._setDirtyState();
         };
-        el.addEventListener('input', onFeaturedTextChange);
-        el.addEventListener('change', onFeaturedTextChange);
+        textEl.addEventListener('input', onFeaturedTextChange);
+        textEl.addEventListener('change', onFeaturedTextChange);
       }
     });
 
@@ -534,6 +611,18 @@ class PKArchiveManagerApp {
         this._setDirtyState();
       });
     });
+
+    const clusterCheck = document.getElementById('editor-start-cluster-by-event');
+    if (clusterCheck) {
+      clusterCheck.addEventListener('change', () => {
+        if (this.currentArchive) {
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          this.currentArchive.startPage.clusterByEvent = clusterCheck.checked;
+          this.currentArchive.clusterByEvent = clusterCheck.checked;
+        }
+        this._setDirtyState();
+      });
+    }
 
     // Pagination Mode binding
     document.querySelectorAll('input[name="editor-enable-pagination"]').forEach(radio => {
@@ -656,22 +745,59 @@ class PKArchiveManagerApp {
         ['de', 'en', 'fr', 'es'].forEach(l => {
           const textarea = document.getElementById(`editor-${page}-text-${l}`)
             || document.getElementById(`editor-${page}-${l}`)
-            || document.getElementById(`editor-featured-text-${l}`);
+            || document.getElementById(`editor-archive-${page}-${l}`)
+            || document.getElementById(`editor-archive-desc-${l}`)
+            || document.getElementById(`editor-featured-text-${l}`)
+            || document.getElementById(`editor-featured-title-${l}`);
           if (textarea) {
             textarea.classList.toggle('hidden', l !== lang);
           }
         });
+
+        if (page === 'contact') {
+          document.querySelectorAll('.contact-lang-pane').forEach(p => p.classList.add('hidden'));
+          const targetPane = document.getElementById(`contact-lang-pane-${lang}`);
+          if (targetPane) targetPane.classList.remove('hidden');
+        }
       });
     });
 
     // Page Toggles
-    ['impressum', 'privacy', 'about'].forEach(page => {
+    ['impressum', 'privacy', 'about', 'contact'].forEach(page => {
       const toggle = document.getElementById(`editor-page-enable-${page}`);
       if (toggle) {
         toggle.addEventListener('change', () => {
           this._setDirtyState();
         });
       }
+    });
+
+    // Contact Form Backend & Field Settings Listeners
+    ['endpoint', 'method', 'headers'].forEach(f => {
+      const input = document.getElementById(`editor-contact-${f}`);
+      if (input) {
+        input.addEventListener('input', () => {
+          this._setDirtyState();
+        });
+      }
+    });
+
+    ['name', 'email', 'phone', 'topic', 'subject', 'message'].forEach(f => {
+      const elEnable = document.getElementById(`contact-field-${f}-enable`);
+      const elReq = document.getElementById(`contact-field-${f}-required`);
+      if (elEnable) elEnable.addEventListener('change', () => this._setDirtyState());
+      if (elReq) elReq.addEventListener('change', () => this._setDirtyState());
+    });
+
+    ['title', 'desc', 'btn', 'topics', 'succ-title', 'succ-msg', 'reset-btn', 'err-msg'].forEach(f => {
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const input = document.getElementById(`editor-contact-${f}-${l}`);
+        if (input) {
+          input.addEventListener('input', () => {
+            this._setDirtyState();
+          });
+        }
+      });
     });
 
     // Impressum Contact Inputs
@@ -734,6 +860,182 @@ class PKArchiveManagerApp {
         });
         this._setDirtyState();
         this.showToast('Generated compliant Data Protection statements in 4 languages!');
+      });
+    }
+
+    // Contact Form Defaults Generator Button
+    const btnGenContact = document.getElementById('btn-generate-contact');
+    if (btnGenContact) {
+      btnGenContact.addEventListener('click', () => {
+        const defaultTexts = this._generateDefaultContactTexts();
+        ['de', 'en', 'fr', 'es'].forEach(l => {
+          const def = defaultTexts[l] || {};
+          if (document.getElementById(`editor-contact-title-${l}`)) document.getElementById(`editor-contact-title-${l}`).value = def.title || '';
+          if (document.getElementById(`editor-contact-desc-${l}`)) document.getElementById(`editor-contact-desc-${l}`).value = def.description || '';
+          if (document.getElementById(`editor-contact-btn-${l}`)) document.getElementById(`editor-contact-btn-${l}`).value = def.submitButton || '';
+          if (document.getElementById(`editor-contact-topics-${l}`)) document.getElementById(`editor-contact-topics-${l}`).value = (def.topics || []).join('\n');
+          if (document.getElementById(`editor-contact-succ-title-${l}`)) document.getElementById(`editor-contact-succ-title-${l}`).value = def.successTitle || '';
+          if (document.getElementById(`editor-contact-succ-msg-${l}`)) document.getElementById(`editor-contact-succ-msg-${l}`).value = def.successMessage || '';
+          if (document.getElementById(`editor-contact-reset-btn-${l}`)) document.getElementById(`editor-contact-reset-btn-${l}`).value = def.resetButton || '';
+          if (document.getElementById(`editor-contact-err-msg-${l}`)) document.getElementById(`editor-contact-err-msg-${l}`).value = def.errorMessage || '';
+        });
+        if (document.getElementById('editor-contact-headers')) {
+          document.getElementById('editor-contact-headers').value = '{\n  "Content-Type": "application/json",\n  "Accept": "application/json"\n}';
+        }
+        this._setDirtyState();
+        this.showToast('Reset Contact Form texts to standard defaults in 4 languages!');
+      });
+    }
+
+    // Contact Form Auto-Translate / Fill Missing Languages Button
+    const btnTranslateContact = document.getElementById('btn-translate-contact-langs');
+    if (btnTranslateContact) {
+      btnTranslateContact.addEventListener('click', async (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (this._isTranslatingContact) return;
+
+        const activeTabBtn = document.querySelector('.page-lang-tab-btn.active[data-page="contact"]');
+        const activeLang = activeTabBtn ? activeTabBtn.getAttribute('data-lang') : 'de';
+
+        let srcLang = activeLang;
+        const srcTitle = ((document.getElementById(`editor-contact-title-${srcLang}`) || {}).value || '').trim();
+        const srcDesc = ((document.getElementById(`editor-contact-desc-${srcLang}`) || {}).value || '').trim();
+        const srcBtn = ((document.getElementById(`editor-contact-btn-${srcLang}`) || {}).value || '').trim();
+        const srcTopics = ((document.getElementById(`editor-contact-topics-${srcLang}`) || {}).value || '').trim();
+        const srcSuccTitle = ((document.getElementById(`editor-contact-succ-title-${srcLang}`) || {}).value || '').trim();
+        const srcSuccMsg = ((document.getElementById(`editor-contact-succ-msg-${srcLang}`) || {}).value || '').trim();
+        const srcResetBtn = ((document.getElementById(`editor-contact-reset-btn-${srcLang}`) || {}).value || '').trim();
+        const srcErrMsg = ((document.getElementById(`editor-contact-err-msg-${srcLang}`) || {}).value || '').trim();
+
+        const labelSpan = btnTranslateContact.querySelector('span') || btnTranslateContact;
+        const originalText = labelSpan.textContent;
+        this._isTranslatingContact = true;
+        labelSpan.textContent = '⏳ Translating / Populating...';
+
+        try {
+          const targetLangs = ['de', 'en', 'fr', 'es'];
+          
+          const [transTitle, transDesc, transBtn, transTopics, transSuccTitle, transSuccMsg, transResetBtn, transErrMsg] = await Promise.all([
+            srcTitle ? this._autoTranslateText(srcTitle, srcLang, targetLangs) : Promise.resolve({}),
+            srcDesc ? this._autoTranslateText(srcDesc, srcLang, targetLangs) : Promise.resolve({}),
+            srcBtn ? this._autoTranslateText(srcBtn, srcLang, targetLangs) : Promise.resolve({}),
+            srcTopics ? this._autoTranslateText(srcTopics, srcLang, targetLangs) : Promise.resolve({}),
+            srcSuccTitle ? this._autoTranslateText(srcSuccTitle, srcLang, targetLangs) : Promise.resolve({}),
+            srcSuccMsg ? this._autoTranslateText(srcSuccMsg, srcLang, targetLangs) : Promise.resolve({}),
+            srcResetBtn ? this._autoTranslateText(srcResetBtn, srcLang, targetLangs) : Promise.resolve({}),
+            srcErrMsg ? this._autoTranslateText(srcErrMsg, srcLang, targetLangs) : Promise.resolve({})
+          ]);
+
+          const defTexts = this._generateDefaultContactTexts();
+
+          targetLangs.forEach(l => {
+            if (l !== srcLang) {
+              const elTitle = document.getElementById(`editor-contact-title-${l}`);
+              if (elTitle && transTitle[l]) elTitle.value = transTitle[l];
+
+              const elDesc = document.getElementById(`editor-contact-desc-${l}`);
+              if (elDesc && transDesc[l]) elDesc.value = transDesc[l];
+
+              const elBtn = document.getElementById(`editor-contact-btn-${l}`);
+              if (elBtn && transBtn[l]) elBtn.value = transBtn[l];
+
+              const elTopics = document.getElementById(`editor-contact-topics-${l}`);
+              if (elTopics && transTopics[l]) elTopics.value = transTopics[l];
+
+              const elSuccTitle = document.getElementById(`editor-contact-succ-title-${l}`);
+              if (elSuccTitle && transSuccTitle[l]) elSuccTitle.value = transSuccTitle[l];
+
+              const elSuccMsg = document.getElementById(`editor-contact-succ-msg-${l}`);
+              if (elSuccMsg && transSuccMsg[l]) elSuccMsg.value = transSuccMsg[l];
+
+              const elResetBtn = document.getElementById(`editor-contact-reset-btn-${l}`);
+              if (elResetBtn && transResetBtn[l]) elResetBtn.value = transResetBtn[l];
+
+              const elErrMsg = document.getElementById(`editor-contact-err-msg-${l}`);
+              if (elErrMsg && transErrMsg[l]) elErrMsg.value = transErrMsg[l];
+            }
+          });
+
+          this._setDirtyState();
+          this.showToast('Auto-translated Contact Form texts into all languages!');
+        } catch (err) {
+          console.error('[AutoTranslate Contact] Error:', err);
+          this.showToast('Could not auto-translate all fields, populated fallbacks.');
+        } finally {
+          this._isTranslatingContact = false;
+          labelSpan.textContent = originalText;
+        }
+      });
+    }
+
+    // Site Description Auto-Translate / Fill Missing Languages Button
+    const btnTranslateSiteDesc = document.getElementById('btn-translate-site-desc-langs');
+    if (btnTranslateSiteDesc) {
+      btnTranslateSiteDesc.addEventListener('click', async (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (this._isTranslatingSiteDesc) return;
+
+        const activeTabBtn = document.querySelector('.page-lang-tab-btn.active[data-page="desc"]');
+        let activeLang = activeTabBtn ? activeTabBtn.getAttribute('data-lang') : 'de';
+
+        let srcLang = '';
+        let srcText = '';
+
+        const activeEl = document.getElementById(`editor-archive-desc-${activeLang}`);
+        if (activeEl && activeEl.value.trim()) {
+          srcLang = activeLang;
+          srcText = activeEl.value.trim();
+        } else {
+          for (const l of ['de', 'en', 'fr', 'es']) {
+            const el = document.getElementById(`editor-archive-desc-${l}`);
+            if (el && el.value.trim()) {
+              srcLang = l;
+              srcText = el.value.trim();
+              break;
+            }
+          }
+        }
+
+        const labelSpan = btnTranslateSiteDesc.querySelector('span') || btnTranslateSiteDesc;
+        const originalText = labelSpan.textContent;
+        this._isTranslatingSiteDesc = true;
+        labelSpan.textContent = '⏳ Translating / Populating...';
+
+        try {
+          if (srcText) {
+            const translations = await this._autoTranslateText(srcText, srcLang, ['de', 'en', 'fr', 'es']);
+            for (const l of ['de', 'en', 'fr', 'es']) {
+              const el = document.getElementById(`editor-archive-desc-${l}`);
+              if (l === srcLang) {
+                if (el) el.value = srcText;
+              } else {
+                const transVal = (translations && translations[l]) ? translations[l] : srcText;
+                if (el) el.value = transVal;
+              }
+            }
+            this._setDirtyState();
+            this.showToast('Auto-translated Site Description into all languages!');
+          } else {
+            const defaultDescs = this._generateDefaultArchiveDescriptions();
+            ['de', 'en', 'fr', 'es'].forEach(l => {
+              const el = document.getElementById(`editor-archive-desc-${l}`);
+              if (el) el.value = defaultDescs[l] || '';
+            });
+            this._setDirtyState();
+            this.showToast('Populated Site Description templates in 4 languages!');
+          }
+        } catch (err) {
+          console.error('Site description translation error:', err);
+        } finally {
+          this._isTranslatingSiteDesc = false;
+          labelSpan.textContent = originalText;
+        }
       });
     }
 
@@ -801,6 +1103,87 @@ class PKArchiveManagerApp {
           console.error('About translation error:', err);
         } finally {
           this._isTranslatingAbout = false;
+          labelSpan.textContent = originalText;
+        }
+      });
+    }
+
+    // Featured Talk Title Auto-Translate / Fill Missing Languages Button
+    const btnTranslateFeaturedTitle = document.getElementById('btn-translate-featured-title-langs');
+    if (btnTranslateFeaturedTitle) {
+      btnTranslateFeaturedTitle.addEventListener('click', async (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (this._isTranslatingFeaturedTitle) return;
+
+        const activeTabBtn = document.querySelector('.page-lang-tab-btn.active[data-page="featured-title"]');
+        let activeLang = activeTabBtn ? activeTabBtn.getAttribute('data-lang') : 'en';
+
+        let srcLang = '';
+        let srcText = '';
+
+        const activeEl = document.getElementById(`editor-featured-title-${activeLang}`);
+        if (activeEl && activeEl.value.trim()) {
+          srcLang = activeLang;
+          srcText = activeEl.value.trim();
+        } else {
+          for (const l of ['en', 'de', 'fr', 'es']) {
+            const el = document.getElementById(`editor-featured-title-${l}`);
+            if (el && el.value.trim()) {
+              srcLang = l;
+              srcText = el.value.trim();
+              break;
+            }
+          }
+        }
+
+        if (!srcText) {
+          alert('Please enter a featured talk title / heading in at least one language first.');
+          return;
+        }
+
+        const labelSpan = btnTranslateFeaturedTitle.querySelector('span') || btnTranslateFeaturedTitle;
+        const originalText = labelSpan.textContent;
+        this._isTranslatingFeaturedTitle = true;
+        labelSpan.textContent = '⏳ Translating...';
+
+        try {
+          console.log(`[AutoTranslate Title] Translating from ${srcLang}: "${srcText}"`);
+          const translations = await this._autoTranslateText(srcText, srcLang, ['de', 'en', 'fr', 'es']);
+          console.log('[AutoTranslate Title] Received translations:', translations);
+
+          if (!this.currentArchive) this.currentArchive = {};
+          if (!this.currentArchive.startPage) this.currentArchive.startPage = {};
+          if (typeof this.currentArchive.startPage.featuredTitle !== 'object' || this.currentArchive.startPage.featuredTitle === null) {
+            this.currentArchive.startPage.featuredTitle = {};
+          }
+
+          for (const l of ['de', 'en', 'fr', 'es']) {
+            const el = document.getElementById(`editor-featured-title-${l}`);
+            if (l === srcLang) {
+              if (el) el.value = srcText;
+              this.currentArchive.startPage.featuredTitle[l] = srcText;
+            } else {
+              const transVal = (translations && translations[l]) ? translations[l] : srcText;
+              if (el) el.value = transVal;
+              this.currentArchive.startPage.featuredTitle[l] = transVal;
+            }
+          }
+
+          this._setDirtyState();
+          this.showToast('Auto-translated featured talk title into all languages!');
+        } catch (err) {
+          console.error('[AutoTranslate Title] Error:', err);
+          for (const l of ['de', 'en', 'fr', 'es']) {
+            const el = document.getElementById(`editor-featured-title-${l}`);
+            if (el && !el.value.trim()) el.value = srcText;
+          }
+          this._setDirtyState();
+          this.showToast('Copied title text to missing languages!');
+        } finally {
+          this._isTranslatingFeaturedTitle = false;
           labelSpan.textContent = originalText;
         }
       });
@@ -892,6 +1275,17 @@ class PKArchiveManagerApp {
 
   async init() {
     await this.loadArchivesList();
+    try {
+      if (typeof window !== 'undefined' && window.location && window.location.search) {
+        const urlParams = new URLSearchParams(window.location.search);
+        const editSlug = urlParams.get('edit') || urlParams.get('archive') || urlParams.get('slug');
+        if (editSlug) {
+          this.openEditor(editSlug);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not parse editor URL params:', err);
+    }
   }
 
   showArchivesList() {
@@ -901,39 +1295,47 @@ class PKArchiveManagerApp {
     this.loadArchivesList();
   }
 
-  async loadArchivesList() {
+  async loadArchivesList(showFeedback = false) {
     try {
       this.archivesGrid.innerHTML = `
         <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
           <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
-          <p style="color: var(--text-secondary);">Loading archives from server...</p>
+          <p style="color: var(--text-secondary);">Loading sites from server...</p>
         </div>
       `;
 
-      const response = await fetch('/api/create-archive', {
+      const response = await fetch('/api/create-site', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'list-archives' })
+        body: JSON.stringify({ action: 'list-sites' })
       });
       const data = await response.json();
+      const list = data && (data.sites || data.archives);
 
-      if (data.success && Array.isArray(data.archives)) {
-        this.archivesList = data.archives;
+      if (data.success && Array.isArray(list)) {
+        this.archivesList = list;
         this.updateHeaderStats();
         this.renderArchivesList();
+        if (showFeedback) {
+          const count = this.archivesList.length;
+          this.showToast(`✓ Sites list refreshed (${count} site${count === 1 ? '' : 's'} loaded)`);
+        }
       } else {
-        throw new Error(data.error || 'Failed to fetch archives');
+        throw new Error(data.error || 'Failed to fetch sites');
       }
     } catch (err) {
-      console.error('Error fetching archives:', err);
+      console.error('Error fetching sites:', err);
       this.archivesGrid.innerHTML = `
         <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
           <div style="font-size: 32px; margin-bottom: 12px;">⚠️</div>
-          <p style="color: #ef4444; font-weight: 600; margin-bottom: 8px;">Error loading archives list</p>
+          <p style="color: #ef4444; font-weight: 600; margin-bottom: 8px;">Error loading sites list</p>
           <p style="color: var(--text-secondary); font-size: 13px;">${this._escapeHtml(err.message)}</p>
-          <button class="btn btn-secondary btn-sm" style="margin-top: 16px;" onclick="window.managerApp.loadArchivesList()">Try Again</button>
+          <button class="btn btn-secondary btn-sm" style="margin-top: 16px;" onclick="window.managerApp.loadArchivesList(true)">Try Again</button>
         </div>
       `;
+      if (showFeedback) {
+        this.showToast(`⚠️ Failed to refresh sites: ${err.message}`);
+      }
     }
   }
 
@@ -959,7 +1361,7 @@ class PKArchiveManagerApp {
     }
 
     if (this.archivesCountPill) {
-      this.archivesCountPill.textContent = `${filtered.length} Archive${filtered.length === 1 ? '' : 's'} Found`;
+      this.archivesCountPill.textContent = `${filtered.length} Site${filtered.length === 1 ? '' : 's'} Found`;
     }
 
     if (filtered.length === 0) {
@@ -992,7 +1394,7 @@ class PKArchiveManagerApp {
             <div>
               <h3 class="archive-card-title">${this._escapeHtml(archive.title || archive.slug)}</h3>
               <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-                <span class="archive-card-slug">archives/${this._escapeHtml(archive.slug)}/</span>
+                <span class="archive-card-slug">sites/${this._escapeHtml(archive.slug)}/</span>
                 <span class="event-badge-pill" style="font-size: 10px; border-color: var(--border-medium);">${themeLabel} • ${capitalizedScheme}</span>
               </div>
             </div>
@@ -1024,14 +1426,14 @@ class PKArchiveManagerApp {
           <button class="btn btn-secondary btn-sm btn-edit" style="flex: 1;">
             <span>✏️ Edit & Manage</span>
           </button>
-          <button class="btn btn-ghost btn-sm btn-delete-archive" title="Delete Archive from Disk" style="color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25); padding: 6px 10px;">
+          <button class="btn btn-ghost btn-sm btn-delete-archive" title="Delete Site from Disk" style="color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25); padding: 6px 10px;">
             <span>🗑️</span>
           </button>
         </div>
       `;
 
       card.querySelector('.btn-launch').addEventListener('click', () => {
-        window.open(`archives/${archive.slug}/index.html`, '_blank');
+        window.open(`sites/${archive.slug}/index.html`, '_blank');
       });
 
       card.querySelector('.btn-edit').addEventListener('click', () => {
@@ -1048,7 +1450,7 @@ class PKArchiveManagerApp {
 
   async deleteArchive(archive) {
     const archiveName = archive.title || archive.slug;
-    const promptMsg = `Are you sure you want to permanently delete archive "${archiveName}" (archives/${archive.slug}/)?\n\nThis will remove the archive folder, media files, and standalone html bundle. This action cannot be undone.`;
+    const promptMsg = `Are you sure you want to permanently delete site "${archiveName}" (sites/${archive.slug}/)?\n\nThis will remove the site folder, media files, and standalone html bundle. This action cannot be undone.`;
     
     if (!confirm(promptMsg)) {
       return;
@@ -1086,23 +1488,24 @@ class PKArchiveManagerApp {
       this.editorEventsContainer.innerHTML = `
         <div class="folder-card" style="text-align: center; padding: 40px;">
           <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
-          <h3 style="color: #fff; margin-bottom: 8px;">Loading archive details & inspecting media...</h3>
-          <p style="color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px;">archives/${this._escapeHtml(slug)}/data/archive.json</p>
+          <h3 style="color: var(--text-primary); margin-bottom: 8px;">Loading site details & inspecting media...</h3>
+          <p style="color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px;">sites/${this._escapeHtml(slug)}/data/archive.json</p>
         </div>
       `;
 
-      const response = await fetch('/api/create-archive', {
+      const response = await fetch('/api/create-site', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get-archive-detail', slug: slug })
+        body: JSON.stringify({ action: 'get-site-detail', slug: slug })
       });
       const result = await response.json();
+      const siteObj = result.site || result.archive;
 
-      if (!result.success || !result.archive) {
-        throw new Error(result.error || 'Failed to load archive details');
+      if (!result.success || !siteObj) {
+        throw new Error(result.error || 'Failed to load site details');
       }
 
-      this.currentArchive = result.archive;
+      this.currentArchive = siteObj;
       this.talksFilter = 'all';
       document.querySelectorAll('.editor-filter-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-filter') === 'all');
@@ -1162,9 +1565,23 @@ class PKArchiveManagerApp {
     if (this.editorArchiveTitle) {
       this.editorArchiveTitle.value = arc.archiveTitle || 'PechaKucha Presentation Archive';
     }
+    
+    const descRaw = arc.archiveDescription;
+    const defaultDescs = this._generateDefaultArchiveDescriptions();
+    const descObj = (descRaw && typeof descRaw === 'object')
+      ? descRaw
+      : (typeof descRaw === 'string' && descRaw.trim()
+        ? { de: descRaw, en: descRaw, fr: descRaw, es: descRaw }
+        : defaultDescs);
+
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-archive-desc-${l}`);
+      if (el) el.value = descObj[l] || defaultDescs[l] || '';
+    });
     if (this.editorArchiveDesc) {
-      this.editorArchiveDesc.value = arc.archiveDescription || '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
+      this.editorArchiveDesc.value = descObj['de'] || descObj['en'] || defaultDescs['en'] || '';
     }
+
     if (this.editorShowMissingAudio) {
       this.editorShowMissingAudio.checked = (arc.showMissingAudioIndicator !== false);
     }
@@ -1190,6 +1607,15 @@ class PKArchiveManagerApp {
     const schemeRadio = document.querySelector(`input[name="editor-color-scheme"][value="${colorScheme}"]`);
     if (schemeRadio) {
       schemeRadio.checked = true;
+    }
+    const themeMode = arc.themeMode || arc.mode || 'dark';
+    const themeModeSelect = document.getElementById('editor-theme-mode');
+    if (themeModeSelect) {
+      themeModeSelect.value = themeMode;
+    }
+    const themeModeRadio = document.querySelector(`input[name="editor-theme-mode"][value="${themeMode}"]`);
+    if (themeModeRadio) {
+      themeModeRadio.checked = true;
     }
 
     // Set Start Page Configuration
@@ -1231,6 +1657,15 @@ class PKArchiveManagerApp {
       this.editorFeaturedTextGroup.classList.toggle('hidden', featuredMode === 'none');
     }
 
+    const featTitleObj = (startPage.featuredTitle && typeof startPage.featuredTitle === 'object')
+      ? startPage.featuredTitle
+      : (typeof startPage.featuredTitle === 'string' ? { de: startPage.featuredTitle, en: startPage.featuredTitle } : {});
+
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const el = document.getElementById(`editor-featured-title-${l}`);
+      if (el) el.value = featTitleObj[l] || '';
+    });
+
     const featTextObj = (startPage.featuredText && typeof startPage.featuredText === 'object')
       ? startPage.featuredText
       : (typeof startPage.featuredText === 'string' ? { de: startPage.featuredText, en: startPage.featuredText } : {});
@@ -1248,6 +1683,11 @@ class PKArchiveManagerApp {
     const orderRadio = document.querySelector(`input[name="editor-start-page-order"][value="${startOrder}"]`);
     if (orderRadio) {
       orderRadio.checked = true;
+    }
+
+    const clusterCheck = document.getElementById('editor-start-cluster-by-event');
+    if (clusterCheck) {
+      clusterCheck.checked = (startPage.clusterByEvent !== false && arc.clusterByEvent !== false);
     }
 
     this._populateFeaturedTalkDropdown(foundFeaturedTalkId);
@@ -1351,28 +1791,93 @@ class PKArchiveManagerApp {
       if (el) el.value = (aboutText[l] && aboutText[l].trim()) ? aboutText[l] : (defaultAboutTexts[l] || '');
     });
 
+    // Set Contact Form Settings
+    const contact = pages.contact || {};
+    const enableContact = document.getElementById('editor-page-enable-contact');
+    if (enableContact) enableContact.checked = (contact.enabled !== false);
+
+    if (document.getElementById('editor-contact-endpoint')) {
+      document.getElementById('editor-contact-endpoint').value = contact.endpoint || '';
+    }
+    if (document.getElementById('editor-contact-method')) {
+      document.getElementById('editor-contact-method').value = contact.method || 'POST';
+    }
+    if (document.getElementById('editor-contact-headers')) {
+      let hdrVal = contact.headers;
+      if (typeof hdrVal === 'object' && hdrVal !== null) {
+        hdrVal = JSON.stringify(hdrVal, null, 2);
+      } else if (!hdrVal) {
+        hdrVal = '{\n  "Content-Type": "application/json",\n  "Accept": "application/json"\n}';
+      }
+      document.getElementById('editor-contact-headers').value = hdrVal;
+    }
+
+    const contactFields = contact.fields || {};
+    ['name', 'email', 'phone', 'topic', 'subject', 'message'].forEach(f => {
+      const fCfg = contactFields[f] || {};
+      const elEnable = document.getElementById(`contact-field-${f}-enable`);
+      const elReq = document.getElementById(`contact-field-${f}-required`);
+      if (elEnable) elEnable.checked = (fCfg.enabled !== false);
+      if (elReq) elReq.checked = (fCfg.required !== false && (f !== 'phone' || fCfg.required === true));
+    });
+
+    const defaultContactTexts = this._generateDefaultContactTexts();
+    const contactI18n = contact.i18n || {};
+
+    ['de', 'en', 'fr', 'es'].forEach(l => {
+      const def = defaultContactTexts[l] || {};
+      const t = (contactI18n.title && contactI18n.title[l]) || (contact.title && contact.title[l]) || def.title;
+      const d = (contactI18n.description && contactI18n.description[l]) || (contact.description && contact.description[l]) || def.description;
+      const b = (contactI18n.submitButton && contactI18n.submitButton[l]) || (contact.submitButton && contact.submitButton[l]) || def.submitButton;
+      
+      let topList = (contactFields.topic && contactFields.topic.options && contactFields.topic.options[l]) || (contactI18n.topics && contactI18n.topics[l]) || def.topics;
+      if (Array.isArray(topList)) topList = topList.join('\n');
+      
+      const st = (contactI18n.successTitle && contactI18n.successTitle[l]) || (contact.successTitle && contact.successTitle[l]) || def.successTitle;
+      const sm = (contactI18n.successMessage && contactI18n.successMessage[l]) || (contact.successMessage && contact.successMessage[l]) || def.successMessage;
+      const rb = (contactI18n.resetButton && contactI18n.resetButton[l]) || (contact.resetButton && contact.resetButton[l]) || def.resetButton;
+      const em = (contactI18n.errorMessage && contactI18n.errorMessage[l]) || (contact.errorMessage && contact.errorMessage[l]) || def.errorMessage;
+
+      if (document.getElementById(`editor-contact-title-${l}`)) document.getElementById(`editor-contact-title-${l}`).value = t || '';
+      if (document.getElementById(`editor-contact-desc-${l}`)) document.getElementById(`editor-contact-desc-${l}`).value = d || '';
+      if (document.getElementById(`editor-contact-btn-${l}`)) document.getElementById(`editor-contact-btn-${l}`).value = b || '';
+      if (document.getElementById(`editor-contact-topics-${l}`)) document.getElementById(`editor-contact-topics-${l}`).value = topList || '';
+      if (document.getElementById(`editor-contact-succ-title-${l}`)) document.getElementById(`editor-contact-succ-title-${l}`).value = st || '';
+      if (document.getElementById(`editor-contact-succ-msg-${l}`)) document.getElementById(`editor-contact-succ-msg-${l}`).value = sm || '';
+      if (document.getElementById(`editor-contact-reset-btn-${l}`)) document.getElementById(`editor-contact-reset-btn-${l}`).value = rb || '';
+      if (document.getElementById(`editor-contact-err-msg-${l}`)) document.getElementById(`editor-contact-err-msg-${l}`).value = em || '';
+    });
+
     // Reset all language selector tabs to active 'de' default
-    ['about', 'featured', 'impressum', 'privacy'].forEach(page => {
+    ['desc', 'about', 'featured', 'featured-title', 'impressum', 'privacy', 'contact'].forEach(page => {
       document.querySelectorAll(`.page-lang-tab-btn[data-page="${page}"]`).forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-lang') === 'de');
       });
       ['de', 'en', 'fr', 'es'].forEach(l => {
         const textarea = document.getElementById(`editor-${page}-text-${l}`)
           || document.getElementById(`editor-${page}-${l}`)
-          || document.getElementById(`editor-featured-text-${l}`);
+          || document.getElementById(`editor-archive-${page}-${l}`)
+          || document.getElementById(`editor-archive-desc-${l}`)
+          || document.getElementById(`editor-featured-text-${l}`)
+          || document.getElementById(`editor-featured-title-${l}`);
         if (textarea) {
           textarea.classList.toggle('hidden', l !== 'de');
         }
       });
     });
 
-    this.editorSlugPath.textContent = `archives/${arc.archiveSlug}/`;
-    this._loadPublishConfig(arc.archiveSlug);
+    document.querySelectorAll('.contact-lang-pane').forEach(p => p.classList.add('hidden'));
+    const initContactPane = document.getElementById('contact-lang-pane-de');
+    if (initContactPane) initContactPane.classList.remove('hidden');
+
+    const currentSlug = arc.siteSlug || arc.archiveSlug || arc.slug;
+    this.editorSlugPath.textContent = `sites/${currentSlug}/`;
+    this._loadPublishConfig(currentSlug);
     this._updateEditorStatsSummary();
     this.editorSaveStatus.innerHTML = `<span style="color: #10b981;">✓ All changes saved</span>`;
 
     if (this.editorStatsHeading) {
-      this.editorStatsHeading.textContent = `Archive: "${arc.siteName || arc.archiveTitle || arc.archiveSlug}"`;
+      this.editorStatsHeading.textContent = `Site: "${arc.siteName || arc.archiveTitle || currentSlug}"`;
     }
 
     // Calculate Global Filter Statistics
@@ -1483,7 +1988,7 @@ class PKArchiveManagerApp {
               </svg>
             </button>
             <input type="checkbox" id="check-event-${evIdx}" class="event-master-check" title="Toggle visibility of this entire event" ${!isEventHidden ? 'checked' : ''}>
-            <label for="check-event-${evIdx}" style="font-weight: 700; color: #fff; font-size: 15px; cursor: pointer;">#${this._escapeHtml(ev.id)}</label>
+            <label for="check-event-${evIdx}" style="font-weight: 700; color: var(--text-primary); font-size: 15px; cursor: pointer;">#${this._escapeHtml(ev.id)}</label>
             <span class="event-tag-badge" style="font-size: 11px;">${countBadgeLabel}</span>
             ${mediaBadgeHtml}
             ${hiddenBadgeHtml}
@@ -1766,7 +2271,7 @@ class PKArchiveManagerApp {
         this.editorEventsContainer.innerHTML = `
           <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
             <div style="font-size: 36px; margin-bottom: 12px;">🎉</div>
-            <h3 style="color: #fff; margin-bottom: 6px;">All Media Complete!</h3>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">All Media Complete!</h3>
             <p style="color: var(--text-secondary); margin-bottom: 16px;">All talks in this archive have complete audio recordings and 20 slides.</p>
             <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
           </div>
@@ -1775,7 +2280,7 @@ class PKArchiveManagerApp {
         this.editorEventsContainer.innerHTML = `
           <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
             <div style="font-size: 36px; margin-bottom: 12px;">✓</div>
-            <h3 style="color: #fff; margin-bottom: 6px;">All Languages Configured!</h3>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">All Languages Configured!</h3>
             <p style="color: var(--text-secondary); margin-bottom: 16px;">All talks in this archive have their language specified.</p>
             <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
           </div>
@@ -1784,7 +2289,7 @@ class PKArchiveManagerApp {
         this.editorEventsContainer.innerHTML = `
           <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
             <div style="font-size: 36px; margin-bottom: 12px;">✓</div>
-            <h3 style="color: #fff; margin-bottom: 6px;">No Inconclusive Detections!</h3>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">No Inconclusive Detections!</h3>
             <p style="color: var(--text-secondary); margin-bottom: 16px;">There are currently no talks marked with inconclusive language detection.</p>
             <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
           </div>
@@ -1832,9 +2337,9 @@ class PKArchiveManagerApp {
       const estSlidesMb = (totalSlides * 0.22);
       const estTotalMb = (estAudioMb + estSlidesMb + 0.6).toFixed(1);
       
-      let sizeInfo = `📦 Estimated transfer size: <strong style="color: #fff;">~${estTotalMb} MB</strong> (${visibleTalks.length} active talks • ~${estSlidesMb.toFixed(1)} MB slides • ~${estAudioMb.toFixed(1)} MB audio)`;
+      let sizeInfo = `📦 Estimated transfer size: <strong style="color: var(--text-primary);">~${estTotalMb} MB</strong> (${visibleTalks.length} active talks • ~${estSlidesMb.toFixed(1)} MB slides • ~${estAudioMb.toFixed(1)} MB audio)`;
       if (this.currentArchive && this.currentArchive.diskSizeFormatted) {
-        sizeInfo = `📦 On-disk size: <strong style="color: #fff;">${this.currentArchive.diskSizeFormatted}</strong> (${this.currentArchive.fileCount || 0} files) &bull; Estimated active: <strong style="color: #fff;">~${estTotalMb} MB</strong>`;
+        sizeInfo = `📦 On-disk size: <strong style="color: var(--text-primary);">${this.currentArchive.diskSizeFormatted}</strong> (${this.currentArchive.fileCount || 0} files) &bull; Estimated active: <strong style="color: var(--text-primary);">~${estTotalMb} MB</strong>`;
       }
       this.editorSizeSummary.innerHTML = sizeInfo;
     }
@@ -1852,11 +2357,23 @@ class PKArchiveManagerApp {
 
       const siteName = this.editorSiteName ? (this.editorSiteName.value.trim() || this.currentArchive.archiveSlug) : this.currentArchive.archiveSlug;
       const archiveTitle = this.editorArchiveTitle ? (this.editorArchiveTitle.value.trim() || 'PechaKucha Presentation Archive') : 'PechaKucha Presentation Archive';
-      const archiveDesc = this.editorArchiveDesc ? (this.editorArchiveDesc.value.trim() || '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.') : '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
+      
+      const defaultDescs = this._generateDefaultArchiveDescriptions();
+      const descTexts = {};
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const el = document.getElementById(`editor-archive-desc-${l}`);
+        const val = el ? el.value.trim() : '';
+        descTexts[l] = val || defaultDescs[l] || '';
+      });
+      const archiveDesc = descTexts;
+
       const themeRadio = document.querySelector('input[name="editor-theme-style"]:checked');
       const themeStyle = themeRadio ? themeRadio.value : (this.currentArchive && this.currentArchive.theme ? this.currentArchive.theme : 'standard');
       const schemeRadio = document.querySelector('input[name="editor-color-scheme"]:checked');
       const colorScheme = schemeRadio ? schemeRadio.value : (this.currentArchive && this.currentArchive.colorScheme ? this.currentArchive.colorScheme : 'red');
+      const modeSelect = document.getElementById('editor-theme-mode');
+      const modeRadio = document.querySelector('input[name="editor-theme-mode"]:checked');
+      const themeMode = modeSelect ? modeSelect.value : (modeRadio ? modeRadio.value : (this.currentArchive && this.currentArchive.themeMode ? this.currentArchive.themeMode : 'dark'));
       const enabledLangs = Array.from(document.querySelectorAll('.editor-lang-check:checked')).map(cb => cb.value);
       const defaultLang = (document.querySelector('input[name="editor-default-lang"]:checked') || {}).value || 'en';
 
@@ -1876,6 +2393,16 @@ class PKArchiveManagerApp {
       const impTexts = {};
       const privTexts = {};
       const aboutTexts = {};
+      const fallbackContact = this._generateDefaultContactTexts();
+
+      const contactTopicsByLang = {};
+      const contactTitles = {};
+      const contactDescs = {};
+      const contactBtns = {};
+      const contactSuccTitles = {};
+      const contactSuccMsgs = {};
+      const contactResetBtns = {};
+      const contactErrMsgs = {};
 
       ['de', 'en', 'fr', 'es'].forEach(l => {
         const valImp = ((document.getElementById(`editor-impressum-text-${l}`) || {}).value || '').trim();
@@ -1886,6 +2413,45 @@ class PKArchiveManagerApp {
 
         const valAbout = ((document.getElementById(`editor-about-text-${l}`) || {}).value || '').trim();
         aboutTexts[l] = valAbout || fallbackAbout[l] || '';
+
+        const defC = fallbackContact[l] || {};
+        contactTitles[l] = ((document.getElementById(`editor-contact-title-${l}`) || {}).value || '').trim() || defC.title;
+        contactDescs[l] = ((document.getElementById(`editor-contact-desc-${l}`) || {}).value || '').trim() || defC.description;
+        contactBtns[l] = ((document.getElementById(`editor-contact-btn-${l}`) || {}).value || '').trim() || defC.submitButton;
+
+        const rawTop = ((document.getElementById(`editor-contact-topics-${l}`) || {}).value || '').trim();
+        contactTopicsByLang[l] = rawTop ? rawTop.split('\n').map(s => s.trim()).filter(Boolean) : defC.topics;
+
+        contactSuccTitles[l] = ((document.getElementById(`editor-contact-succ-title-${l}`) || {}).value || '').trim() || defC.successTitle;
+        contactSuccMsgs[l] = ((document.getElementById(`editor-contact-succ-msg-${l}`) || {}).value || '').trim() || defC.successMessage;
+        contactResetBtns[l] = ((document.getElementById(`editor-contact-reset-btn-${l}`) || {}).value || '').trim() || defC.resetButton;
+        contactErrMsgs[l] = ((document.getElementById(`editor-contact-err-msg-${l}`) || {}).value || '').trim() || defC.errorMessage;
+      });
+
+      let parsedHeaders = {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      };
+      const rawHeaders = ((document.getElementById('editor-contact-headers') || {}).value || '').trim();
+      if (rawHeaders) {
+        try {
+          parsedHeaders = JSON.parse(rawHeaders);
+        } catch (e) {
+          console.warn('Could not parse contact request headers as JSON:', e);
+        }
+      }
+
+      const contactFieldsPayload = {};
+      ['name', 'email', 'phone', 'topic', 'subject', 'message'].forEach(f => {
+        const elEnable = document.getElementById(`contact-field-${f}-enable`);
+        const elReq = document.getElementById(`contact-field-${f}-required`);
+        contactFieldsPayload[f] = {
+          enabled: elEnable ? elEnable.checked : true,
+          required: elReq ? elReq.checked : (f !== 'phone')
+        };
+        if (f === 'topic') {
+          contactFieldsPayload[f].options = contactTopicsByLang;
+        }
       });
 
       const pagesPayload = {
@@ -1901,6 +2467,22 @@ class PKArchiveManagerApp {
         about: {
           enabled: (document.getElementById('editor-page-enable-about') || {}).checked !== false,
           customText: aboutTexts
+        },
+        contact: {
+          enabled: (document.getElementById('editor-page-enable-contact') || {}).checked !== false,
+          endpoint: ((document.getElementById('editor-contact-endpoint') || {}).value || '').trim(),
+          method: ((document.getElementById('editor-contact-method') || {}).value || 'POST').trim().toUpperCase(),
+          headers: parsedHeaders,
+          fields: contactFieldsPayload,
+          i18n: {
+            title: contactTitles,
+            description: contactDescs,
+            submitButton: contactBtns,
+            successTitle: contactSuccTitles,
+            successMessage: contactSuccMsgs,
+            resetButton: contactResetBtns,
+            errorMessage: contactErrMsgs
+          }
         }
       };
 
@@ -1909,6 +2491,14 @@ class PKArchiveManagerApp {
       const showFeatured = (featuredMode !== 'none');
       const featuredTalkId = (featuredMode === 'handpicked') ? (this.editorStartFeaturedSelect ? this.editorStartFeaturedSelect.value : null) : null;
       
+      const featuredTitles = {};
+      ['de', 'en', 'fr', 'es'].forEach(l => {
+        const el = document.getElementById(`editor-featured-title-${l}`);
+        if (el && el.value.trim()) {
+          featuredTitles[l] = el.value.trim();
+        }
+      });
+
       const featuredTexts = {};
       ['de', 'en', 'fr', 'es'].forEach(l => {
         const el = document.getElementById(`editor-featured-text-${l}`);
@@ -1925,11 +2515,16 @@ class PKArchiveManagerApp {
       const orderRadio = document.querySelector('input[name="editor-start-page-order"]:checked');
       const startPageOrder = orderRadio ? orderRadio.value : (this.currentArchive && this.currentArchive.startPageOrder ? this.currentArchive.startPageOrder : 'chronological');
 
+      const clusterCheck = document.getElementById('editor-start-cluster-by-event');
+      const clusterByEvent = clusterCheck ? clusterCheck.checked : (this.currentArchive && this.currentArchive.startPage && this.currentArchive.startPage.clusterByEvent !== false);
+
       const startPagePayload = {
         order: startPageOrder,
+        clusterByEvent: clusterByEvent,
         featuredMode: featuredMode,
         showFeatured: showFeatured,
         featuredTalkId: featuredTalkId || null,
+        featuredTitle: featuredTitles,
         featuredText: featuredTexts,
         showTalks: showTalks,
         talksMode: talksMode
@@ -1962,6 +2557,19 @@ class PKArchiveManagerApp {
         explore: this.editorNavExplore ? this.editorNavExplore.checked : true
       };
 
+      const pwdEnabled = this.publishEnablePassword ? this.publishEnablePassword.checked : false;
+      const pwdRaw = this.publishPassword ? this.publishPassword.value : '';
+      const pwdHint = this.publishPasswordHint ? this.publishPasswordHint.value.trim() : '';
+      let pwdHash = (this.currentArchive && this.currentArchive.passwordProtection && this.currentArchive.passwordProtection.hash) ? this.currentArchive.passwordProtection.hash : '';
+      if (pwdRaw) {
+        pwdHash = await this._computeSha256(pwdRaw);
+      }
+      const passwordProtectionPayload = {
+        enabled: pwdEnabled,
+        hash: pwdHash,
+        hint: pwdHint
+      };
+
       const payload = {
         action: 'save-archive',
         slug: this.currentArchive.archiveSlug,
@@ -1970,12 +2578,14 @@ class PKArchiveManagerApp {
         archiveDescription: archiveDesc,
         theme: themeStyle,
         colorScheme: colorScheme,
+        themeMode: themeMode,
         startPageOrder: startPageOrder,
         startPage: startPagePayload,
         enablePagination: enablePagination,
         navigation: navPayload,
         hideFromSearchEngines: hideFromSearchEngines,
         contentProtection: contentProtectionPayload,
+        passwordProtection: passwordProtectionPayload,
         languages: (enabledLangs.length > 0 ? enabledLangs : ['en', 'de', 'fr', 'es']),
         defaultLanguage: defaultLang,
         showMissingAudioIndicator: this.editorShowMissingAudio ? this.editorShowMissingAudio.checked : true,
@@ -1997,8 +2607,10 @@ class PKArchiveManagerApp {
       }
       this.currentArchive.theme = themeStyle;
       this.currentArchive.colorScheme = colorScheme;
+      this.currentArchive.themeMode = themeMode;
       this.currentArchive.pages = pagesPayload;
       this.currentArchive.contentProtection = contentProtectionPayload;
+      this.currentArchive.passwordProtection = passwordProtectionPayload;
       this.editorSaveStatus.innerHTML = `<span style="color: #10b981;">✓ All changes saved</span>`;
       this._updateEditorStatsSummary();
       this.showToast('Archive updated and synchronized successfully!');
@@ -2012,6 +2624,20 @@ class PKArchiveManagerApp {
         this.btnEditorSave.disabled = false;
         this.btnEditorSave.innerHTML = `<span>💾 Save Changes</span>`;
       }
+    }
+  }
+
+  async _computeSha256(str, salt = 'pk_archive_salt') {
+    if (!str) return '';
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(str + ':' + salt);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+      console.error('SHA-256 computation error:', e);
+      return str;
     }
   }
 
@@ -2186,7 +2812,7 @@ class PKArchiveManagerApp {
     Object.entries(summary).sort((a, b) => b[1] - a[1]).forEach(([lang, count]) => {
       if (lang === '_inconclusive') return;
       const flag = flagMap[lang] || '🌐';
-      pillsHtml += `<span style="background: rgba(255,255,255,0.06); border: 1px solid var(--border-medium); padding: 4px 10px; border-radius: 20px; font-weight: 600; color: #fff; font-size: 13px;">${flag} ${lang}: <strong>${count}</strong></span>`;
+      pillsHtml += `<span style="background: rgba(255,255,255,0.06); border: 1px solid var(--border-medium); padding: 4px 10px; border-radius: 20px; font-weight: 600; color: var(--text-primary); font-size: 13px;">${flag} ${lang}: <strong>${count}</strong></span>`;
     });
 
     if (summary._inconclusive) {
@@ -2219,7 +2845,7 @@ class PKArchiveManagerApp {
       listHtml += `
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.04);">
           <div style="flex: 1; min-width: 0;">
-            <div style="font-weight: 600; color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            <div style="font-weight: 600; color: var(--text-primary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
               [${item.eventId} #${item.slot}] ${this._escapeHtml(item.speaker)}
             </div>
             <div style="font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
@@ -2415,6 +3041,15 @@ class PKArchiveManagerApp {
     return { de, en, fr, es };
   }
 
+  _generateDefaultArchiveDescriptions() {
+    return {
+      de: '20 Bilder × 20 Sekunden. Vorträge aus dem PechaKucha-Archiv entdecken und anhören.',
+      en: '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.',
+      fr: '20 images × 20 secondes. Découvrez et écoutez les présentations des archives PechaKucha.',
+      es: '20 imágenes × 20 segundos. Explora y escucha charlas grabadas del archivo PechaKucha.'
+    };
+  }
+
   _generateAboutTexts(siteName) {
     const name = siteName || 'PechaKucha Archive';
 
@@ -2451,6 +3086,75 @@ class PKArchiveManagerApp {
       `- **Grabaciones y Fotografías:** Cortesía de los ponentes y autores.`;
 
     return { de, en, fr, es };
+  }
+
+  _generateDefaultContactTexts() {
+    return {
+      de: {
+        title: 'Kontaktieren Sie uns',
+        description: 'Haben Sie Fragen, Feedback oder möchten Sie einen Vortrag halten? Schreiben Sie uns eine Nachricht.',
+        submitButton: 'Nachricht senden',
+        topics: [
+          'Allgemeine Anfrage',
+          'Vortrag halten / Sprecher',
+          'Mithilfe / Organisation',
+          'Partnerschaft & Sponsoring',
+          'Sonstiges'
+        ],
+        successTitle: 'Nachricht gesendet!',
+        successMessage: 'Vielen Dank für Ihre Nachricht. Wir werden uns schnellstmöglich bei Ihnen melden.',
+        resetButton: 'Weitere Nachricht senden',
+        errorMessage: 'Beim Senden Ihrer Nachricht ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'
+      },
+      en: {
+        title: 'Contact Us',
+        description: 'Have a question, feedback, or want to give a presentation? Send us a message.',
+        submitButton: 'Send Message',
+        topics: [
+          'General Inquiry',
+          'Speaking / Presenting',
+          'Volunteering',
+          'Partnership & Sponsoring',
+          'Other'
+        ],
+        successTitle: 'Message Sent!',
+        successMessage: 'Thank you for reaching out. We will get back to you as soon as possible.',
+        resetButton: 'Send another message',
+        errorMessage: 'An error occurred while sending your message. Please try again.'
+      },
+      fr: {
+        title: 'Contactez-nous',
+        description: 'Vous avez une question, une remarque ou souhaitez faire une présentation ? Envoyez-nous un message.',
+        submitButton: 'Envoyer le message',
+        topics: [
+          'Demande générale',
+          'Présentation / Intervenant',
+          'Bénévolat',
+          'Partenariat & Sponsoring',
+          'Autre'
+        ],
+        successTitle: 'Message envoyé !',
+        successMessage: 'Merci pour votre message. Nous vous répondrons dans les plus brefs délais.',
+        resetButton: 'Envoyer un autre message',
+        errorMessage: 'Une erreur s\'est produite lors de l\'envoi de votre message. Veuillez réessayer.'
+      },
+      es: {
+        title: 'Contáctanos',
+        description: '¿Tienes alguna pregunta, comentario o quieres dar una charla? Envíanos un mensaje.',
+        submitButton: 'Enviar mensaje',
+        topics: [
+          'Consulta general',
+          'Ser ponente / Presentación',
+          'Voluntariado',
+          'Patrocinio y colaboración',
+          'Otro'
+        ],
+        successTitle: '¡Mensaje enviado!',
+        successMessage: 'Gracias por contactarnos. Nos pondremos en contacto contigo lo antes posible.',
+        resetButton: 'Enviar otro mensaje',
+        errorMessage: 'Ocurrió un error al enviar tu mensaje. Por favor intenta de nuevo.'
+      }
+    };
   }
 
   async _autoTranslateText(text, srcLang, targetLangs = ['de', 'en', 'fr', 'es']) {
@@ -2575,6 +3279,83 @@ class PKArchiveManagerApp {
   }
 
   // ==========================================
+  // MANAGER STYLING & THEME METHODS
+  // ==========================================
+
+  openStylingModal() {
+    if (typeof window !== 'undefined' && window.PKToolsStyling) {
+      window.PKToolsStyling.openModal();
+      return;
+    }
+    if (!this.modalManagerStyling) return;
+
+    const schemeRadio = document.querySelector(`input[name="manager-color-scheme"][value="${this.managerColorScheme}"]`);
+    if (schemeRadio) schemeRadio.checked = true;
+
+    const modeRadio = document.querySelector(`input[name="manager-theme-mode"][value="${this.managerThemeMode}"]`);
+    if (modeRadio) modeRadio.checked = true;
+
+    const styleRadio = document.querySelector(`input[name="manager-theme-style"][value="${this.managerThemeStyle}"]`);
+    if (styleRadio) styleRadio.checked = true;
+
+    this.modalManagerStyling.classList.remove('hidden');
+  }
+
+  closeStylingModal() {
+    if (typeof window !== 'undefined' && window.PKToolsStyling) {
+      window.PKToolsStyling.closeModal();
+    }
+    if (this.modalManagerStyling) {
+      this.modalManagerStyling.classList.add('hidden');
+    }
+  }
+
+  applyManagerTheme(colorScheme, themeStyle, themeMode, showToast = false) {
+    if (typeof window !== 'undefined' && window.PKToolsStyling) {
+      window.PKToolsStyling.applyTheme({
+        colorScheme: colorScheme,
+        themeStyle: themeStyle,
+        themeMode: themeMode,
+        showToast: showToast
+      });
+      return;
+    }
+
+    this.managerColorScheme = colorScheme || this.managerColorScheme || 'red';
+    this.managerThemeStyle = themeStyle || this.managerThemeStyle || 'standard';
+    this.managerThemeMode = themeMode || this.managerThemeMode || 'dark';
+
+    const effectiveTheme = (this.managerThemeStyle === 'retro')
+      ? `retro-${this.managerColorScheme}`
+      : this.managerColorScheme;
+
+    const resolvedMode = (this.managerThemeMode === 'auto')
+      ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+      : this.managerThemeMode;
+
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.setAttribute('data-theme-style', this.managerThemeStyle);
+    document.documentElement.setAttribute('data-color', this.managerColorScheme);
+    document.documentElement.setAttribute('data-mode', resolvedMode);
+    document.documentElement.setAttribute('data-theme-mode', this.managerThemeMode);
+    document.body.classList.toggle('theme-light', resolvedMode === 'light');
+    document.body.classList.toggle('theme-dark', resolvedMode === 'dark');
+
+    try {
+      localStorage.setItem('pk_manager_color_scheme', this.managerColorScheme);
+      localStorage.setItem('pk_manager_theme_style', this.managerThemeStyle);
+      localStorage.setItem('pk_manager_theme_mode', this.managerThemeMode);
+    } catch (e) {}
+
+    if (showToast) {
+      const schemeName = this.managerColorScheme.charAt(0).toUpperCase() + this.managerColorScheme.slice(1);
+      const styleName = (this.managerThemeStyle === 'retro') ? 'Retro CRT' : 'Standard Modern';
+      const modeName = (this.managerThemeMode === 'auto') ? 'Auto' : (this.managerThemeMode === 'light' ? 'Light' : 'Dark');
+      this.showToast(`Applied ${schemeName} • ${modeName} (${styleName}) styling to Manager`);
+    }
+  }
+
+  // ==========================================
   // SFTP & REMOTE PUBLISH METHODS
   // ==========================================
 
@@ -2604,7 +3385,7 @@ class PKArchiveManagerApp {
     const raw = localStorage.getItem(`pk_pub_cfg_${slug}`) || localStorage.getItem('pk_pub_cfg_default');
     if (!raw) {
       if (this.publishRemotePath) {
-        this.publishRemotePath.value = `/var/www/html/archives/${slug}/`;
+        this.publishRemotePath.value = `/var/www/html/sites/${slug}/`;
       }
       this._updatePublishSanityNotice();
       return;
@@ -2614,7 +3395,7 @@ class PKArchiveManagerApp {
       if (this.publishProtocol && cfg.protocol) this.publishProtocol.value = cfg.protocol;
       if (this.publishSftpHost && cfg.host) this.publishSftpHost.value = cfg.host;
       if (this.publishSftpPort) this.publishSftpPort.value = cfg.port || (cfg.protocol === 'ftp' ? '21' : '22');
-      if (this.publishRemotePath) this.publishRemotePath.value = cfg.remotePath || `/var/www/html/archives/${slug}/`;
+      if (this.publishRemotePath) this.publishRemotePath.value = cfg.remotePath || `/var/www/html/sites/${slug}/`;
       if (this.publishSftpUser && cfg.username) this.publishSftpUser.value = cfg.username;
       if (this.publishSftpPassword && cfg.password) this.publishSftpPassword.value = cfg.password;
       if (this.publishSftpKey && cfg.keyPath) this.publishSftpKey.value = cfg.keyPath;
@@ -2637,6 +3418,22 @@ class PKArchiveManagerApp {
 
       // 4. Dry Run Mode
       if (this.publishOptDryRun && typeof cfg.dryRun === 'boolean') this.publishOptDryRun.checked = cfg.dryRun;
+
+      // 5. Password Protection
+      const arcPwd = this.currentArchive && this.currentArchive.passwordProtection;
+      const isPwdEnabled = (typeof cfg.enablePassword === 'boolean') ? cfg.enablePassword : Boolean(arcPwd && arcPwd.enabled);
+      if (this.publishEnablePassword) {
+        this.publishEnablePassword.checked = isPwdEnabled;
+      }
+      if (this.publishPasswordFieldsContainer) {
+        this.publishPasswordFieldsContainer.classList.toggle('hidden', !isPwdEnabled);
+      }
+      if (this.publishPassword) {
+        this.publishPassword.value = cfg.password || '';
+      }
+      if (this.publishPasswordHint) {
+        this.publishPasswordHint.value = cfg.passwordHint || (arcPwd && arcPwd.hint) || '';
+      }
 
       this._updatePublishSanityNotice();
     } catch (e) {
@@ -2677,7 +3474,10 @@ class PKArchiveManagerApp {
       includeApp: this.publishIncApp ? this.publishIncApp.checked : true,
       includeData: this.publishIncData ? this.publishIncData.checked : true,
       includeMedia: this.publishIncMedia ? this.publishIncMedia.checked : true,
-      dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false
+      dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false,
+      enablePassword: this.publishEnablePassword ? this.publishEnablePassword.checked : false,
+      password: this.publishPassword ? this.publishPassword.value : '',
+      passwordHint: this.publishPasswordHint ? this.publishPasswordHint.value.trim() : ''
     };
     try {
       localStorage.setItem(`pk_pub_cfg_${slug}`, JSON.stringify(cfg));

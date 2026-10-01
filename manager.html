@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PechaKucha Archive Manager & Editor</title>
+  <title>PechaKucha Site Manager & Editor</title>
   
   <!-- Modern Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,8 +11,41 @@
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   
   <!-- PK-Tools Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=62">
+  <link rel="stylesheet" href="css/styles.css?v=126">
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+  <!-- Universal Tools Suite Styling Controller -->
+  <script src="js/tools-styling.js?v=106"></script>
+
+  <script>
+    (function() {
+      try {
+        const scope = localStorage.getItem('pk_manager_styling_scope') || localStorage.getItem('pk_global_styling_scope') || 'all';
+        const scheme = (scope === 'current' ? localStorage.getItem('pk_manager_color_scheme') : null) || 
+                       localStorage.getItem('pk_global_color_scheme') || 
+                       localStorage.getItem('pk_manager_color_scheme') || 'red';
+        const style = (scope === 'current' ? localStorage.getItem('pk_manager_theme_style') : null) || 
+                      localStorage.getItem('pk_global_theme_style') || 
+                      localStorage.getItem('pk_manager_theme_style') || 'standard';
+        const mode = (scope === 'current' ? localStorage.getItem('pk_manager_theme_mode') : null) || 
+                     localStorage.getItem('pk_global_theme_mode') || 
+                     localStorage.getItem('pk_manager_theme_mode') || 'dark';
+        const resolved = (mode === 'auto')
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        const effective = (style === 'retro') ? `retro-${scheme}` : scheme;
+        document.documentElement.setAttribute('data-theme', effective);
+        document.documentElement.setAttribute('data-theme-style', style);
+        document.documentElement.setAttribute('data-color', scheme);
+        document.documentElement.setAttribute('data-mode', resolved);
+        document.documentElement.setAttribute('data-theme-mode', mode);
+        if (resolved === 'light') {
+          document.documentElement.classList.add('theme-light');
+        } else {
+          document.documentElement.classList.add('theme-dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <style>
     /* Archive Manager specific UI extensions */
@@ -53,7 +86,7 @@
     .archive-card-title {
       font-size: 18px;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary);
       margin-bottom: 6px;
       line-height: 1.3;
     }
@@ -171,7 +204,7 @@
 
     .form-input {
       background-color: var(--bg-surface-raised);
-      color: #fff;
+      color: var(--text-primary);
       border: 1px solid var(--border-subtle);
       padding: 12px 16px;
       border-radius: var(--radius-sm);
@@ -194,7 +227,7 @@
       bottom: 0;
       margin: 32px -24px -80px;
       padding: 16px 24px;
-      background: rgba(13, 15, 20, 0.95);
+      background: var(--bg-surface);
       backdrop-filter: blur(12px);
       border-top: 1px solid var(--border-subtle);
       display: flex;
@@ -208,7 +241,7 @@
       bottom: 24px;
       right: 24px;
       background: #10b981;
-      color: #fff;
+      color: var(--btn-primary-text, #ffffff);
       font-weight: 600;
       padding: 12px 20px;
       border-radius: var(--radius-md);
@@ -230,7 +263,7 @@
       display: flex;
       gap: 6px;
       margin-bottom: 10px;
-      background: rgba(0, 0, 0, 0.3);
+      background: var(--bg-surface-elevated, rgba(0, 0, 0, 0.3));
       padding: 4px;
       border-radius: var(--radius-sm, 6px);
       border: 1px solid var(--border-subtle);
@@ -244,7 +277,7 @@
       font-size: 12.5px !important;
       font-weight: 500 !important;
       border-radius: var(--radius-xs, 4px) !important;
-      color: var(--text-secondary, #94a3b8) !important;
+      color: var(--text-secondary) !important;
       background: transparent !important;
       border: 1px solid transparent !important;
       cursor: pointer;
@@ -256,15 +289,15 @@
     }
 
     .page-lang-tab-btn:hover {
-      color: var(--text-primary, #ffffff) !important;
-      background: rgba(255, 255, 255, 0.08) !important;
+      color: var(--text-primary) !important;
+      background: var(--bg-surface-hover, rgba(255, 255, 255, 0.08)) !important;
     }
 
     .page-lang-tab-btn.active {
-      color: #ffffff !important;
-      background: var(--primary, #3b82f6) !important;
-      border-color: var(--primary, #3b82f6) !important;
-      box-shadow: 0 0 10px var(--primary-glow, rgba(59, 130, 246, 0.4)) !important;
+      color: var(--btn-primary-text, #ffffff) !important;
+      background: var(--primary) !important;
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 10px var(--primary-glow) !important;
       font-weight: 700 !important;
     }
   </style>
@@ -274,24 +307,33 @@
   <!-- Top App Navigation Header -->
   <header class="app-header">
     <div class="header-container">
-      <div class="logo-area" id="nav-home" role="button" tabindex="0" title="Return to Archive List">
+      <div class="logo-area" id="nav-home" role="button" tabindex="0" title="PechaKucha Tools - Return to Site List">
         <div class="logo-badge">20×20</div>
         <div class="logo-text">
-          <span class="brand-title">Archive Manager</span>
+          <span class="brand-title">PechaKucha Tools</span>
         </div>
       </div>
 
-      <div class="header-actions">
-        <a href="index.html" class="btn btn-ghost btn-sm" style="text-decoration: none;">
-          <span>← Tools Hub</span>
+      <nav class="header-actions" aria-label="Tools Navigation">
+        <a href="index.html" class="btn btn-ghost btn-sm" title="Tools Hub">
+          <span>🏠 Hub</span>
         </a>
-        <button id="btn-open-importer" class="btn btn-ghost btn-sm" title="Import new archive">
-          <span>📥 Open Importer</span>
+        <a href="talkEditor.html" class="btn btn-ghost btn-sm" title="Talk Editor">
+          <span>🎙️ Talk Editor</span>
+        </a>
+        <a href="eventManager.html" class="btn btn-ghost btn-sm" title="Live Event Manager">
+          <span>🎤 Event Manager</span>
+        </a>
+        <a href="manager.html" class="btn btn-ghost btn-sm active" aria-current="page" title="Standalone Sites Manager">
+          <span>🗂️ Site Manager</span>
+        </a>
+        <a href="importer.html" class="btn btn-ghost btn-sm" title="Legacy Archive Importer">
+          <span>📥 Legacy Importer</span>
+        </a>
+        <button id="btn-tools-styling" class="btn btn-ghost btn-sm" data-action="open-styling" title="Styling &amp; Color Scheme">
+          <span>🎨 Styling</span>
         </button>
-        <button id="btn-refresh-archives" class="btn btn-secondary btn-sm" title="Refresh archives list">
-          <span>🔄 Refresh</span>
-        </button>
-      </div>
+      </nav>
     </div>
   </header>
 
@@ -299,43 +341,26 @@
   <main class="manager-container">
 
     <!-- ========================================== -->
-    <!-- SCREEN 1: ARCHIVES OVERVIEW & LAUNCHER    -->
+    <!-- SCREEN 1: SITES OVERVIEW & LAUNCHER        -->
     <!-- ========================================== -->
     <section id="screen-archives-list">
-      
-      <!-- Summary Banner -->
-      <div class="archive-hero" style="margin-bottom: 24px;">
-        <div class="hero-content">
-          <h1>Standalone Archives Manager</h1>
-          <p class="hero-desc">Select an archive from your <code>archives/</code> directory to edit its title, event settings, and talks metadata, or launch it directly.</p>
-        </div>
-        <div class="hero-stats">
-          <div class="stat-card">
-            <span class="stat-num" id="stat-total-archives">0</span>
-            <span class="stat-lbl">Archives</span>
-          </div>
-          <div class="stat-card">
-            <span class="stat-num" id="stat-total-events">0</span>
-            <span class="stat-lbl">Events</span>
-          </div>
-          <div class="stat-card">
-            <span class="stat-num" id="stat-total-talks">0</span>
-            <span class="stat-lbl">Talks</span>
-          </div>
-        </div>
-      </div>
 
       <!-- Filter / Search Row -->
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap;">
         <div class="search-box" style="flex: 1; max-width: 450px;">
           <svg class="icon search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="input-search-archives" placeholder="Search archives or events..." aria-label="Search archives">
+          <input type="text" id="input-search-archives" placeholder="Search sites or events..." aria-label="Search sites">
           <button id="search-clear-btn" class="search-clear-btn hidden" aria-label="Clear search">×</button>
         </div>
-        <span id="archives-count-pill" class="event-tag-badge">0 Archives Found</span>
+        <div style="display: flex; gap: 12px; align-items: center;">
+          <span id="archives-count-pill" class="event-tag-badge">0 Sites Found</span>
+          <button id="btn-refresh-archives" class="btn btn-secondary btn-sm" title="Refresh sites list">
+            <span>🔄 Refresh</span>
+          </button>
+        </div>
       </div>
 
       <!-- Archives Cards Grid -->
@@ -343,16 +368,16 @@
         <!-- Rendered dynamically by js/manager.js -->
         <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
           <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
-          <p style="color: var(--text-secondary);">Loading archives from server...</p>
+          <p style="color: var(--text-secondary);">Loading sites from server...</p>
         </div>
       </div>
 
       <!-- Empty State -->
       <div id="archives-empty-state" class="empty-state hidden">
         <div class="empty-icon">📦</div>
-        <h3>No standalone archives found</h3>
-        <p>You can create new standalone archives using the Importer tool.</p>
-        <button id="btn-empty-create" class="btn btn-primary">Open Archive Importer</button>
+        <h3>No standalone sites found</h3>
+        <p>You can create new standalone sites using the Legacy Archive Importer tool.</p>
+        <button id="btn-empty-create" class="btn btn-primary">Open Legacy Archive Importer</button>
       </div>
 
     </section>
@@ -385,6 +410,12 @@
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-contact" aria-expanded="false" title="Switch to Contact section and expand">
+            <span>Contact</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
           <button type="button" class="settings-tab-btn" data-tab="tab-settings-site" aria-expanded="false" title="Switch to Site Settings section and expand">
             <span>Site Settings</span>
             <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -411,25 +442,44 @@
               </div>
 
               <div class="form-group">
-                <label for="editor-archive-title">Archive Title <span class="label-hint">(Catalog Hero Heading)</span></label>
-                <input type="text" id="editor-archive-title" class="form-input" placeholder="e.g. PechaKucha Presentation Archive">
+                <label for="editor-archive-title">Site Title <span class="label-hint">(Catalog Hero Heading)</span></label>
+                <input type="text" id="editor-archive-title" class="form-input" placeholder="e.g. PechaKucha Presentation Site">
               </div>
             </div>
 
             <div class="form-group" style="margin-top: 24px;">
-              <label for="editor-archive-desc">Archive Description <span class="label-hint">(Catalog Subtitle, 1–3 lines)</span></label>
-              <textarea id="editor-archive-desc" class="form-input" rows="3" placeholder="e.g. 20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive." style="resize: vertical; font-family: inherit; font-size: 14px; line-height: 1.5; padding: 12px 16px;"></textarea>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                <label for="editor-archive-desc-de" style="font-weight: 600; font-size: 14px; color: var(--text-primary); margin: 0;">
+                  Site Description <span class="label-hint">(Catalog Subtitle, 1–3 lines, Multilingual)</span>
+                </label>
+                <button type="button" id="btn-translate-site-desc-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 11.5px;">
+                  <span>⚡ Auto-Translate / Fill Missing Languages</span>
+                </button>
+              </div>
+
+              <!-- Description Language Tabs -->
+              <div class="page-lang-tabs" style="display: flex; gap: 6px; margin-bottom: 8px;">
+                <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="desc" data-lang="de">🇩🇪 Deutsch</button>
+                <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="desc" data-lang="en">🇬🇧 English</button>
+                <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="desc" data-lang="fr">🇫🇷 Français</button>
+                <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="desc" data-lang="es">🇪🇸 Español</button>
+              </div>
+
+              <textarea id="editor-archive-desc-de" class="form-input page-editor-textarea" rows="3" placeholder="z. B. 20 Bilder × 20 Sekunden. Vorträge aus dem PechaKucha-Archiv entdecken und anhören." style="resize: vertical; font-family: inherit; font-size: 14px; line-height: 1.5; padding: 12px 16px;"></textarea>
+              <textarea id="editor-archive-desc-en" class="form-input page-editor-textarea hidden" rows="3" placeholder="e.g. 20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive." style="resize: vertical; font-family: inherit; font-size: 14px; line-height: 1.5; padding: 12px 16px;"></textarea>
+              <textarea id="editor-archive-desc-fr" class="form-input page-editor-textarea hidden" rows="3" placeholder="p. ex. 20 images × 20 secondes. Découvrez et écoutez les présentations des archives PechaKucha." style="resize: vertical; font-family: inherit; font-size: 14px; line-height: 1.5; padding: 12px 16px;"></textarea>
+              <textarea id="editor-archive-desc-es" class="form-input page-editor-textarea hidden" rows="3" placeholder="p. ej. 20 imágenes × 20 segundos. Explora y escucha charlas grabadas del archivo PechaKucha." style="resize: vertical; font-family: inherit; font-size: 14px; line-height: 1.5; padding: 12px 16px;"></textarea>
             </div>
 
             <!-- Optional About / More Section -->
             <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-top: 28px;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
                 <div>
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--text-primary);">
                     <input type="checkbox" id="editor-page-enable-about" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>📖 About / More Section <span class="label-hint" style="font-weight: normal;">(Expandable drawer on the Start Page)</span></span>
                   </label>
-                  <p style="color: var(--text-secondary); font-size: 13px; margin: 4px 0 0 28px;">Custom introduction to the archive, local PechaKucha organizers, credits, history, and licensing.</p>
+                  <p style="color: var(--text-secondary); font-size: 13px; margin: 4px 0 0 28px;">Custom introduction to the site, local PechaKucha organizers, credits, history, and licensing.</p>
                 </div>
                 <button type="button" id="btn-copy-about-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
                   <span>⚡ Auto-Translate / Fill Missing Languages</span>
@@ -445,10 +495,10 @@
                   <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="about" data-lang="es">🇪🇸 Español</button>
                 </div>
                 
-                <textarea id="editor-about-text-de" class="form-input page-editor-textarea" rows="8" placeholder="Über das Archiv (Markdown unterstützt)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
-                <textarea id="editor-about-text-en" class="form-input page-editor-textarea hidden" rows="8" placeholder="About the Archive (Markdown supported)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
-                <textarea id="editor-about-text-fr" class="form-input page-editor-textarea hidden" rows="8" placeholder="À propos de l'archive (Markdown supporté)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
-                <textarea id="editor-about-text-es" class="form-input page-editor-textarea hidden" rows="8" placeholder="Acerca del Archivo (Markdown soportado)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-de" class="form-input page-editor-textarea" rows="8" placeholder="Über diese Website (Markdown unterstützt)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-en" class="form-input page-editor-textarea hidden" rows="8" placeholder="About the Site (Markdown supported)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-fr" class="form-input page-editor-textarea hidden" rows="8" placeholder="À propos du site (Markdown supporté)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
+                <textarea id="editor-about-text-es" class="form-input page-editor-textarea hidden" rows="8" placeholder="Acerca del Sitio (Markdown soportado)..." style="font-family: var(--font-mono); font-size: 13px; line-height: 1.5;"></textarea>
               </div>
             </div>
           </div>
@@ -466,7 +516,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">⭐</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Handpicked Featured Talk</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Handpicked Featured Talk</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Highlights a specific spotlight presentation chosen manually below.</div>
                     </div>
                   </div>
@@ -477,7 +527,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🎲</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Random Featured Talk</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Random Featured Talk</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Randomly spotlights a presentation on each page load.</div>
                     </div>
                   </div>
@@ -488,7 +538,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🚫</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">No Featured Talk</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">No Featured Talk</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Does not display a separate featured talk banner.</div>
                     </div>
                   </div>
@@ -497,7 +547,7 @@
 
               <!-- Featured Talk Handpicked Dropdown Picker -->
               <div id="editor-featured-talk-picker-group" class="hidden" style="margin-top: 16px; padding: 14px 18px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
-                <label for="editor-start-featured-talk-select" style="display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; color: #fff;">
+                <label for="editor-start-featured-talk-select" style="display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; color: var(--text-primary);">
                   Select Spotlight Talk:
                 </label>
                 <select id="editor-start-featured-talk-select" class="form-input" style="width: 100%;">
@@ -508,32 +558,64 @@
                 </div>
               </div>
 
-              <!-- Featured Talk Custom Tagline / Description (Optional & Multilingual) -->
-              <div id="editor-featured-talk-text-group" class="hidden" style="margin-top: 14px; padding: 16px 20px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-                  <label style="font-weight: 600; font-size: 13.5px; color: #fff; margin: 0;">
-                    Featured Talk Tagline / Description <span style="font-size: 11.5px; font-weight: 400; color: var(--text-muted);">(Optional &amp; Multilingual)</span>:
-                  </label>
-                  <button type="button" id="btn-translate-featured-text-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 11.5px;">
-                    <span>⚡ Auto-Translate / Fill Missing Languages</span>
-                  </button>
-                </div>
-                <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0;">
-                  Optional editorial intro, tagline, or curator note (from a few words up to 400 characters) displayed naturally with the spotlight presentation.
-                </p>
+              <!-- Featured Talk Custom Title & Tagline (Optional & Multilingual) -->
+              <div id="editor-featured-talk-text-group" class="hidden" style="margin-top: 14px; padding: 18px 22px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
+                
+                <!-- 1. Featured Talk Title / Section Heading -->
+                <div style="margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle);">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                    <label style="font-weight: 600; font-size: 13.5px; color: var(--text-primary); margin: 0;">
+                      Featured Talk Title / Section Heading <span style="font-size: 11.5px; font-weight: 400; color: var(--text-muted);">(Optional &amp; Multilingual)</span>:
+                    </label>
+                    <button type="button" id="btn-translate-featured-title-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 11.5px;">
+                      <span>⚡ Auto-Translate / Fill Missing Languages</span>
+                    </button>
+                  </div>
+                  <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0;">
+                    Optional headline or title displayed at the top of the spotlight presentation box (e.g. "Featured Presentation", "Spotlight of the Month").
+                  </p>
 
-                <!-- Language Tabs -->
-                <div class="page-lang-tabs" style="display: flex; gap: 6px; margin-bottom: 8px;">
-                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="featured" data-lang="de">🇩🇪 Deutsch</button>
-                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="en">🇬🇧 English</button>
-                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="fr">🇫🇷 Français</button>
-                  <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="es">🇪🇸 Español</button>
+                  <!-- Title Language Tabs -->
+                  <div class="page-lang-tabs" style="display: flex; gap: 6px; margin-bottom: 8px;">
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="featured-title" data-lang="de">🇩🇪 Deutsch</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured-title" data-lang="en">🇬🇧 English</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured-title" data-lang="fr">🇫🇷 Français</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured-title" data-lang="es">🇪🇸 Español</button>
+                  </div>
+
+                  <input type="text" id="editor-featured-title-de" class="form-input page-editor-input" placeholder="Titel / Überschrift für den Featured Talk (Deutsch)..." style="font-size: 13.5px;">
+                  <input type="text" id="editor-featured-title-en" class="form-input page-editor-input hidden" placeholder="Title / Heading for the featured talk (English)..." style="font-size: 13.5px;">
+                  <input type="text" id="editor-featured-title-fr" class="form-input page-editor-input hidden" placeholder="Titre pour la présentation à la une (Français)..." style="font-size: 13.5px;">
+                  <input type="text" id="editor-featured-title-es" class="form-input page-editor-input hidden" placeholder="Título para la charla destacada (Español)..." style="font-size: 13.5px;">
                 </div>
 
-                <textarea id="editor-featured-text-de" class="form-input page-editor-textarea" rows="3" placeholder="Zusatztext / Tagline für den Featured Talk (Deutsch)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
-                <textarea id="editor-featured-text-en" class="form-input page-editor-textarea hidden" rows="3" placeholder="Tagline / Description for the featured talk (English)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
-                <textarea id="editor-featured-text-fr" class="form-input page-editor-textarea hidden" rows="3" placeholder="Texte / Description pour la présentation à la une (Français)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
-                <textarea id="editor-featured-text-es" class="form-input page-editor-textarea hidden" rows="3" placeholder="Texto / Descripción para la charla destacada (Español)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                <!-- 2. Featured Talk Tagline / Description -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                    <label style="font-weight: 600; font-size: 13.5px; color: var(--text-primary); margin: 0;">
+                      Featured Talk Tagline / Description <span style="font-size: 11.5px; font-weight: 400; color: var(--text-muted);">(Optional &amp; Multilingual)</span>:
+                    </label>
+                    <button type="button" id="btn-translate-featured-text-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 11.5px;">
+                      <span>⚡ Auto-Translate / Fill Missing Languages</span>
+                    </button>
+                  </div>
+                  <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0;">
+                    Optional editorial intro, tagline, or curator note (from a few words up to 400 characters) displayed naturally with the spotlight presentation.
+                  </p>
+
+                  <!-- Language Tabs -->
+                  <div class="page-lang-tabs" style="display: flex; gap: 6px; margin-bottom: 8px;">
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="featured" data-lang="de">🇩🇪 Deutsch</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="en">🇬🇧 English</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="fr">🇫🇷 Français</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="featured" data-lang="es">🇪🇸 Español</button>
+                  </div>
+
+                  <textarea id="editor-featured-text-de" class="form-input page-editor-textarea" rows="3" placeholder="Zusatztext / Tagline für den Featured Talk (Deutsch)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                  <textarea id="editor-featured-text-en" class="form-input page-editor-textarea hidden" rows="3" placeholder="Tagline / Description for the featured talk (English)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                  <textarea id="editor-featured-text-fr" class="form-input page-editor-textarea hidden" rows="3" placeholder="Texte / Description pour la présentation à la une (Français)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                  <textarea id="editor-featured-text-es" class="form-input page-editor-textarea hidden" rows="3" placeholder="Texto / Descripción para la charla destacada (Español)..." style="resize: vertical; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
+                </div>
               </div>
             </div>
 
@@ -548,7 +630,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🎞️</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">All Talks</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">All Talks</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Displays all presentations in the archive on the start page.</div>
                     </div>
                   </div>
@@ -559,7 +641,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">📌</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Selected Talks Only</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Selected Talks Only</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Only displays handpicked talks marked with <strong>📌 Start</strong> in the table.</div>
                     </div>
                   </div>
@@ -570,7 +652,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🚫</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Hide Talks Section</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Hide Talks Section</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Do not display a talks grid on the start page.</div>
                     </div>
                   </div>
@@ -589,8 +671,8 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">📅</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Chronological (Newest first)</div>
-                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Groups talks by event, sorted chronologically from newest to oldest.</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Chronological (Newest first)</div>
+                      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Shows talks in chronological order from newest to oldest.</div>
                     </div>
                   </div>
                 </label>
@@ -600,17 +682,28 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🎲</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Randomized (Shuffled)</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Randomized (Shuffled)</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Shuffles talks across the start page on each page load for spontaneous discovery.</div>
                     </div>
                   </div>
                 </label>
 
               </div>
+
+              <!-- Cluster by Event Option -->
+              <div id="wrapper-cluster-by-event" style="margin-top: 14px; padding: 12px 16px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
+                <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0;">
+                  <input type="checkbox" id="editor-start-cluster-by-event" name="editor-start-cluster-by-event" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                  <div>
+                    <span style="font-weight: 600; font-size: 14px; color: var(--text-primary);">Cluster by event</span>
+                    <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">When enabled with Chronological order, talks are grouped under event headings (sorted newest event date first). When unchecked, talks are presented in a flat continuous grid.</div>
+                  </div>
+                </label>
+              </div>
             </div>
 
             <!-- 4. Auto-expand About notice -->
-            <div style="margin-top: 20px; padding: 12px 16px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: var(--radius-md); font-size: 13px; color: #93c5fd; display: flex; align-items: flex-start; gap: 10px;">
+            <div style="margin-top: 20px; padding: 12px 16px; background: var(--primary-glow); border: 1px solid var(--border-medium); border-radius: var(--radius-md); font-size: 13px; color: var(--text-primary); display: flex; align-items: flex-start; gap: 10px;">
               <span style="font-size: 18px; line-height: 1;">ℹ️</span>
               <span><strong>Note:</strong> If both <em>Featured Talk</em> and <em>Talks Section</em> are turned off, the <strong>About section</strong> will be automatically expanded when the standalone archive is opened.</span>
             </div>
@@ -630,7 +723,7 @@
                   <div class="theme-style-card" data-style-val="standard">
                     <div style="font-size: 32px; line-height: 1;">✨</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Standard Theme</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Standard Theme</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Modern, sleek, and responsive interface with rounded UI accents.</div>
                     </div>
                   </div>
@@ -641,7 +734,7 @@
                   <div class="theme-style-card" data-style-val="retro">
                     <div style="font-size: 32px; line-height: 1;">📺</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 12px; color: #fff; margin-bottom: 4px; font-family: 'Press Start 2P', monospace;">Retro 80s Theme</div>
+                      <div style="font-weight: 700; font-size: 12px; color: var(--text-primary); margin-bottom: 4px; font-family: 'Press Start 2P', monospace;">Retro 80s Theme</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4; font-family: 'JetBrains Mono', monospace;">Phosphor CRT look, pixel headings, terminal prompt &amp; scanlines.</div>
                     </div>
                   </div>
@@ -650,10 +743,20 @@
               </div>
             </div>
 
-            <!-- 2. Color Scheme Selection -->
+            <!-- 2. Color Scheme Selection with Default Mode Dropdown in Top Right -->
             <div class="form-group" style="margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-subtle);">
-              <label>Color Scheme <span class="label-hint">(Accent color applied to active buttons, badges, scrubbers, and glowing outlines)</span></label>
-              <div class="color-scheme-picker" id="color-scheme-picker" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                <label style="margin: 0;">Color Scheme <span class="label-hint">(Accent color applied to active buttons, badges, scrubbers, and glowing outlines)</span></label>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <label for="editor-theme-mode" style="margin: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary);">Default Mode:</label>
+                  <select id="editor-theme-mode" name="editor-theme-mode" class="form-input" style="width: auto; min-width: 150px; padding: 4px 10px; font-size: 13px; height: 32px;">
+                    <option value="dark" selected>🌙 Dark Mode</option>
+                    <option value="light">☀️ Light Mode</option>
+                    <option value="auto">🔄 Auto (System)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="color-scheme-picker" id="color-scheme-picker" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;">
                 
                 <label class="color-scheme-option">
                   <input type="radio" name="editor-color-scheme" value="red" checked>
@@ -732,6 +835,39 @@
                   </div>
                 </label>
 
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="yellow">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #ffd600; box-shadow: 0 0 8px rgba(255, 214, 0, 0.4);"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Yellow</span>
+                      <span class="color-scheme-sub">Solar Gold</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="pink">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #ec4899; box-shadow: 0 0 8px rgba(236, 72, 153, 0.4);"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Pink</span>
+                      <span class="color-scheme-sub">Cyber Neon</span>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="color-scheme-option">
+                  <input type="radio" name="editor-color-scheme" value="black">
+                  <div class="color-scheme-card">
+                    <span class="color-swatch" style="background: #18181b; border: 1.5px solid #ffffff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);"></span>
+                    <div class="color-scheme-info">
+                      <span class="color-scheme-name">Black</span>
+                      <span class="color-scheme-sub">Monochrome Noir</span>
+                    </div>
+                  </div>
+                </label>
+
               </div>
             </div>
 
@@ -745,7 +881,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">📄</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Enable Pagination</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Enable Pagination</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Paginates talks and events (12 / 24 / 96 / All) with event-preserving cuts.</div>
                     </div>
                   </div>
@@ -756,7 +892,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">📜</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Continuous Scrolling (No Pagination)</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Continuous Scrolling (No Pagination)</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Displays all content continuously on one page without pagination controls.</div>
                     </div>
                   </div>
@@ -774,7 +910,7 @@
                   <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 12px;">
                     <input type="checkbox" id="editor-nav-talks" class="editor-nav-check" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary);">
                     <div>
-                      <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">🎞️ All Talks</div>
+                      <div style="font-weight: 700; font-size: 14px; color: var(--text-primary); margin-bottom: 2px;">🎞️ All Talks</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.3;">Chronological list of all talks across all events.</div>
                     </div>
                   </label>
@@ -784,7 +920,7 @@
                   <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 12px;">
                     <input type="checkbox" id="editor-nav-events" class="editor-nav-check" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary);">
                     <div>
-                      <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">🎪 Events</div>
+                      <div style="font-weight: 700; font-size: 14px; color: var(--text-primary); margin-bottom: 2px;">🎪 Events</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.3;">Browse talks grouped and clustered by event.</div>
                     </div>
                   </label>
@@ -794,7 +930,7 @@
                   <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 12px;">
                     <input type="checkbox" id="editor-nav-explore" class="editor-nav-check" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary);">
                     <div>
-                      <div style="font-weight: 700; font-size: 14px; color: #fff; margin-bottom: 2px;">🔍 Explore</div>
+                      <div style="font-weight: 700; font-size: 14px; color: var(--text-primary); margin-bottom: 2px;">🔍 Explore</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.3;">Faceted search by keyword, event, language &amp; year.</div>
                     </div>
                   </label>
@@ -821,7 +957,7 @@
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 12px;">
                 
                 <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: var(--text-primary);">
                     <input type="checkbox" class="editor-lang-check" value="en" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>🇬🇧 English</span>
                   </label>
@@ -832,7 +968,7 @@
                 </div>
 
                 <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: var(--text-primary);">
                     <input type="checkbox" class="editor-lang-check" value="de" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>🇩🇪 German</span>
                   </label>
@@ -843,7 +979,7 @@
                 </div>
 
                 <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: var(--text-primary);">
                     <input type="checkbox" class="editor-lang-check" value="fr" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>🇫🇷 French</span>
                   </label>
@@ -854,7 +990,7 @@
                 </div>
 
                 <div class="lang-config-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;">
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: var(--text-primary);">
                     <input type="checkbox" class="editor-lang-check" value="es" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>🇪🇸 Spanish</span>
                   </label>
@@ -869,7 +1005,327 @@
 
           </div>
 
-          <!-- Tab Pane 3: Site Settings (Search Engine Visibility, Content Protection, Legal Notice / Impressum, Data Protection / Privacy) -->
+          <!-- Tab Pane 4: Contact (Backend Endpoint, Form Fields, Multilingual Texts) -->
+          <div id="tab-settings-contact" class="settings-tab-pane hidden">
+            
+            <!-- Contact Form (Kontaktformular) -->
+            <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
+                <div>
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--text-primary);">
+                    <input type="checkbox" id="editor-page-enable-contact" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>📬 Contact Form (German: Kontaktformular)</span>
+                  </label>
+                  <p style="color: var(--text-secondary); font-size: 13px; margin: 4px 0 0 28px;">Provides a contact modal on your standalone site with custom backend dispatch, field toggles, and multilingual confirmation.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <button type="button" id="btn-translate-contact-langs" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span>⚡ Auto-Translate / Fill Missing Languages</span>
+                  </button>
+                  <button type="button" id="btn-generate-contact" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span>🔄 Reset Defaults</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="contact-fields-container">
+                <!-- Backend Endpoint & Processing Settings -->
+                <div style="background: rgba(0, 0, 0, 0.2); padding: 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 18px;">
+                  <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
+                    <span>⚙️ Backend Endpoint &amp; Processing</span>
+                  </div>
+                  <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-bottom: 12px;">
+                    <div class="form-group" style="margin: 0;">
+                      <label style="font-size: 12px;">Endpoint URL / Form Action <span class="label-hint">(Target backend URL)</span></label>
+                      <input type="url" id="editor-contact-endpoint" class="form-input" placeholder="https://my-message-endpoint.com/index.php" style="font-size: 13px; padding: 8px 12px;">
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                      <label style="font-size: 12px;">HTTP Method</label>
+                      <select id="editor-contact-method" class="form-input" style="font-size: 13px; padding: 8px 12px; height: auto; background: var(--bg-surface);">
+                        <option value="POST" selected>POST (Standard)</option>
+                        <option value="GET">GET</option>
+                        <option value="PUT">PUT</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 12px;">Custom Request Headers <span class="label-hint">(JSON format, e.g. Content-Type, Accept, Authorization)</span></label>
+                    <textarea id="editor-contact-headers" class="form-input" rows="3" placeholder='{\n  "Content-Type": "application/json",\n  "Accept": "application/json"\n}' style="font-family: var(--font-mono); font-size: 12px; line-height: 1.4;"></textarea>
+                  </div>
+                </div>
+
+                <!-- Form Fields Visibility & Required Settings -->
+                <div style="background: rgba(0, 0, 0, 0.2); padding: 16px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 18px;">
+                  <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                    <span>📋 Form Fields &amp; Validation</span>
+                    <span style="font-size: 11.5px; font-weight: 400; color: var(--text-muted);">Choose which fields appear and whether they are required</span>
+                  </div>
+                  
+                  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+                    
+                    <!-- Field: Name -->
+                    <div class="contact-field-card" style="background: var(--bg-surface); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-name-enable" checked style="accent-color: var(--primary);">
+                        <span>👤 Name</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-name-required" checked style="accent-color: var(--primary);">
+                        <span>Required</span>
+                      </label>
+                    </div>
+
+                    <!-- Field: Email -->
+                    <div class="contact-field-card" style="background: var(--bg-surface); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-email-enable" checked style="accent-color: var(--primary);">
+                        <span>✉️ Email</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-email-required" checked style="accent-color: var(--primary);">
+                        <span>Required</span>
+                      </label>
+                    </div>
+
+                    <!-- Field: Phone Number -->
+                    <div class="contact-field-card" style="background: var(--bg-surface); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-phone-enable" checked style="accent-color: var(--primary);">
+                        <span>📞 Phone</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-phone-required" style="accent-color: var(--primary);">
+                        <span>Required</span>
+                      </label>
+                    </div>
+
+                    <!-- Field: Topic -->
+                    <div class="contact-field-card" style="background: var(--bg-surface); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-topic-enable" checked style="accent-color: var(--primary);">
+                        <span>🏷️ Topic</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-topic-required" checked style="accent-color: var(--primary);">
+                        <span>Required</span>
+                      </label>
+                    </div>
+
+                    <!-- Field: Subject -->
+                    <div class="contact-field-card" style="background: var(--bg-surface); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-subject-enable" checked style="accent-color: var(--primary);">
+                        <span>📝 Subject</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-subject-required" checked style="accent-color: var(--primary);">
+                        <span>Required</span>
+                      </label>
+                    </div>
+
+                    <!-- Field: Message -->
+                    <div class="contact-field-card" style="background: var(--bg-surface); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;">
+                      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-message-enable" checked style="accent-color: var(--primary);">
+                        <span>💬 Message</span>
+                      </label>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="contact-field-message-required" checked style="accent-color: var(--primary);">
+                        <span>Required</span>
+                      </label>
+                    </div>
+
+                  </div>
+                </div>
+
+                <!-- Multilingual Text Configuration with Language Tabs -->
+                <div>
+                  <div class="page-lang-tabs" style="display: flex; gap: 8px; margin-bottom: 12px;">
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn active" data-page="contact" data-lang="de">🇩🇪 Deutsch</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="contact" data-lang="en">🇬🇧 English</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="contact" data-lang="fr">🇫🇷 Français</button>
+                    <button type="button" class="btn btn-ghost btn-sm page-lang-tab-btn" data-page="contact" data-lang="es">🇪🇸 Español</button>
+                  </div>
+
+                  <!-- German Tab Content -->
+                  <div id="contact-lang-pane-de" class="contact-lang-pane">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Formular-Titel (Deutsch)</label>
+                        <input type="text" id="editor-contact-title-de" class="form-input" placeholder="z.B. Kontaktieren Sie uns" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Button-Text (Absenden)</label>
+                        <input type="text" id="editor-contact-btn-de" class="form-input" placeholder="z.B. Nachricht senden" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Einleitungstext / Beschreibung</label>
+                      <textarea id="editor-contact-desc-de" class="form-input" rows="2" placeholder="z.B. Haben Sie Fragen oder Anregungen? Schreiben Sie uns eine Nachricht." style="font-size: 13px; padding: 8px 12px;"></textarea>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Themen-Auswahloptionen <span class="label-hint">(Eine Option pro Zeile)</span></label>
+                      <textarea id="editor-contact-topics-de" class="form-input" rows="3" placeholder="Allgemeine Anfrage&#10;Vortrag halten / Sprecher&#10;Mithilfe / Organisation&#10;Partnerschaft &amp; Sponsoring&#10;Sonstiges" style="font-family: var(--font-mono); font-size: 12.5px;"></textarea>
+                    </div>
+                    <div style="background: rgba(0, 0, 0, 0.15); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 14px;">
+                      <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">Bestätigungsbildschirm (Erfolgreich gesendet)</div>
+                      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Titel Erfolgsmeldung</label>
+                          <input type="text" id="editor-contact-succ-title-de" class="form-input" placeholder="z.B. Nachricht gesendet!" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Button-Text (Weitere Nachricht)</label>
+                          <input type="text" id="editor-contact-reset-btn-de" class="form-input" placeholder="z.B. Weitere Nachricht senden" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 11.5px;">Text Erfolgsmeldung</label>
+                        <textarea id="editor-contact-succ-msg-de" class="form-input" rows="2" placeholder="z.B. Vielen Dank für Ihre Nachricht. Wir werden uns schnellstmöglich bei Ihnen melden." style="font-size: 12.5px; padding: 6px 10px;"></textarea>
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                      <label style="font-size: 12px;">Fehlermeldung bei Übertragungsfehler</label>
+                      <input type="text" id="editor-contact-err-msg-de" class="form-input" placeholder="z.B. Beim Senden Ihrer Nachricht ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut." style="font-size: 12.5px; padding: 8px 12px;">
+                    </div>
+                  </div>
+
+                  <!-- English Tab Content -->
+                  <div id="contact-lang-pane-en" class="contact-lang-pane hidden">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Form Title (English)</label>
+                        <input type="text" id="editor-contact-title-en" class="form-input" placeholder="e.g. Contact Us" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Submit Button Label</label>
+                        <input type="text" id="editor-contact-btn-en" class="form-input" placeholder="e.g. Send Message" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Introductory Text / Description</label>
+                      <textarea id="editor-contact-desc-en" class="form-input" rows="2" placeholder="e.g. Have a question, feedback, or want to give a presentation? Send us a message." style="font-size: 13px; padding: 8px 12px;"></textarea>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Topic Options <span class="label-hint">(One option per line)</span></label>
+                      <textarea id="editor-contact-topics-en" class="form-input" rows="3" placeholder="General Inquiry&#10;Speaking / Presenting&#10;Volunteering&#10;Partnership &amp; Sponsoring&#10;Other" style="font-family: var(--font-mono); font-size: 12.5px;"></textarea>
+                    </div>
+                    <div style="background: rgba(0, 0, 0, 0.15); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 14px;">
+                      <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">Confirmation Screen (Success)</div>
+                      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Success Title</label>
+                          <input type="text" id="editor-contact-succ-title-en" class="form-input" placeholder="e.g. Message Sent!" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Button Label (Send Another)</label>
+                          <input type="text" id="editor-contact-reset-btn-en" class="form-input" placeholder="e.g. Send another message" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 11.5px;">Success Message</label>
+                        <textarea id="editor-contact-succ-msg-en" class="form-input" rows="2" placeholder="e.g. Thank you for reaching out. We will get back to you as soon as possible." style="font-size: 12.5px; padding: 6px 10px;"></textarea>
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                      <label style="font-size: 12px;">Transmission Error Notice</label>
+                      <input type="text" id="editor-contact-err-msg-en" class="form-input" placeholder="e.g. An error occurred while sending your message. Please try again." style="font-size: 12.5px; padding: 8px 12px;">
+                    </div>
+                  </div>
+
+                  <!-- French Tab Content -->
+                  <div id="contact-lang-pane-fr" class="contact-lang-pane hidden">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Titre du formulaire (Français)</label>
+                        <input type="text" id="editor-contact-title-fr" class="form-input" placeholder="ex. Contactez-nous" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Texte du bouton d'envoi</label>
+                        <input type="text" id="editor-contact-btn-fr" class="form-input" placeholder="ex. Envoyer le message" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Texte d'introduction / Description</label>
+                      <textarea id="editor-contact-desc-fr" class="form-input" rows="2" placeholder="ex. Vous avez une question ou souhaitez participer ? Envoyez-nous un message." style="font-size: 13px; padding: 8px 12px;"></textarea>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Options de sujets <span class="label-hint">(Une option par ligne)</span></label>
+                      <textarea id="editor-contact-topics-fr" class="form-input" rows="3" placeholder="Demande générale&#10;Présentation / Intervenant&#10;Bénévolat&#10;Partenariat &amp; Sponsoring&#10;Autre" style="font-family: var(--font-mono); font-size: 12.5px;"></textarea>
+                    </div>
+                    <div style="background: rgba(0, 0, 0, 0.15); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 14px;">
+                      <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">Écran de confirmation (Succès)</div>
+                      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Titre de confirmation</label>
+                          <input type="text" id="editor-contact-succ-title-fr" class="form-input" placeholder="ex. Message envoyé !" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Bouton (Autre message)</label>
+                          <input type="text" id="editor-contact-reset-btn-fr" class="form-input" placeholder="ex. Envoyer un autre message" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 11.5px;">Message de confirmation</label>
+                        <textarea id="editor-contact-succ-msg-fr" class="form-input" rows="2" placeholder="ex. Merci pour votre message. Nous vous répondrons dans les plus brefs délais." style="font-size: 12.5px; padding: 6px 10px;"></textarea>
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                      <label style="font-size: 12px;">Message d'erreur d'envoi</label>
+                      <input type="text" id="editor-contact-err-msg-fr" class="form-input" placeholder="ex. Une erreur s'est produite lors de l'envoi de votre message. Veuillez réessayer." style="font-size: 12.5px; padding: 8px 12px;">
+                    </div>
+                  </div>
+
+                  <!-- Spanish Tab Content -->
+                  <div id="contact-lang-pane-es" class="contact-lang-pane hidden">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Título del formulario (Español)</label>
+                        <input type="text" id="editor-contact-title-es" class="form-input" placeholder="ej. Contáctanos" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 12px;">Texto del botón de envío</label>
+                        <input type="text" id="editor-contact-btn-es" class="form-input" placeholder="ej. Enviar mensaje" style="font-size: 13px; padding: 8px 12px;">
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Texto de introducción / Descripción</label>
+                      <textarea id="editor-contact-desc-es" class="form-input" rows="2" placeholder="ej. ¿Tienes alguna pregunta o quieres participar? Envíanos un mensaje." style="font-size: 13px; padding: 8px 12px;"></textarea>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                      <label style="font-size: 12px;">Opciones de tema <span class="label-hint">(Una opción por línea)</span></label>
+                      <textarea id="editor-contact-topics-es" class="form-input" rows="3" placeholder="Consulta general&#10;Ser ponente&#10;Voluntariado&#10;Patrocinio y colaboración&#10;Otro" style="font-family: var(--font-mono); font-size: 12.5px;"></textarea>
+                    </div>
+                    <div style="background: rgba(0, 0, 0, 0.15); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 14px;">
+                      <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">Pantalla de confirmación (Éxito)</div>
+                      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px;">
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Título de confirmación</label>
+                          <input type="text" id="editor-contact-succ-title-es" class="form-input" placeholder="ej. ¡Mensaje enviado!" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                          <label style="font-size: 11.5px;">Botón (Otro mensaje)</label>
+                          <input type="text" id="editor-contact-reset-btn-es" class="form-input" placeholder="ej. Enviar otro mensaje" style="font-size: 12.5px; padding: 6px 10px;">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 11.5px;">Mensaje de confirmación</label>
+                        <textarea id="editor-contact-succ-msg-es" class="form-input" rows="2" placeholder="ej. Gracias por contactarnos. Nos pondremos en contacto contigo lo antes posible." style="font-size: 12.5px; padding: 6px 10px;"></textarea>
+                      </div>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                      <label style="font-size: 12px;">Aviso de error de envío</label>
+                      <input type="text" id="editor-contact-err-msg-es" class="form-input" placeholder="ej. Ocurrió un error al enviar tu mensaje. Por favor intenta de nuevo." style="font-size: 12.5px; padding: 8px 12px;">
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Tab Pane 5: Site Settings (Search Engine Visibility, Content Protection, Legal Notice / Impressum, Data Protection / Privacy) -->
           <div id="tab-settings-site" class="settings-tab-pane hidden">
             
             <!-- 1. Search Engine Visibility -->
@@ -882,7 +1338,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🌐</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Allow Search Engines (Public)</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Allow Search Engines (Public)</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Allows Google, Bing, and other web crawlers to index talks and events.</div>
                     </div>
                   </div>
@@ -893,7 +1349,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🙈</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Hide from Search Engines (NoIndex)</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Hide from Search Engines (NoIndex)</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Sets <code>noindex, nofollow</code> meta tags and creates a blocking <code>robots.txt</code>.</div>
                     </div>
                   </div>
@@ -912,7 +1368,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🛡️</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Enable Content Protection</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Enable Content Protection</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Renders slides on HTML5 Canvas, loads in-memory Blob audio, and blocks right-click context menu.</div>
                     </div>
                   </div>
@@ -923,7 +1379,7 @@
                   <div class="theme-style-card">
                     <div style="font-size: 28px; line-height: 1;">🔓</div>
                     <div>
-                      <div style="font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 3px;">Standard Delivery</div>
+                      <div style="font-weight: 700; font-size: 15px; color: var(--text-primary); margin-bottom: 3px;">Standard Delivery</div>
                       <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4;">Standard browser image elements and direct audio tags without canvas/blob protection.</div>
                     </div>
                   </div>
@@ -932,7 +1388,7 @@
 
               <!-- Content Protection Options Panel -->
               <div id="content-protection-options" class="hidden" style="margin-top: 16px; padding: 16px 20px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
-                <div style="font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 12px;">
+                <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px;">
                   <span>⚙️ Active Protection Features:</span>
                 </div>
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
@@ -963,7 +1419,7 @@
             <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-top: 28px;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
                 <div>
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--text-primary);">
                     <input type="checkbox" id="editor-page-enable-impressum" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>⚖️ Legal Notice (German: Impressum)</span>
                   </label>
@@ -1024,7 +1480,7 @@
             <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-top: 28px;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap;">
                 <div>
-                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: #fff;">
+                  <label class="radio-label" style="cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--text-primary);">
                     <input type="checkbox" id="editor-page-enable-privacy" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
                     <span>🔒 Data Protection (German: Datenschutz)</span>
                   </label>
@@ -1053,7 +1509,7 @@
 
           </div>
 
-          <!-- Tab Pane 4: Publish -->
+          <!-- Tab Pane 6: Publish -->
           <div id="tab-settings-publish" class="settings-tab-pane hidden">
             
             <!-- 1. Local Target & Statistics -->
@@ -1061,13 +1517,13 @@
               <div class="form-group">
                 <label>Target Location (Local)</label>
                 <div id="editor-slug-path" class="form-readonly-val" style="font-family: var(--font-mono); font-size: 13px;">
-                  archives/...
+                  sites/...
                 </div>
               </div>
 
               <div class="form-group">
-                <label>Archive Stats &amp; Estimated Size</label>
-                <div id="editor-stats-summary" class="form-readonly-val" style="font-weight: 600; color: #fff;">
+                <label>Site Stats &amp; Estimated Size</label>
+                <div id="editor-stats-summary" class="form-readonly-val" style="font-weight: 600; color: var(--text-primary);">
                   0 Events • 0 Talks • 0 Slides
                 </div>
                 <div id="editor-size-summary" style="font-size: 12px; color: var(--text-secondary); margin-top: 6px;">
@@ -1079,7 +1535,7 @@
             <!-- 2. Remote Target Location & Credentials -->
             <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 24px;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 10px;">
-                <div style="font-size: 15px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
+                <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
                   <span>🌐 Remote Target &amp; Connection</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
@@ -1107,8 +1563,8 @@
               <!-- Remote Target Directory -->
               <div class="form-group" style="margin-bottom: 16px;">
                 <label for="publish-remote-path">Target Location (Remote Directory Path)</label>
-                <input type="text" id="publish-remote-path" class="form-input" placeholder="/var/www/html/archives/pkberlin/">
-                <span class="form-help">Destination folder on the remote server where the archive will be deployed.</span>
+                <input type="text" id="publish-remote-path" class="form-input" placeholder="/var/www/html/sites/pkberlin/">
+                <span class="form-help">Destination folder on the remote server where the site will be deployed.</span>
               </div>
 
               <!-- Username & Password -->
@@ -1138,7 +1594,7 @@
 
             <!-- 3. Publish Options -->
             <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 24px;">
-              <div style="font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+              <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
                 <span>⚙️ Publish Options</span>
               </div>
 
@@ -1153,14 +1609,14 @@
                     <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                       <input type="radio" name="publish-sync-mode" id="publish-mode-incremental" value="incremental" checked style="margin-top: 3px; accent-color: var(--primary);">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Incremental Sync</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Incremental Sync</span>
                         <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Only adds new files and replaces modified files (fastest).</p>
                       </div>
                     </label>
                     <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                       <input type="radio" name="publish-sync-mode" id="publish-mode-replace" value="replace_all" style="margin-top: 3px; accent-color: var(--primary);">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Always Replace Remote</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Always Replace Remote</span>
                         <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Forces full re-upload and overwrites all remote copies.</p>
                       </div>
                     </label>
@@ -1176,14 +1632,14 @@
                     <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                       <input type="radio" name="publish-clean-mirror" id="publish-mirror-no" value="no" checked style="margin-top: 3px; accent-color: var(--primary);">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">No (Safe Mode)</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">No (Safe Mode)</span>
                         <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Preserves all existing remote files; only adds/updates files.</p>
                       </div>
                     </label>
                     <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
                       <input type="radio" name="publish-clean-mirror" id="publish-mirror-yes" value="yes" style="margin-top: 3px; accent-color: var(--primary);">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Yes (Clean Mirror)</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Yes (Clean Mirror)</span>
                         <p style="font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0 0;">Deletes remote files that no longer exist in local archive.</p>
                       </div>
                     </label>
@@ -1196,7 +1652,7 @@
                     <label style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em; margin: 0;">
                       3. Include Scope
                     </label>
-                    <div style="display: flex; gap: 4px;">
+                    <div style="display: gap; gap: 4px;">
                       <button type="button" id="btn-scope-app" class="btn btn-sm btn-ghost" style="padding: 2px 6px; font-size: 10.5px; border-radius: 4px; border: 1px solid var(--border-medium);" title="Only update HTML/CSS/JS without touching data or media">App Only</button>
                       <button type="button" id="btn-scope-appdata" class="btn btn-sm btn-ghost" style="padding: 2px 6px; font-size: 10.5px; border-radius: 4px; border: 1px solid var(--border-medium);" title="Update App & Data JSON">App+Data</button>
                       <button type="button" id="btn-scope-all" class="btn btn-sm btn-ghost" style="padding: 2px 6px; font-size: 10.5px; border-radius: 4px; border: 1px solid var(--border-medium);" title="Full Sync including all slides and audio">All</button>
@@ -1206,21 +1662,21 @@
                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                       <input type="checkbox" id="publish-inc-app" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Application</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Application</span>
                         <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(HTML, CSS, JS, Assets)</span>
                       </div>
                     </label>
                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                       <input type="checkbox" id="publish-inc-data" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Data &amp; Configuration</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Data &amp; Configuration</span>
                         <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(archive.json, metadata, settings)</span>
                       </div>
                     </label>
                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                       <input type="checkbox" id="publish-inc-media" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
                       <div>
-                        <span style="font-size: 13px; font-weight: 600; color: #fff;">Media</span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Media</span>
                         <span style="font-size: 11px; color: var(--text-muted); margin-left: 4px;">(slides, audio files)</span>
                       </div>
                     </label>
@@ -1230,7 +1686,7 @@
               </div>
 
               <!-- Real-time Sanity & Compatibility Notice Box -->
-              <div id="publish-sanity-notice" style="margin-top: 16px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 12px; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.25); color: #93c5fd; display: flex; align-items: flex-start; gap: 8px;">
+              <div id="publish-sanity-notice" style="margin-top: 16px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 12px; background: var(--primary-glow); border: 1px solid var(--border-medium); color: var(--text-primary); display: flex; align-items: flex-start; gap: 8px;">
                 <span>ℹ️</span>
                 <div id="publish-sanity-notice-text">
                   <strong>Full Synchronization:</strong> Application, Data, and Media are included with Incremental transfer.
@@ -1238,7 +1694,39 @@
               </div>
             </div>
 
-            <!-- 4. Sync Actions & Connection Test -->
+            <!-- 4. Access & Password Protection -->
+            <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 24px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+                <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                  <span>🔒 Access &amp; Password Protection</span>
+                </div>
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary);">
+                  <input type="checkbox" id="publish-enable-password" style="accent-color: var(--primary); width: 16px; height: 16px;">
+                  <span>Require Password to Access Site</span>
+                </label>
+              </div>
+
+              <div id="publish-password-fields-container" class="hidden" style="transition: all 0.2s ease;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px;">
+                  <div class="form-group" style="margin: 0;">
+                    <label for="publish-password">Site Access Password <span class="label-hint">(Required when enabled)</span></label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                      <input type="password" id="publish-password" class="form-input" placeholder="Enter access password" style="padding-right: 40px;">
+                      <button type="button" id="btn-toggle-publish-password" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; font-size: 15px;" title="Show/Hide Password" aria-label="Toggle password visibility">👁️</button>
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label for="publish-password-hint">Custom Hint / Prompt Message <span class="label-hint">(Optional)</span></label>
+                    <input type="text" id="publish-password-hint" class="form-input" placeholder="e.g. Please enter the password provided by the host">
+                  </div>
+                </div>
+                <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 10px;">
+                  🛡️ Access is secured using client-side SHA-256 cryptographic verification. Visitors must enter the password once per browser session.
+                </div>
+              </div>
+            </div>
+
+            <!-- 5. Sync Actions & Connection Test -->
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding-top: 8px;">
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button id="btn-publish-test-conn" class="btn btn-secondary" type="button">
@@ -1250,7 +1738,7 @@
               </div>
 
               <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
-                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; font-weight: 600; color: #fff; background: var(--bg-surface-elevated); padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-medium);">
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; font-weight: 600; color: var(--text-primary); background: var(--bg-surface-elevated); padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-medium);">
                   <input type="checkbox" id="publish-opt-dryrun" style="accent-color: var(--primary); width: 16px; height: 16px;">
                   <span>🧪 Dry Run Mode</span>
                 </label>
@@ -1271,7 +1759,7 @@
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 14px;">
         <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
           <div style="display: flex; gap: 8px; align-items: center;">
-            <span style="font-weight: 700; color: #fff; font-size: 15px;" id="editor-stats-heading">Events &amp; Talks</span>
+            <span style="font-weight: 700; color: var(--text-primary); font-size: 15px;" id="editor-stats-heading">Events &amp; Talks</span>
             <span class="event-tag-badge" id="editor-total-badge">0 Talks</span>
           </div>
 
@@ -1312,8 +1800,8 @@
           <span id="editor-save-status" style="font-size: 13px; font-weight: 600; color: #10b981;">✓ All changes saved</span>
         </div>
         <div style="display: flex; gap: 12px; align-items: center;">
-          <button id="btn-editor-back" class="btn btn-secondary">&larr; Back to Archives</button>
-          <button id="btn-editor-launch" class="btn btn-ghost"><span>🚀 Launch Archive ↗</span></button>
+          <button id="btn-editor-back" class="btn btn-secondary">&larr; Back to Sites</button>
+          <button id="btn-editor-launch" class="btn btn-ghost"><span>🚀 Launch Site ↗</span></button>
           <button id="btn-editor-save" class="btn btn-primary"><span>💾 Save Changes</span></button>
         </div>
       </div>
@@ -1330,7 +1818,7 @@
       <div style="padding: 20px 24px; background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 20px;">🌐</span>
-          <h3 style="margin: 0; color: #fff; font-size: 17px; font-weight: 700;">Audio Language Detection</h3>
+          <h3 style="margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 700;">Audio Language Detection</h3>
         </div>
         <button type="button" id="btn-close-detect-modal" style="background: none; border: none; color: var(--text-muted); font-size: 24px; cursor: pointer; padding: 0 4px; line-height: 1;">&times;</button>
       </div>
@@ -1347,7 +1835,7 @@
           <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 10px;">
             <input type="radio" name="detect-scope-option" value="only_missing" checked style="margin-top: 3px; accent-color: var(--primary);">
             <div>
-              <div style="font-weight: 600; color: #fff; font-size: 14px;">Only talks with missing / unknown language</div>
+              <div style="font-weight: 600; color: var(--text-primary); font-size: 14px;">Only talks with missing / unknown language</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Recommended. Preserves languages you have already entered.</div>
             </div>
           </label>
@@ -1355,7 +1843,7 @@
           <label class="radio-label" style="cursor: pointer; display: flex; align-items: flex-start; gap: 10px;">
             <input type="radio" name="detect-scope-option" value="all" style="margin-top: 3px; accent-color: var(--primary);">
             <div>
-              <div style="font-weight: 600; color: #fff; font-size: 14px;">All talks in archive</div>
+              <div style="font-weight: 600; color: var(--text-primary); font-size: 14px;">All talks in archive</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Re-evaluates every talk and updates existing values.</div>
             </div>
           </label>
@@ -1373,7 +1861,7 @@
       <div id="detect-step-progress" class="hidden" style="padding: 32px 24px; text-align: center;">
         <div style="margin-bottom: 20px;">
           <div style="font-size: 36px; margin-bottom: 10px;">🎧</div>
-          <h4 style="color: #fff; margin: 0 0 6px 0; font-size: 16px;" id="detect-progress-title">Analyzing audio recordings...</h4>
+          <h4 style="color: var(--text-primary); margin: 0 0 6px 0; font-size: 16px;" id="detect-progress-title">Analyzing audio recordings...</h4>
           <p style="color: var(--text-muted); font-size: 13px; margin: 0;" id="detect-progress-sub">Initializing neural speech model...</p>
         </div>
 
@@ -1384,7 +1872,7 @@
 
         <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary); margin-bottom: 24px;">
           <span id="detect-progress-count">0 / 0 talks</span>
-          <span id="detect-progress-percent" style="font-weight: 700; color: #fff;">0%</span>
+          <span id="detect-progress-percent" style="font-weight: 700; color: var(--text-primary);">0%</span>
         </div>
 
         <div style="display: flex; justify-content: center;">
@@ -1396,7 +1884,7 @@
       <div id="detect-step-complete" class="hidden" style="padding: 24px;">
         <div style="text-align: center; margin-bottom: 18px;">
           <span style="font-size: 32px;">✨</span>
-          <h4 style="color: #fff; margin: 6px 0 4px 0; font-size: 17px;">Language Detection Complete!</h4>
+          <h4 style="color: var(--text-primary); margin: 6px 0 4px 0; font-size: 17px;">Language Detection Complete!</h4>
           <p style="color: var(--text-muted); font-size: 13px; margin: 0;" id="detect-complete-summary-text">Analyzed talks</p>
         </div>
 
@@ -1427,7 +1915,7 @@
       <div style="padding: 20px 24px; background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 20px;">⚡</span>
-          <h3 style="margin: 0; color: #fff; font-size: 17px; font-weight: 700;" id="publish-modal-title">Publish &amp; Synchronize Archive</h3>
+          <h3 style="margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 700;" id="publish-modal-title">Publish &amp; Synchronize Archive</h3>
         </div>
         <button type="button" id="btn-close-publish-modal" style="background: none; border: none; color: var(--text-muted); font-size: 24px; cursor: pointer; padding: 0 4px; line-height: 1;">&times;</button>
       </div>
@@ -1436,7 +1924,7 @@
       <div style="padding: 24px;">
         <div style="margin-bottom: 18px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-            <span style="font-size: 14px; font-weight: 600; color: #fff;" id="publish-progress-status">Initializing transfer...</span>
+            <span style="font-size: 14px; font-weight: 600; color: var(--text-primary);" id="publish-progress-status">Initializing transfer...</span>
             <span style="font-size: 14px; font-weight: 700; color: var(--primary);" id="publish-progress-percent">0%</span>
           </div>
           
@@ -1477,6 +1965,6 @@
   </div>
 
   <!-- Manager Script -->
-  <script src="js/manager.js?v=96"></script>
+  <script src="js/manager.js?v=126"></script>
 </body>
 </html>

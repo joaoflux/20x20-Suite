@@ -196,7 +196,7 @@ def start_batch_detection_job(base_dir, payload):
       - modelSize: "tiny" (default) or "base"
     """
     job_id = f"job-{uuid.uuid4().hex[:10]}"
-    slug = (payload.get("slug", payload.get("archiveSlug", "")) or "").strip()
+    slug = (payload.get("slug", payload.get("siteSlug", payload.get("archiveSlug", ""))) or "").strip()
     if slug.endswith(".html"):
         slug = os.path.splitext(slug)[0]
 
@@ -207,7 +207,9 @@ def start_batch_detection_job(base_dir, payload):
     # Resolve target directory and events list
     archive_dir = None
     if slug:
-        archive_dir = os.path.join(base_dir, "archives", slug)
+        archive_dir = os.path.join(base_dir, "sites", slug)
+        if not os.path.exists(archive_dir):
+            archive_dir = os.path.join(base_dir, "archives", slug)
         if events_input is None:
             json_path = os.path.join(archive_dir, "data", "archive.json")
             if os.path.exists(json_path):

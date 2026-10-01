@@ -11,6 +11,13 @@
 *.bak
 
 # ==============================
+# Environment & Secret Files
+# ==============================
+.env
+.env.*
+.env.local
+
+# ==============================
 # Python Virtual Environments & Cache
 # ==============================
 .venv/
@@ -28,9 +35,16 @@ __pycache__/
 import/*
 !import/.gitkeep
 
-# Ignore generated standalone archives (keep folder structure)
+# Ignore generated standalone sites (keep folder structure)
+sites/*
+!sites/.gitkeep
 archives/*
 !archives/.gitkeep
+
+# Ignore generated single-talk sites (keep demo sample and folder structure)
+talks/*
+!talks/.gitkeep
+!talks/SAMPLE_TALK/
 
 # Ignore full live event media (keep demo samples, manifests, and folder structure)
 events/*
@@ -39,3 +53,9 @@ events/*
 !events/events-data.js
 !events/SAMPLE_EVENT/
 !events/SAMPLE_TALK/
+
+# ==============================
+# Agent & Assistant Metadata
+# ==============================
+.antigravity/
+.agents/

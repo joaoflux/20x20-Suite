@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,38 +10,63 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css?v=58">
+  <link rel="stylesheet" href="css/styles.css?v=126">
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
+  <script src="js/tools-styling.js?v=106"></script>
+
+  <script>
+    (function() {
+      try {
+        const scope = localStorage.getItem('pk_hub_styling_scope') || localStorage.getItem('pk_global_styling_scope') || 'all';
+        const scheme = (scope === 'current' ? localStorage.getItem('pk_hub_color_scheme') : null) || localStorage.getItem('pk_global_color_scheme') || localStorage.getItem('pk_manager_color_scheme') || 'red';
+        const style = (scope === 'current' ? localStorage.getItem('pk_hub_theme_style') : null) || localStorage.getItem('pk_global_theme_style') || localStorage.getItem('pk_manager_theme_style') || 'standard';
+        const mode = (scope === 'current' ? localStorage.getItem('pk_hub_theme_mode') : null) || localStorage.getItem('pk_global_theme_mode') || localStorage.getItem('pk_manager_theme_mode') || 'dark';
+        const resolved = (mode === 'auto')
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : mode;
+        const effective = (style === 'retro') ? `retro-${scheme}` : scheme;
+        document.documentElement.setAttribute('data-theme', effective);
+        document.documentElement.setAttribute('data-theme-style', style);
+        document.documentElement.setAttribute('data-color', scheme);
+        document.documentElement.setAttribute('data-mode', resolved);
+        document.documentElement.setAttribute('data-theme-mode', mode);
+        if (resolved === 'light') {
+          document.documentElement.classList.add('theme-light');
+        } else {
+          document.documentElement.classList.add('theme-dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <style>
-    :root {
-      --hub-bg: #0b0f17;
-      --hub-surface: #131b29;
-      --hub-surface-hover: #1a2538;
-      --hub-border: rgba(255, 255, 255, 0.08);
-      --hub-border-active: rgba(230, 57, 70, 0.5);
-      --pk-red: #e63946;
-      --pk-red-glow: rgba(230, 57, 70, 0.25);
-      --accent-blue: #3b82f6;
-      --accent-emerald: #10b981;
-      --accent-purple: #8b5cf6;
-      --accent-amber: #f59e0b;
-    }
-
     body.tools-hub-body {
-      background-color: var(--hub-bg);
-      background-image: 
-        radial-gradient(circle at 15% 15%, rgba(230, 57, 70, 0.08) 0%, transparent 40%),
-        radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.07) 0%, transparent 40%),
-        radial-gradient(circle at 50% 80%, rgba(16, 185, 129, 0.06) 0%, transparent 50%);
-      background-attachment: fixed;
-      color: #f1f5f9;
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-primary, #0b0f17);
+      color: var(--text-primary, #f1f5f9);
+      font-family: var(--font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       margin: 0;
       padding: 0;
+    }
+
+    body.theme-dark.tools-hub-body,
+    html:not([data-mode="light"]) body.tools-hub-body {
+      background-image: 
+        radial-gradient(circle at 15% 15%, var(--primary-glow, rgba(230, 57, 70, 0.08)) 0%, transparent 40%),
+        radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.07) 0%, transparent 40%),
+        radial-gradient(circle at 50% 80%, rgba(16, 185, 129, 0.06) 0%, transparent 50%);
+      background-attachment: fixed;
+    }
+
+    body.theme-light.tools-hub-body,
+    html[data-mode="light"] body.tools-hub-body {
+      background-color: #f8fafc;
+      background-image: 
+        radial-gradient(circle at 15% 15%, var(--primary-glow, rgba(230, 57, 70, 0.05)) 0%, transparent 40%),
+        radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.04) 0%, transparent 40%);
+      background-attachment: fixed;
     }
 
     .hub-container {
@@ -55,12 +80,12 @@
     /* Navigation Header */
     .hub-header {
       padding: 24px 0;
-      border-bottom: 1px solid var(--hub-border);
+      border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       backdrop-filter: blur(12px);
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(11, 15, 23, 0.85);
+      background: var(--bg-overlay, rgba(11, 15, 23, 0.85));
     }
 
     .hub-header-inner {
@@ -75,31 +100,32 @@
       align-items: center;
       gap: 14px;
       text-decoration: none;
-      color: #fff;
+      color: var(--text-primary, #fff);
     }
 
     .hub-badge-20 {
-      background: var(--pk-red);
+      background: var(--primary, #e63946);
       color: #fff;
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font-display, 'Space Grotesk', sans-serif);
       font-weight: 800;
       font-size: 14px;
       padding: 6px 10px;
       border-radius: 8px;
-      box-shadow: 0 0 16px var(--pk-red-glow);
+      box-shadow: 0 0 16px var(--primary-glow, rgba(230, 57, 70, 0.25));
       letter-spacing: -0.5px;
     }
 
     .hub-brand-title {
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font-display, 'Space Grotesk', sans-serif);
       font-size: 19px;
       font-weight: 700;
       letter-spacing: -0.3px;
+      color: var(--text-primary, #fff);
     }
 
     .hub-brand-subtitle {
       font-size: 12px;
-      color: #94a3b8;
+      color: var(--text-secondary, #94a3b8);
       font-weight: 500;
     }
 
@@ -117,17 +143,17 @@
       border-radius: 8px;
       font-size: 13px;
       font-weight: 600;
-      color: #cbd5e1;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--hub-border);
+      color: var(--text-secondary, #cbd5e1);
+      background: var(--bg-surface, rgba(255, 255, 255, 0.04));
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       text-decoration: none;
       transition: all 0.2s ease;
     }
 
     .hub-nav-btn:hover {
-      background: rgba(255, 255, 255, 0.09);
-      color: #fff;
-      border-color: rgba(255, 255, 255, 0.18);
+      background: var(--bg-surface-hover, rgba(255, 255, 255, 0.09));
+      color: var(--text-primary, #fff);
+      border-color: var(--border-medium, rgba(255, 255, 255, 0.18));
       transform: translateY(-1px);
     }
 
@@ -143,9 +169,9 @@
       gap: 8px;
       padding: 6px 14px;
       border-radius: 20px;
-      background: rgba(230, 57, 70, 0.12);
-      border: 1px solid rgba(230, 57, 70, 0.3);
-      color: #ff7582;
+      background: var(--primary-glow, rgba(230, 57, 70, 0.12));
+      border: 1px solid var(--border-subtle, rgba(230, 57, 70, 0.3));
+      color: var(--primary, #ff7582);
       font-size: 12px;
       font-weight: 700;
       text-transform: uppercase;
@@ -154,24 +180,24 @@
     }
 
     .hub-hero-title {
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font-display, 'Space Grotesk', sans-serif);
       font-size: clamp(32px, 5vw, 48px);
       font-weight: 800;
       line-height: 1.15;
       letter-spacing: -1px;
-      color: #ffffff;
+      color: var(--text-primary, #ffffff);
       margin: 0 0 16px 0;
     }
 
     .hub-hero-title span {
-      background: linear-gradient(135deg, #ffffff 0%, #ff8a95 60%, var(--pk-red) 100%);
+      background: linear-gradient(135deg, var(--text-primary, #ffffff) 0%, var(--primary, #e63946) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
     .hub-hero-desc {
       font-size: 17px;
-      color: #94a3b8;
+      color: var(--text-secondary, #94a3b8);
       max-width: 680px;
       margin: 0 auto 32px auto;
       line-height: 1.6;
@@ -181,13 +207,13 @@
       display: inline-flex;
       align-items: center;
       gap: 24px;
-      background: var(--hub-surface);
-      border: 1px solid var(--hub-border);
+      background: var(--bg-surface, #131b29);
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       padding: 10px 24px;
       border-radius: 40px;
       font-size: 13px;
       font-weight: 600;
-      color: #cbd5e1;
+      color: var(--text-secondary, #cbd5e1);
     }
 
     .hub-stat-item {
@@ -197,9 +223,9 @@
     }
 
     .hub-stat-num {
-      color: #fff;
+      color: var(--text-primary, #fff);
       font-weight: 800;
-      font-family: 'JetBrains Mono', monospace;
+      font-family: var(--font-mono, 'JetBrains Mono', monospace);
     }
 
     .hub-stat-dot {
@@ -218,8 +244,8 @@
     }
 
     .tool-card {
-      background: var(--hub-surface);
-      border: 1px solid var(--hub-border);
+      background: var(--bg-surface, #131b29);
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       border-radius: 16px;
       padding: 32px;
       display: flex;
@@ -227,7 +253,7 @@
       position: relative;
       overflow: hidden;
       transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      box-shadow: var(--shadow-sm, 0 10px 30px rgba(0, 0, 0, 0.25));
     }
 
     .tool-card::before {
@@ -237,20 +263,21 @@
       left: 0;
       right: 0;
       height: 4px;
-      background: linear-gradient(90deg, transparent, var(--card-accent, var(--pk-red)), transparent);
+      background: linear-gradient(90deg, transparent, var(--card-accent, var(--primary, #e63946)), transparent);
       opacity: 0.8;
     }
 
     .tool-card:hover {
-      background: var(--hub-surface-hover);
-      border-color: rgba(255, 255, 255, 0.18);
+      background: var(--bg-surface-hover, #1a2538);
+      border-color: var(--border-medium, rgba(255, 255, 255, 0.18));
       transform: translateY(-4px);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+      box-shadow: var(--shadow-md, 0 16px 40px rgba(0, 0, 0, 0.35));
     }
 
-    .tool-card.card-player { --card-accent: #e63946; }
-    .tool-card.card-importer { --card-accent: #3b82f6; }
-    .tool-card.card-manager { --card-accent: #10b981; }
+    .tool-card.card-player { --card-accent: var(--primary, #e63946); }
+    .tool-card.card-importer { --card-accent: var(--pk-blue, #3b82f6); }
+    .tool-card.card-manager { --card-accent: var(--pk-emerald, #10b981); }
+    .tool-card.card-singletalk { --card-accent: var(--pk-amber, #ffb000); }
 
     .tool-card-header {
       display: flex;
@@ -264,8 +291,8 @@
       font-size: 38px;
       line-height: 1;
       padding: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--hub-border);
+      background: var(--bg-surface-raised, rgba(255, 255, 255, 0.05));
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       border-radius: 14px;
     }
 
@@ -276,31 +303,36 @@
       letter-spacing: 0.6px;
       padding: 4px 10px;
       border-radius: 12px;
-      background: rgba(255, 255, 255, 0.06);
-      color: #94a3b8;
+      background: var(--bg-surface-raised, rgba(255, 255, 255, 0.06));
+      color: var(--text-muted, #94a3b8);
     }
 
     .tool-card-title {
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font-display, 'Space Grotesk', sans-serif);
       font-size: 24px;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary, #fff);
       margin: 0 0 8px 0;
       letter-spacing: -0.4px;
     }
 
     .tool-card-subtitle {
       font-size: 14px;
-      color: #94a3b8;
+      color: var(--text-secondary, #94a3b8);
       line-height: 1.5;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
+      min-height: 63px;
       flex-grow: 0;
+    }
+
+    .tool-card-btn-wrap {
+      margin-bottom: 24px;
     }
 
     .tool-feature-list {
       list-style: none;
       padding: 0;
-      margin: 0 0 28px 0;
+      margin: 0 0 24px 0;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -309,7 +341,7 @@
 
     .tool-feature-list li {
       font-size: 13px;
-      color: #cbd5e1;
+      color: var(--text-secondary, #cbd5e1);
       display: flex;
       align-items: center;
       gap: 10px;
@@ -340,38 +372,50 @@
     }
 
     .btn-tool-primary {
-      background: var(--pk-red);
-      color: #fff;
-      box-shadow: 0 4px 16px var(--pk-red-glow);
+      background: var(--primary, #e63946);
+      color: var(--btn-primary-text, #fff);
+      box-shadow: 0 4px 16px var(--primary-glow, rgba(230, 57, 70, 0.25));
     }
 
     .btn-tool-primary:hover {
-      background: #f04856;
-      box-shadow: 0 6px 22px rgba(230, 57, 70, 0.4);
+      filter: brightness(1.1);
+      box-shadow: 0 6px 22px var(--primary-glow, rgba(230, 57, 70, 0.4));
       transform: translateY(-1px);
     }
 
     .btn-tool-blue {
-      background: #2563eb;
+      background: var(--pk-blue, #2563eb);
       color: #fff;
       box-shadow: 0 4px 16px rgba(37, 99, 235, 0.3);
     }
 
     .btn-tool-blue:hover {
-      background: #3b82f6;
+      filter: brightness(1.1);
       box-shadow: 0 6px 22px rgba(37, 99, 235, 0.45);
       transform: translateY(-1px);
     }
 
     .btn-tool-emerald {
-      background: #059669;
+      background: var(--pk-emerald, #059669);
       color: #fff;
       box-shadow: 0 4px 16px rgba(5, 150, 105, 0.3);
     }
 
     .btn-tool-emerald:hover {
-      background: #10b981;
+      filter: brightness(1.1);
       box-shadow: 0 6px 22px rgba(5, 150, 105, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .btn-tool-amber {
+      background: var(--pk-amber, #d97706);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(217, 119, 6, 0.3);
+    }
+
+    .btn-tool-amber:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 6px 22px rgba(217, 119, 6, 0.45);
       transform: translateY(-1px);
     }
 
@@ -379,7 +423,7 @@
     .quick-events-wrapper {
       margin-top: 18px;
       padding-top: 16px;
-      border-top: 1px solid var(--hub-border);
+      border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
     }
 
     .quick-events-title {
@@ -387,7 +431,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.6px;
-      color: #64748b;
+      color: var(--text-muted, #64748b);
       margin-bottom: 10px;
     }
 
@@ -400,18 +444,18 @@
     .quick-event-pill {
       font-size: 12px;
       padding: 5px 10px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--hub-border);
+      background: var(--bg-surface-raised, rgba(255, 255, 255, 0.05));
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       border-radius: 6px;
-      color: #cbd5e1;
+      color: var(--text-secondary, #cbd5e1);
       text-decoration: none;
       transition: all 0.15s ease;
     }
 
     .quick-event-pill:hover {
-      background: rgba(230, 57, 70, 0.15);
-      border-color: rgba(230, 57, 70, 0.4);
-      color: #fff;
+      background: var(--primary-glow, rgba(230, 57, 70, 0.15));
+      border-color: var(--primary, rgba(230, 57, 70, 0.4));
+      color: var(--text-primary, #fff);
     }
 
     /* Standalone Archives Section */
@@ -425,10 +469,10 @@
     }
 
     .hub-section-title {
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font-display, 'Space Grotesk', sans-serif);
       font-size: 22px;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-primary, #fff);
       display: flex;
       align-items: center;
       gap: 10px;
@@ -443,8 +487,8 @@
     }
 
     .archive-preview-card {
-      background: var(--hub-surface);
-      border: 1px solid var(--hub-border);
+      background: var(--bg-surface, #131b29);
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       border-radius: 12px;
       padding: 18px 20px;
       display: flex;
@@ -457,15 +501,15 @@
     }
 
     .archive-preview-card:hover {
-      background: var(--hub-surface-hover);
-      border-color: rgba(255, 255, 255, 0.2);
+      background: var(--bg-surface-hover, #1a2538);
+      border-color: var(--border-medium, rgba(255, 255, 255, 0.2));
       transform: translateY(-2px);
     }
 
     .archive-preview-title {
       font-weight: 700;
       font-size: 15px;
-      color: #fff;
+      color: var(--text-primary, #fff);
       margin-bottom: 4px;
       display: flex;
       align-items: center;
@@ -474,7 +518,7 @@
 
     .archive-preview-meta {
       font-size: 12px;
-      color: #94a3b8;
+      color: var(--text-muted, #94a3b8);
       display: flex;
       gap: 12px;
     }
@@ -482,7 +526,7 @@
     .archive-preview-launch {
       font-size: 12px;
       font-weight: 600;
-      color: #38bdf8;
+      color: var(--primary, #38bdf8);
       display: flex;
       align-items: center;
       gap: 4px;
@@ -491,11 +535,11 @@
     /* Footer */
     .hub-footer {
       margin-top: auto;
-      border-top: 1px solid var(--hub-border);
+      border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
       padding: 32px 0;
-      background: rgba(11, 15, 23, 0.95);
+      background: var(--bg-surface, rgba(11, 15, 23, 0.95));
       font-size: 13px;
-      color: #64748b;
+      color: var(--text-muted, #64748b);
     }
 
     .hub-footer-inner {
@@ -519,27 +563,35 @@
 </head>
 <body class="tools-hub-body">
 
-  <!-- Header -->
-  <header class="hub-header">
-    <div class="hub-container hub-header-inner">
-      <a href="index.html" class="hub-brand">
-        <div class="hub-badge-20">20×20</div>
-        <div>
-          <div class="hub-brand-title">PechaKucha Tools Suite</div>
-          <div class="hub-brand-subtitle">Presentation, Importing &amp; Archive Management</div>
+  <!-- Top App Navigation Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <a href="index.html" class="logo-area" id="nav-home" title="PechaKucha Tools Hub">
+        <div class="logo-badge">20×20</div>
+        <div class="logo-text">
+          <span class="brand-title">PechaKucha Tools</span>
         </div>
       </a>
 
-      <nav class="hub-nav-links">
-        <a href="eventPlayer.html?select=1&v=62" class="hub-nav-btn">
-          <span>🎪 Live Player</span>
+      <nav class="header-actions" aria-label="Tools Navigation">
+        <a href="index.html" class="btn btn-ghost btn-sm active" aria-current="page" title="Tools Hub">
+          <span>🏠 Hub</span>
         </a>
-        <a href="importer.html" class="hub-nav-btn">
-          <span>📥 Importer</span>
+        <a href="talkEditor.html" class="btn btn-ghost btn-sm" title="Talk Editor">
+          <span>🎙️ Talk Editor</span>
         </a>
-        <a href="manager.html" class="hub-nav-btn">
-          <span>🗂️ Manager</span>
+        <a href="eventManager.html" class="btn btn-ghost btn-sm" title="Live Event Manager">
+          <span>🎤 Event Manager</span>
         </a>
+        <a href="manager.html" class="btn btn-ghost btn-sm" title="Standalone Sites Manager">
+          <span>🗂️ Site Manager</span>
+        </a>
+        <a href="importer.html" class="btn btn-ghost btn-sm" title="Legacy Archive Importer">
+          <span>📥 Legacy Importer</span>
+        </a>
+        <button id="btn-tools-styling" class="btn btn-ghost btn-sm" data-action="open-styling" title="Styling &amp; Color Scheme">
+          <span>🎨 Styling</span>
+        </button>
       </nav>
     </div>
   </header>
@@ -554,7 +606,7 @@
         Run, Import &amp; Manage <span>PechaKucha</span> Presentations
       </h1>
       <p class="hub-hero-desc">
-        A self-contained suite for live stage presentations, media metadata importing with speech language detection, and customizable standalone HTML archive management.
+        A self-contained suite for live stage presentations, media metadata importing with speech language detection, and customizable standalone site management.
       </p>
 
       <div class="hub-stats-bar">
@@ -564,8 +616,8 @@
         </div>
         <div class="hub-stat-dot"></div>
         <div class="hub-stat-item">
-          <span>Compiled Archives:</span>
-          <span class="hub-stat-num" id="hub-stat-archives">6</span>
+          <span>Compiled Sites:</span>
+          <span class="hub-stat-num" id="hub-stat-archives">8</span>
         </div>
         <div class="hub-stat-dot"></div>
         <div class="hub-stat-item">
@@ -578,38 +630,40 @@
     <!-- Primary Tools Grid -->
     <section class="hub-tools-grid">
 
-      <!-- 1. Live Event Player Card -->
+      <!-- 1. Live Event Manager Card -->
       <div class="tool-card card-player">
         <div class="tool-card-header">
-          <div class="tool-card-icon">🎪</div>
-          <div class="tool-card-badge">Stage Mode</div>
+          <div class="tool-card-icon">🎤</div>
+          <div class="tool-card-badge">Events &amp; Stage</div>
         </div>
-        <h2 class="tool-card-title">Live Event Player</h2>
+        <h2 class="tool-card-title">Live Event Manager</h2>
         <p class="tool-card-subtitle">
-          Fullscreen live stage presentation tool for PechaKucha 20×20 events with precision timers and shortcuts.
+          Manage live PechaKucha 20×20 events, customize stage settings (welcome, multi-breaks, end screen), launch presentations, and publish to remote servers.
         </p>
+
+        <div class="tool-card-btn-wrap">
+          <a href="eventManager.html" class="btn-tool-launch btn-tool-primary">
+            <span>Manage Event</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+        </div>
         
         <ul class="tool-feature-list">
-          <li><span class="feat-icon">⏱️</span> 20-second automatic slide advance with circular HUD</li>
-          <li><span class="feat-icon">☕</span> Intermission &amp; break screen toggle (<kbd>B</kbd>)</li>
-          <li><span class="feat-icon">⌨️</span> Presenter shortcuts (<kbd>Space</kbd>, Arrows, <kbd>M</kbd>, <kbd>F</kbd>)</li>
-          <li><span class="feat-icon">📱</span> Touch swipe support on tablet &amp; mobile</li>
+          <li><span class="feat-icon">🗂️</span> Visual event management matching Site Manager</li>
+          <li><span class="feat-icon">⚙️</span> Stage settings: Welcome, Multi-Breaks, End screen</li>
+          <li><span class="feat-icon">🌐</span> Remote server publishing (SFTP, FTP, GitHub, Local)</li>
+          <li><span class="feat-icon">🚀</span> Clean presentation launcher with automatic saved settings</li>
         </ul>
 
         <div class="tool-card-action">
-          <a href="eventPlayer.html?select=1&v=62" class="btn-tool-launch btn-tool-primary">
-            <span>Launch Event Player</span>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-          </a>
-
           <!-- Quick Event Jump Links -->
           <div class="quick-events-wrapper">
             <div class="quick-events-title">Quick Launch Event:</div>
             <div class="quick-events-list" id="quick-events-list">
-              <a href="eventPlayer.html?event=AKL_15&v=62" class="quick-event-pill">AKL #15</a>
-              <a href="eventPlayer.html?event=AKL_16&v=62" class="quick-event-pill">AKL #16</a>
-              <a href="eventPlayer.html?event=SAMPLE_EVENT&v=62" class="quick-event-pill">Sample Event</a>
-              <a href="eventPlayer.html?event=SAMPLE_TALK&v=62" class="quick-event-pill">Single Talk</a>
+              <a href="events/AKL_15/index.html" class="quick-event-pill">AKL #15</a>
+              <a href="events/AKL_16/index.html" class="quick-event-pill">AKL #16</a>
+              <a href="events/SAMPLE_EVENT/index.html" class="quick-event-pill">Sample Event</a>
+              <a href="events/SAMPLE_TALK/index.html" class="quick-event-pill">Single Talk</a>
             </div>
           </div>
         </div>
@@ -619,26 +673,28 @@
       <div class="tool-card card-importer">
         <div class="tool-card-header">
           <div class="tool-card-icon">📥</div>
-          <div class="tool-card-badge">Compiler</div>
+          <div class="tool-card-badge">Legacy Compiler</div>
         </div>
-        <h2 class="tool-card-title">Archive Importer</h2>
+        <h2 class="tool-card-title">Legacy Archive Importer</h2>
         <p class="tool-card-subtitle">
-          Import presentations from raw media directories and compile self-contained standalone HTML archives.
+          Import presentations from legacy media directories and compile self-contained standalone HTML sites.
         </p>
+
+        <div class="tool-card-btn-wrap">
+          <a href="importer.html" class="btn-tool-launch btn-tool-blue">
+            <span>Import Archive</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+        </div>
 
         <ul class="tool-feature-list">
           <li><span class="feat-icon">📂</span> Automatic media scanning &amp; slide ordering</li>
           <li><span class="feat-icon">🤖</span> Fast ML speech language detection on recordings</li>
           <li><span class="feat-icon">🔍</span> Metadata extraction (speaker, title, notes, delay)</li>
-          <li><span class="feat-icon">📦</span> Single-click export to standalone HTML package</li>
+          <li><span class="feat-icon">📦</span> Single-click export to standalone site package</li>
         </ul>
 
         <div class="tool-card-action">
-          <a href="importer.html" class="btn-tool-launch btn-tool-blue">
-            <span>Open Importer</span>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-          </a>
-
           <div class="quick-events-wrapper">
             <div class="quick-events-title">Import Source:</div>
             <div style="font-size: 12px; color: #94a3b8; line-height: 1.4;">
@@ -652,12 +708,19 @@
       <div class="tool-card card-manager">
         <div class="tool-card-header">
           <div class="tool-card-icon">🗂️</div>
-          <div class="tool-card-badge">Catalog &amp; Settings</div>
+          <div class="tool-card-badge">Site Catalog &amp; Settings</div>
         </div>
-        <h2 class="tool-card-title">Archive Manager</h2>
+        <h2 class="tool-card-title">Site Manager</h2>
         <p class="tool-card-subtitle">
-          Browse, edit metadata, configure themes, content protection, and legal pages across compiled archives.
+          Browse, edit metadata, configure themes, content protection, and legal pages across compiled sites.
         </p>
+
+        <div class="tool-card-btn-wrap">
+          <a href="manager.html" class="btn-tool-launch btn-tool-emerald">
+            <span>Manage Site</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+        </div>
 
         <ul class="tool-feature-list">
           <li><span class="feat-icon">🎨</span> Standard &amp; Retro themes with 7 color schemes</li>
@@ -667,15 +730,45 @@
         </ul>
 
         <div class="tool-card-action">
-          <a href="manager.html" class="btn-tool-launch btn-tool-emerald">
-            <span>Manage Archives</span>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-          </a>
-
           <div class="quick-events-wrapper">
             <div class="quick-events-title">Destination Folder:</div>
             <div style="font-size: 12px; color: #94a3b8; line-height: 1.4;">
-              Compiled packages in <code>archives/</code>
+              Compiled packages in <code>sites/</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Talk Editor Card -->
+      <div class="tool-card card-singletalk">
+        <div class="tool-card-header">
+          <div class="tool-card-icon">🎙️</div>
+          <div class="tool-card-badge">Single-Talk Micro-Sites</div>
+        </div>
+        <h2 class="tool-card-title">Talk Editor</h2>
+        <p class="tool-card-subtitle">
+          Manage, upload slides &amp; audio, and publish standalone single-presentation micro-sites with full legal, contact, and UX settings.
+        </p>
+
+        <div class="tool-card-btn-wrap">
+          <a href="talkEditor.html" class="btn-tool-launch btn-tool-amber">
+            <span>Open Talk Editor</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </a>
+        </div>
+
+        <ul class="tool-feature-list">
+          <li><span class="feat-icon">🎙️</span> Direct-to-player single presentation micro-sites</li>
+          <li><span class="feat-icon">⚖️</span> Legal Notice (§ 5 DDG), GDPR Privacy &amp; Multilingual Contact Form</li>
+          <li><span class="feat-icon">🎨</span> Custom Themes (Standard &amp; Retro CRT), 10 Colors &amp; Mode Switch</li>
+          <li><span class="feat-icon">🚀</span> Remote server publishing (SFTP, FTPS, FTP, Local)</li>
+        </ul>
+
+        <div class="tool-card-action">
+          <div class="quick-events-wrapper">
+            <div class="quick-events-title">Destination Folder:</div>
+            <div style="font-size: 12px; color: #94a3b8; line-height: 1.4;">
+              Compiled packages in <code>talks/</code>
             </div>
           </div>
         </div>
@@ -683,18 +776,18 @@
 
     </section>
 
-    <!-- Standalone Compiled Archives Directory Section -->
+    <!-- Standalone Compiled Sites Directory Section -->
     <section>
       <div class="hub-section-heading">
         <h2 class="hub-section-title">
-          <span>📚 Compiled Standalone Archives</span>
+          <span>📚 Compiled Standalone Sites</span>
         </h2>
         <a href="manager.html" class="hub-nav-btn" style="font-size: 12px;">Manage in Editor →</a>
       </div>
 
       <div class="archives-list-grid" id="hub-archives-grid">
         <!-- Static fallbacks (dynamically enriched via JS) -->
-        <a href="archives/pkberlin-archive/index.html" class="archive-preview-card">
+        <a href="sites/pkberlin-archive/index.html" class="archive-preview-card">
           <div>
             <div class="archive-preview-title">
               <span>PechaKucha Berlin Archive</span>
@@ -704,10 +797,10 @@
               <span>13 Events</span> • <span>73 Talks</span>
             </div>
           </div>
-          <div class="archive-preview-launch">Launch Archive ↗</div>
+          <div class="archive-preview-launch">Launch Site ↗</div>
         </a>
 
-        <a href="archives/pk-berlin-12/index.html" class="archive-preview-card">
+        <a href="sites/pk-berlin-12/index.html" class="archive-preview-card">
           <div>
             <div class="archive-preview-title">
               <span>PK Berlin #12</span>
@@ -717,10 +810,10 @@
               <span>1 Event</span> • <span>8 Talks</span>
             </div>
           </div>
-          <div class="archive-preview-launch">Launch Archive ↗</div>
+          <div class="archive-preview-launch">Launch Site ↗</div>
         </a>
 
-        <a href="archives/pkcologne-archive/index.html" class="archive-preview-card">
+        <a href="sites/pkcologne-archive/index.html" class="archive-preview-card">
           <div>
             <div class="archive-preview-title">
               <span>PechaKucha Cologne</span>
@@ -730,10 +823,10 @@
               <span>1 Event</span> • <span>9 Talks</span>
             </div>
           </div>
-          <div class="archive-preview-launch">Launch Archive ↗</div>
+          <div class="archive-preview-launch">Launch Site ↗</div>
         </a>
 
-        <a href="archives/pkberlin-partnerevents-archive/index.html" class="archive-preview-card">
+        <a href="sites/pkberlin-partnerevents-archive/index.html" class="archive-preview-card">
           <div>
             <div class="archive-preview-title">
               <span>PK Berlin Partner Events</span>
@@ -743,7 +836,7 @@
               <span>1 Event</span> • <span>4 Talks</span>
             </div>
           </div>
-          <div class="archive-preview-launch">Launch Archive ↗</div>
+          <div class="archive-preview-launch">Launch Site ↗</div>
         </a>
       </div>
     </section>
@@ -826,7 +919,7 @@
           qList.innerHTML = '';
           evList.forEach(ev => {
             const a = document.createElement('a');
-            a.href = `eventPlayer.html?event=${encodeURIComponent(ev.id)}&v=62`;
+            a.href = `events/${encodeURIComponent(ev.id)}/index.html`;
             a.className = 'quick-event-pill';
             a.textContent = ev.title;
             qList.appendChild(a);
@@ -834,19 +927,20 @@
         }
       }
 
-      // 2. Fetch standalone archives list if server is active
-      fetch('/api/list-existing-archives')
+      // 2. Fetch standalone sites list if server is active
+      fetch('/api/list-existing-sites')
         .then(res => res.ok ? res.json() : null)
         .then(arcData => {
-          if (arcData && arcData.success && Array.isArray(arcData.archives) && arcData.archives.length > 0) {
+          const list = arcData && arcData.success && (arcData.sites || arcData.archives);
+          if (Array.isArray(list) && list.length > 0) {
             const statArch = document.getElementById('hub-stat-archives');
-            if (statArch) statArch.textContent = arcData.archives.length;
+            if (statArch) statArch.textContent = list.length;
             const grid = document.getElementById('hub-archives-grid');
             if (grid) {
               grid.innerHTML = '';
-              arcData.archives.forEach(arc => {
+              list.forEach(arc => {
                 const card = document.createElement('a');
-                card.href = `archives/${arc.slug}/index.html`;
+                card.href = `sites/${arc.slug}/index.html`;
                 card.className = 'archive-preview-card';
                 card.innerHTML = `
                   <div>
@@ -858,7 +952,7 @@
                       <span>${arc.eventCount || 1} Event${(arc.eventCount === 1) ? '' : 's'}</span> • <span>${arc.talkCount || 0} Talks</span>
                     </div>
                   </div>
-                  <div class="archive-preview-launch">Launch Archive ↗</div>
+                  <div class="archive-preview-launch">Launch Site ↗</div>
                 `;
                 grid.appendChild(card);
               });

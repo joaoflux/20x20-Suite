@@ -39,6 +39,7 @@ class UIManager {
     // Global search query
     this.searchQuery = "";
     this.activePageKey = null;
+    this.isFeaturedTalkClosed = false;
 
     // Cache DOM Elements
     this.header = document.getElementById("app-header");
@@ -111,7 +112,7 @@ class UIManager {
     this.searchClearBtn = document.getElementById("search-clear-btn");
 
     // Modals
-    this.modalShortcuts = document.getElementById("modal-shortcuts");
+    this.modalShortcuts = document.getElementById("modal-shortcuts") || document.getElementById("modal-shortcuts-help");
     this.modalPageViewer = document.getElementById("modal-page-viewer");
     this.pageModalTabs = document.getElementById("page-modal-tabs");
     this.pageModalContent = document.getElementById("page-modal-content");
@@ -121,6 +122,7 @@ class UIManager {
     this.footerPagesLinks = document.getElementById("footer-pages-links");
     this.footerLinkImpressum = document.getElementById("footer-link-impressum");
     this.footerLinkPrivacy = document.getElementById("footer-link-privacy");
+    this.footerLinkContact = document.getElementById("footer-link-contact");
     this.footerBrandName = document.getElementById("footer-brand-name");
     this.footerYear = document.getElementById("footer-year");
 
@@ -132,6 +134,7 @@ class UIManager {
     if (this.navLogo) {
       this.navLogo.addEventListener("click", (e) => {
         e.preventDefault();
+        this.isFeaturedTalkClosed = false;
         this.showHome();
       });
     }
@@ -270,6 +273,14 @@ class UIManager {
       });
     }
 
+    // 4.5. Theme Mode Toggle Button
+    const btnThemeToggle = document.getElementById("btn-theme-toggle");
+    if (btnThemeToggle) {
+      btnThemeToggle.addEventListener("click", () => {
+        this.toggleThemeMode();
+      });
+    }
+
     // 5. Universal Fullscreen Buttons
     const btnGlobalFullscreen = document.getElementById("btn-global-fullscreen");
     if (btnGlobalFullscreen) {
@@ -283,6 +294,23 @@ class UIManager {
         this.toggleUniversalFullscreen();
       });
     }
+
+    // Listen to native browser fullscreen change events
+    this._nativeFullscreenActive = false;
+    const onFullscreenChange = () => {
+      const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+      if (isFull) {
+        this._nativeFullscreenActive = true;
+        this._applyAppFullscreen(true);
+      } else if (this._nativeFullscreenActive) {
+        this._nativeFullscreenActive = false;
+        this._applyAppFullscreen(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+    document.addEventListener("mozfullscreenchange", onFullscreenChange);
+    document.addEventListener("MSFullscreenChange", onFullscreenChange);
 
     // 6. Shortcuts Modal Toggle
     const btnShortcutsHelp = document.getElementById("btn-shortcuts-help");
@@ -303,13 +331,23 @@ class UIManager {
       });
     }
 
-    // 7. Footer Links & Compliance Modals
+    // 7. Compliance Links & Modals (Footer, Top-Bar, Splash)
     if (this.footerLinkImpressum) {
       this.footerLinkImpressum.addEventListener("click", () => this.openPageView("impressum"));
     }
     if (this.footerLinkPrivacy) {
       this.footerLinkPrivacy.addEventListener("click", () => this.openPageView("privacy"));
     }
+    if (this.footerLinkContact) {
+      this.footerLinkContact.addEventListener("click", () => this.openPageView("contact"));
+    }
+    document.querySelectorAll("[data-page]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const pageKey = btn.getAttribute("data-page");
+        if (pageKey) this.openPageView(pageKey);
+      });
+    });
     const btnClosePage = document.getElementById("btn-close-page");
     if (btnClosePage) {
       btnClosePage.addEventListener("click", () => this.closePageView());
@@ -330,21 +368,42 @@ class UIManager {
 
     const splashPlayBtn = document.getElementById("splash-play-btn");
     if (splashPlayBtn) {
-      splashPlayBtn.addEventListener("click", () => {
+      splashPlayBtn.addEventListener("click", (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (window.talkPlayer && window.talkPlayer.audioEngine) {
+          window.talkPlayer.audioEngine.unlockAudio();
+        }
         window.talkPlayer.togglePlay();
       });
     }
 
     const btnSkipIntro = document.getElementById("splash-skip-intro-btn");
     if (btnSkipIntro) {
-      btnSkipIntro.addEventListener("click", () => {
+      btnSkipIntro.addEventListener("click", (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (window.talkPlayer && window.talkPlayer.audioEngine) {
+          window.talkPlayer.audioEngine.unlockAudio();
+        }
         window.talkPlayer.skipIntro();
       });
     }
 
     const btnPlayPause = document.getElementById("btn-play-pause");
     if (btnPlayPause) {
-      btnPlayPause.addEventListener("click", () => {
+      btnPlayPause.addEventListener("click", (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        if (window.talkPlayer && window.talkPlayer.audioEngine) {
+          window.talkPlayer.audioEngine.unlockAudio();
+        }
         window.talkPlayer.togglePlay();
       });
     }
@@ -425,11 +484,6 @@ class UIManager {
         btnAutoplay.classList.toggle("active", window.talkPlayer.autoplayNext);
       });
     }
-
-    // 9. Hash Routing Listener
-    window.addEventListener("hashchange", () => {
-      this._handleHashRouting();
-    });
   }
 
   /**
@@ -438,10 +492,15 @@ class UIManager {
   initCatalogUI() {
     const themeStyle = window.dataStore.getTheme ? window.dataStore.getTheme() : "standard";
     const colorScheme = window.dataStore.getColorScheme();
-    const effectiveTheme = (themeStyle === "retro") ? `retro-${colorScheme}` : colorScheme;
-    document.documentElement.setAttribute("data-theme", effectiveTheme);
-    document.documentElement.setAttribute("data-theme-style", themeStyle);
-    document.documentElement.setAttribute("data-color", colorScheme);
+    const configuredMode = window.dataStore.getThemeMode ? window.dataStore.getThemeMode() : "dark";
+
+    const localUserMode = localStorage.getItem("pk_archive_theme_mode");
+    const effectiveModeSetting = localUserMode || configuredMode;
+    const resolvedMode = (effectiveModeSetting === "auto")
+      ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+      : effectiveModeSetting;
+
+    this._applyThemeState(resolvedMode, effectiveModeSetting, themeStyle, colorScheme);
 
     const siteName = window.dataStore.getSiteName();
     const brandTitleEl = document.getElementById("brand-title");
@@ -472,24 +531,17 @@ class UIManager {
     if (statTalksCount) statTalksCount.textContent = stats.talksCount;
     if (statSlidesCount) statSlidesCount.textContent = stats.slidesCount;
 
-    // Check "Events" nav item visibility: hide if 1 or 0 events exist
-    const events = window.dataStore.getEvents();
-    if (this.navItemEvents) {
-      if (events.length <= 1) {
-        this.navItemEvents.classList.add("hidden");
-      } else {
-        this.navItemEvents.classList.remove("hidden");
-      }
-    }
+    // Apply Top Navigation Links Configuration
+    this._applyNavigationConfig();
 
-    // Check "About" nav item & more link visibility: show if enabled in settings
-    const pages = window.dataStore.getPages ? window.dataStore.getPages() : {};
-    const aboutEnabled = pages.about && pages.about.enabled !== false;
-    if (this.navItemAbout) {
-      this.navItemAbout.classList.toggle("hidden", !aboutEnabled);
-    }
-    if (this.heroAboutMoreBtn) {
-      this.heroAboutMoreBtn.classList.toggle("hidden", !aboutEnabled);
+    // If single talk site, set up compliance buttons and launch player directly
+    if (window.dataStore && window.dataStore.isSingleTalk && window.dataStore.isSingleTalk()) {
+      this._updateFooterCompliance();
+      const talks = window.dataStore.getAllTalks ? window.dataStore.getAllTalks() : [];
+      if (talks && talks.length > 0) {
+        this.showPlayer(talks[0].id);
+      }
+      return;
     }
 
     // Initialize views
@@ -506,6 +558,15 @@ class UIManager {
   }
 
   onLanguageChanged(lang) {
+    const siteName = window.dataStore.getSiteName();
+    const brandTitleEl = document.getElementById("brand-title");
+    if (brandTitleEl && siteName) {
+      brandTitleEl.textContent = siteName;
+    }
+    if (siteName) {
+      document.title = `${siteName} - PechaKucha 20×20`;
+    }
+
     const archiveTitle = window.dataStore.getArchiveTitle();
     const heroTitleEl = document.getElementById("archive-hero-title");
     if (heroTitleEl && archiveTitle) {
@@ -533,6 +594,14 @@ class UIManager {
       btnShuffle.title = window.i18n.t("shuffleTooltip");
     }
 
+    if (window.dataStore && window.dataStore.isSingleTalk && window.dataStore.isSingleTalk()) {
+      this._updateFooterCompliance();
+      if (this.isPageViewerOpen() && this.activePageKey) {
+        this.openPageView(this.activePageKey);
+      }
+      return;
+    }
+
     this._populateExploreFilterDropdowns();
     this.renderHomeView();
     this.renderAllTalks();
@@ -540,9 +609,49 @@ class UIManager {
     this.renderExploreResults();
     this.renderAboutView();
     this._updateFooterCompliance();
+    this._applyNavigationConfig();
 
     if (this.isPageViewerOpen() && this.activePageKey) {
       this.openPageView(this.activePageKey);
+    }
+  }
+
+  _applyNavigationConfig() {
+    const navConfig = window.dataStore && window.dataStore.getNavigationConfig
+      ? window.dataStore.getNavigationConfig()
+      : { talks: true, events: true, explore: true };
+
+    const events = window.dataStore ? window.dataStore.getEvents() : [];
+
+    if (this.navItemTalks) {
+      this.navItemTalks.classList.toggle("hidden", navConfig.talks === false);
+    }
+    if (this.navItemEvents) {
+      // Hide if navigation configured false OR if archive has <= 1 event
+      const showEvents = (navConfig.events !== false) && (events.length > 1);
+      this.navItemEvents.classList.toggle("hidden", !showEvents);
+    }
+    if (this.navItemExplore) {
+      this.navItemExplore.classList.toggle("hidden", navConfig.explore === false);
+    }
+
+    // Check "About" nav item & more link visibility: show if enabled in settings
+    const pages = window.dataStore && window.dataStore.getPages ? window.dataStore.getPages() : {};
+    const aboutEnabled = pages.about && pages.about.enabled !== false;
+    if (this.navItemAbout) {
+      this.navItemAbout.classList.toggle("hidden", !aboutEnabled);
+    }
+    if (this.heroAboutMoreBtn) {
+      this.heroAboutMoreBtn.classList.toggle("hidden", !aboutEnabled);
+    }
+
+    // Hide the navigation pill bar if all navigation links are disabled
+    if (this.headerNav) {
+      const showTalks = navConfig.talks !== false;
+      const showEvents = (navConfig.events !== false) && (events.length > 1);
+      const showExplore = navConfig.explore !== false;
+      const hasAnyNav = showTalks || showEvents || showExplore || aboutEnabled;
+      this.headerNav.classList.toggle("hidden", !hasAnyNav);
     }
   }
 
@@ -574,6 +683,7 @@ class UIManager {
   }
 
   _handleHashRouting() {
+    if (this._ignoreHashChange) return;
     const hash = window.location.hash || "";
     if (hash.startsWith("#/talk/")) {
       const talkId = hash.replace("#/talk/", "").trim();
@@ -587,6 +697,13 @@ class UIManager {
     } else if (hash === "#/about") {
       this.showAbout(false);
     } else {
+      if (window.dataStore && window.dataStore.isSingleTalk && window.dataStore.isSingleTalk()) {
+        const talks = window.dataStore.getAllTalks ? window.dataStore.getAllTalks() : [];
+        if (talks && talks.length > 0) {
+          this.showPlayer(talks[0].id);
+          return;
+        }
+      }
       this.showHome(false);
     }
   }
@@ -600,6 +717,16 @@ class UIManager {
   }
 
   _switchAppView(targetSection) {
+    document.body.classList.remove("player-open");
+    document.documentElement.classList.remove("player-open");
+
+    // If navigating back to catalog from player, clean up fallback app fullscreen
+    if (this.currentView === "player" || targetSection !== this.viewPlayer) {
+      if (document.body.classList.contains("is-fullscreen") && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        this._applyAppFullscreen(false);
+      }
+    }
+
     document.querySelectorAll(".app-view").forEach(sec => {
       sec.classList.add("hidden");
       sec.classList.remove("active");
@@ -625,7 +752,13 @@ class UIManager {
     this._setActiveNav("home");
     this._switchAppView(this.viewHome);
     this.renderHomeView();
-    this.collapseAbout(false);
+
+    const startConfig = window.dataStore ? window.dataStore.getStartPageConfig() : null;
+    if (startConfig && !startConfig.showFeatured && !startConfig.showTalks) {
+      this.expandAboutDrawer(false);
+    } else {
+      this.collapseAbout(false);
+    }
 
     if (updateHash) window.location.hash = "#/";
   }
@@ -769,6 +902,8 @@ class UIManager {
     if (!talk) return;
 
     this.currentView = "player";
+    document.body.classList.add("player-open");
+    document.documentElement.classList.add("player-open");
     document.querySelectorAll(".app-view").forEach(sec => {
       sec.classList.add("hidden");
       sec.classList.remove("active");
@@ -785,8 +920,15 @@ class UIManager {
       this.appFooter.classList.add("hidden");
     }
 
-    window.talkPlayer.loadTalk(talk);
-    window.location.hash = `#/talk/${talkId}`;
+    if (!window.talkPlayer.currentTalk || window.talkPlayer.currentTalk.id !== talk.id) {
+      window.talkPlayer.loadTalk(talk);
+    }
+
+    if (window.location.hash !== `#/talk/${talkId}`) {
+      this._ignoreHashChange = true;
+      window.location.hash = `#/talk/${talkId}`;
+      setTimeout(() => { this._ignoreHashChange = false; }, 60);
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -840,6 +982,22 @@ class UIManager {
     return pages;
   }
 
+  _scrollToTopAfterPagination(containerEl) {
+    const doScroll = () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (document.documentElement) {
+        document.documentElement.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      if (document.body) {
+        document.body.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    doScroll();
+    requestAnimationFrame(doScroll);
+    setTimeout(doScroll, 50);
+  }
+
   /**
    * Universal Pagination Controls Renderer.
    * Handles button generation, ellipsis dots, and page-size toggling.
@@ -888,7 +1046,7 @@ class UIManager {
         prevBtn.addEventListener("click", () => {
           if (currentPage > 1) {
             onPageChange(currentPage - 1);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            this._scrollToTopAfterPagination(containerEl);
           }
         });
         pagesEl.appendChild(prevBtn);
@@ -911,7 +1069,7 @@ class UIManager {
           pageBtn.textContent = p;
           pageBtn.addEventListener("click", () => {
             onPageChange(p);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            this._scrollToTopAfterPagination(containerEl);
           });
           pagesEl.appendChild(pageBtn);
         }
@@ -925,7 +1083,7 @@ class UIManager {
         nextBtn.addEventListener("click", () => {
           if (currentPage < totalPages) {
             onPageChange(currentPage + 1);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            this._scrollToTopAfterPagination(containerEl);
           }
         });
         pagesEl.appendChild(nextBtn);
@@ -943,26 +1101,173 @@ class UIManager {
           e.preventDefault();
           const newSize = (sizeVal === "all") ? "all" : parseInt(sizeVal, 10);
           onSizeChange(newSize);
+          this._scrollToTopAfterPagination(containerEl);
         };
       });
     }
+  }
+
+  isFeaturedTalkVisible() {
+    const startConfig = window.dataStore ? window.dataStore.getStartPageConfig() : null;
+    const featuredTalk = window.dataStore ? window.dataStore.getFeaturedTalk() : null;
+    if (!startConfig || !startConfig.showFeatured || !featuredTalk) return false;
+    if (this.isFeaturedTalkClosed) return false;
+    if (this.homeCurrentPage && this.homeCurrentPage > 1) return false;
+    return true;
   }
 
   // ==========================================
   // VIEW 1: START PAGE / HOME
   // ==========================================
 
+  _getMultilingualText(textVal) {
+    if (!textVal) return "";
+    if (typeof textVal === "string") return textVal.trim();
+    if (typeof textVal !== "object") return "";
+
+    const currentLang = window.i18n ? (window.i18n.getCurrentLanguage ? window.i18n.getCurrentLanguage() : (window.i18n.getLanguage ? window.i18n.getLanguage() : (window.i18n.currentLang || "en"))) : "en";
+    const defaultLang = window.dataStore && window.dataStore.getDefaultLanguage ? window.dataStore.getDefaultLanguage() : "en";
+
+    if (textVal[currentLang] && typeof textVal[currentLang] === "string" && textVal[currentLang].trim()) {
+      return textVal[currentLang].trim();
+    }
+    if (textVal[defaultLang] && typeof textVal[defaultLang] === "string" && textVal[defaultLang].trim()) {
+      return textVal[defaultLang].trim();
+    }
+    if (textVal["en"] && typeof textVal["en"] === "string" && textVal["en"].trim()) {
+      return textVal["en"].trim();
+    }
+    if (textVal["de"] && typeof textVal["de"] === "string" && textVal["de"].trim()) {
+      return textVal["de"].trim();
+    }
+    const firstNonEmpty = Object.values(textVal).find(v => typeof v === "string" && v.trim());
+    return firstNonEmpty ? firstNonEmpty.trim() : "";
+  }
+
+  renderFeaturedTalk() {
+    const section = document.getElementById("featured-talk-section");
+    if (!section) return;
+
+    if (!this.isFeaturedTalkVisible()) {
+      section.classList.add("hidden");
+      section.innerHTML = "";
+      return;
+    }
+
+    const startConfig = window.dataStore ? window.dataStore.getStartPageConfig() : null;
+    const featuredTalk = window.dataStore ? window.dataStore.getFeaturedTalk() : null;
+    if (!featuredTalk) {
+      section.classList.add("hidden");
+      section.innerHTML = "";
+      return;
+    }
+
+    section.classList.remove("hidden");
+    const event = window.dataStore.getEventById(featuredTalk.eventId) || {};
+    const thumbUrl = featuredTalk.thumbnail || (featuredTalk.slides && featuredTalk.slides.length > 0 ? featuredTalk.slides[0] : 'assets/placeholder-talk.jpg');
+    const speaker = this._escapeHtml(featuredTalk.speaker || 'Featured Speaker');
+    const title = this._escapeHtml(featuredTalk.title || 'Spotlight Presentation');
+    const eventTitle = this._escapeHtml(featuredTalk.eventTitle || event.title || event.id || '');
+    const date = this._escapeHtml(featuredTalk.date || event.date || '');
+    const slideCount = featuredTalk.slideCount || (featuredTalk.slides ? featuredTalk.slides.length : 20);
+    const featuredTitle = startConfig ? this._getMultilingualText(startConfig.featuredTitle) : '';
+    const tagline = startConfig ? this._getMultilingualText(startConfig.featuredText) : '';
+
+    section.innerHTML = `
+      <div class="featured-talk-card" role="region" aria-label="Featured Talk">
+        <button type="button" class="featured-close-btn" aria-label="Close Featured Talk" title="Close">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+        ${featuredTitle ? `<h2 class="featured-box-title">${this._escapeHtml(featuredTitle)}</h2>` : ''}
+        ${tagline ? `<div class="featured-tagline">${this._escapeHtml(tagline)}</div>` : ''}
+        <div class="featured-talk-body">
+          <div class="featured-thumb-col">
+            <div class="featured-thumb-wrap" role="button" tabindex="0" title="Play Talk: ${speaker} - ${title}">
+              <img src="${thumbUrl}" alt="${speaker}" class="featured-thumb-img" loading="lazy">
+              <div class="card-play-overlay">
+                <div class="play-circle">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="featured-info-col">
+            <div class="featured-meta-row">
+              <span class="featured-event-tag">${eventTitle}</span>
+              ${date ? `<span class="featured-date-tag">${date}</span>` : ''}
+              <span class="featured-slides-tag">${slideCount} slides &bull; 6:40</span>
+            </div>
+            <h2 class="featured-speaker-name" role="button" tabindex="0" title="Play Talk: ${speaker} - ${title}">${speaker}</h2>
+            <h3 class="featured-talk-title" role="button" tabindex="0" title="Play Talk: ${speaker} - ${title}">${title}</h3>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const onPlay = (e) => {
+      e.preventDefault();
+      this.showPlayer(featuredTalk.id);
+    };
+
+    const closeBtn = section.querySelector(".featured-close-btn");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.isFeaturedTalkClosed = true;
+        this.renderHomeView();
+      });
+    }
+
+    const thumbWrap = section.querySelector(".featured-thumb-wrap");
+    const speakerEl = section.querySelector(".featured-speaker-name");
+    const titleEl = section.querySelector(".featured-talk-title");
+
+    if (thumbWrap) {
+      thumbWrap.addEventListener("click", onPlay);
+      thumbWrap.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") onPlay(e); });
+    }
+    if (speakerEl) {
+      speakerEl.addEventListener("click", onPlay);
+      speakerEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") onPlay(e); });
+    }
+    if (titleEl) {
+      titleEl.addEventListener("click", onPlay);
+      titleEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") onPlay(e); });
+    }
+  }
+
   renderHomeView() {
+    this.renderFeaturedTalk();
+
     if (!this.homeContent) return;
     this.homeContent.innerHTML = "";
 
-    const startOrder = this.homeDisplayMode || window.dataStore.getStartPageOrder();
+    const startConfig = window.dataStore ? window.dataStore.getStartPageConfig() : { order: 'chronological', showFeatured: false, showTalks: true, talksMode: 'all' };
     const isPaginationOn = window.dataStore.isPaginationEnabled ? window.dataStore.isPaginationEnabled() : true;
+
+    // Check if talks are disabled on the start page
+    if (!startConfig.showTalks) {
+      if (this.homePagination) this.homePagination.classList.add("hidden");
+      // If both featured and talks are turned off, auto-expand About drawer
+      if (!startConfig.showFeatured) {
+        this.expandAboutDrawer(false);
+      }
+      return;
+    }
+
+    const startOrder = this.homeDisplayMode || startConfig.order || 'chronological';
 
     if (startOrder === "random") {
       // Randomized Order: Flat list of talks shuffled on load
+      let baseTalks = window.dataStore.getStartPageTalks ? window.dataStore.getStartPageTalks() : window.dataStore.getAllTalks();
+
       if (!this._cachedRandomTalks) {
-        const talks = [...window.dataStore.getAllTalks()];
+        const talks = [...baseTalks];
         for (let i = talks.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [talks[i], talks[j]] = [talks[j], talks[i]];
@@ -970,11 +1275,18 @@ class UIManager {
         this._cachedRandomTalks = talks;
       }
 
-      const allTalks = this._cachedRandomTalks;
+      const featuredTalk = window.dataStore ? window.dataStore.getFeaturedTalk() : null;
+      let allTalks = this._cachedRandomTalks;
+      if (this.isFeaturedTalkVisible() && featuredTalk) {
+        allTalks = allTalks.filter(t => t.id !== featuredTalk.id);
+      }
+
       const totalCount = allTalks.length;
 
       if (totalCount === 0) {
-        this.homeContent.innerHTML = '<p class="text-secondary" style="padding: 24px;">No talks available.</p>';
+        if (!this.isFeaturedTalkVisible()) {
+          this.homeContent.innerHTML = '<p class="text-secondary" style="padding: 24px;">No talks available.</p>';
+        }
         if (this.homePagination) this.homePagination.classList.add("hidden");
         return;
       }
@@ -1017,13 +1329,37 @@ class UIManager {
           this.renderHomeView();
         }
       });
-    } else {
-      // Chronological Order: Event-clustered list
-      const events = window.dataStore.getEvents().filter(e => (e.talks || []).length > 0);
+    } else if (startConfig.clusterByEvent !== false) {
+      // Chronological Order: Clustered by Event (Sorted Newest Event Date First)
+      let events = window.dataStore.getEventsSorted ? window.dataStore.getEventsSorted('newest') : window.dataStore.getEvents();
+      const featuredTalk = window.dataStore ? window.dataStore.getFeaturedTalk() : null;
+      const hideFeaturedFromList = this.isFeaturedTalkVisible() && !!featuredTalk;
+
+      if (startConfig.talksMode === 'selected') {
+        // Filter each event's talks to only selected talks
+        events = events.map(ev => {
+          let selectedTalks = (ev.talks || []).filter(t => t.selectedForStartPage === true || t.startPageSelected === true);
+          if (hideFeaturedFromList) {
+            selectedTalks = selectedTalks.filter(t => t.id !== featuredTalk.id);
+          }
+          return { ...ev, talks: selectedTalks };
+        }).filter(ev => ev.talks.length > 0);
+      } else {
+        events = events.map(ev => {
+          let eventTalks = ev.talks || [];
+          if (hideFeaturedFromList) {
+            eventTalks = eventTalks.filter(t => t.id !== featuredTalk.id);
+          }
+          return { ...ev, talks: eventTalks };
+        }).filter(e => (e.talks || []).length > 0);
+      }
+
       const totalTalksCount = events.reduce((sum, e) => sum + (e.talks || []).length, 0);
 
-      if (events.length === 0) {
-        this.homeContent.innerHTML = '<p class="text-secondary" style="padding: 24px;">No events available.</p>';
+      if (totalTalksCount === 0) {
+        if (!this.isFeaturedTalkVisible()) {
+          this.homeContent.innerHTML = '<p class="text-secondary" style="padding: 24px;">No events available.</p>';
+        }
         if (this.homePagination) this.homePagination.classList.add("hidden");
         return;
       }
@@ -1096,6 +1432,62 @@ class UIManager {
         currentPage: this.homeCurrentPage,
         totalPages: totalPages,
         totalItems: totalTalksCount,
+        startIndex: startIndex,
+        endIndex: endIndex,
+        currentSize: this.homePageSize,
+        onPageChange: (newPage) => {
+          this.homeCurrentPage = newPage;
+          this.renderHomeView();
+        },
+        onSizeChange: (newSize) => {
+          this.homePageSize = newSize;
+          this.homeCurrentPage = 1;
+          this.renderHomeView();
+        }
+      });
+    } else {
+      // Chronological Order: Continuous Flat Grid (Sorted Newest First without event clustering)
+      let allTalks = window.dataStore.getStartPageTalksSorted ? window.dataStore.getStartPageTalksSorted('newest') : (window.dataStore.getAllTalksSorted ? window.dataStore.getAllTalksSorted('newest') : window.dataStore.getAllTalks());
+      const featuredTalk = window.dataStore ? window.dataStore.getFeaturedTalk() : null;
+      if (this.isFeaturedTalkVisible() && featuredTalk) {
+        allTalks = allTalks.filter(t => t.id !== featuredTalk.id);
+      }
+
+      const totalCount = allTalks.length;
+
+      if (totalCount === 0) {
+        if (!this.isFeaturedTalkVisible()) {
+          this.homeContent.innerHTML = '<p class="text-secondary" style="padding: 24px;">No talks available.</p>';
+        }
+        if (this.homePagination) this.homePagination.classList.add("hidden");
+        return;
+      }
+
+      const pageSize = (!isPaginationOn || this.homePageSize === "all") ? totalCount : this.homePageSize;
+      const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+
+      if (this.homeCurrentPage > totalPages) this.homeCurrentPage = totalPages;
+
+      const startIndex = (this.homeCurrentPage - 1) * pageSize;
+      const endIndex = Math.min(startIndex + pageSize, totalCount);
+      const pagedTalks = allTalks.slice(startIndex, endIndex);
+
+      const grid = document.createElement("div");
+      grid.className = "talk-grid";
+      pagedTalks.forEach(talk => {
+        grid.appendChild(this._createTalkCard(talk));
+      });
+      this.homeContent.appendChild(grid);
+
+      // Render Pagination
+      this.renderPaginationDock({
+        containerEl: this.homePagination,
+        infoEl: this.homePaginationInfo,
+        pagesEl: this.homePaginationPages,
+        sizeSelectorEl: this.homePageSizeSelector,
+        currentPage: this.homeCurrentPage,
+        totalPages: totalPages,
+        totalItems: totalCount,
         startIndex: startIndex,
         endIndex: endIndex,
         currentSize: this.homePageSize,
@@ -1186,7 +1578,8 @@ class UIManager {
     this._renderEventFilterPills();
 
     const isPaginationOn = window.dataStore.isPaginationEnabled ? window.dataStore.isPaginationEnabled() : true;
-    let events = window.dataStore.getEvents().filter(e => (e.talks || []).length > 0);
+    const allEvents = window.dataStore.getEventsSorted ? window.dataStore.getEventsSorted('newest') : window.dataStore.getEvents();
+    let events = allEvents.filter(e => (e.talks || []).length > 0);
 
     if (this.activeEventFilter !== "ALL") {
       events = events.filter(e => e.id === this.activeEventFilter);
@@ -1284,7 +1677,8 @@ class UIManager {
   }
 
   navigateEventStep(direction) {
-    const events = window.dataStore.getEvents().filter(e => (e.talks || []).length > 0);
+    const allEvents = window.dataStore.getEventsSorted ? window.dataStore.getEventsSorted('newest') : window.dataStore.getEvents();
+    const events = allEvents.filter(e => (e.talks || []).length > 0);
     if (events.length === 0) return;
 
     if (this.activeEventFilter === "ALL") {
@@ -1353,7 +1747,8 @@ class UIManager {
     if (!this.eventFilters) return;
     this.eventFilters.innerHTML = "";
 
-    const events = window.dataStore.getEvents().filter(e => (e.talks || []).length > 0);
+    const allEvents = window.dataStore.getEventsSorted ? window.dataStore.getEventsSorted('newest') : window.dataStore.getEvents();
+    const events = allEvents.filter(e => (e.talks || []).length > 0);
     const allTalks = window.dataStore.getAllTalks();
     const allLabel = window.i18n ? window.i18n.t("allEvents") : "All Events";
 
@@ -1390,7 +1785,7 @@ class UIManager {
   // ==========================================
 
   _populateExploreFilterDropdowns() {
-    const events = window.dataStore.getEvents();
+    const events = window.dataStore.getEventsSorted ? window.dataStore.getEventsSorted('newest') : window.dataStore.getEvents();
     const years = window.dataStore.getUniqueYears();
     const locations = window.dataStore.getUniqueLocations();
     const languages = window.dataStore.getUniqueLanguages();
@@ -1705,6 +2100,9 @@ class UIManager {
   // ==========================================
 
   toggleShortcutsModal(show) {
+    if (!this.modalShortcuts) {
+      this.modalShortcuts = document.getElementById("modal-shortcuts") || document.getElementById("modal-shortcuts-help");
+    }
     if (this.modalShortcuts) {
       if (typeof show === "boolean") {
         this.modalShortcuts.classList.toggle("hidden", !show);
@@ -1715,32 +2113,158 @@ class UIManager {
   }
 
   isShortcutsModalOpen() {
-    return this.modalShortcuts && !this.modalShortcuts.classList.contains("hidden");
+    const modal = this.modalShortcuts || document.getElementById("modal-shortcuts") || document.getElementById("modal-shortcuts-help");
+    return modal && !modal.classList.contains("hidden");
   }
 
   toggleUniversalFullscreen() {
-    if (!document.fullscreenElement && !document.webkitFullscreenElement && !document.mozFullScreenElement && !document.msFullscreenElement) {
-      const docEl = document.documentElement;
-      if (docEl.requestFullscreen) {
-        docEl.requestFullscreen();
-      } else if (docEl.webkitRequestFullscreen) {
-        docEl.webkitRequestFullscreen();
-      } else if (docEl.mozRequestFullScreen) {
-        docEl.mozRequestFullScreen();
-      } else if (docEl.msRequestFullscreen) {
-        docEl.msRequestFullscreen();
+    const docEl = document.documentElement;
+    const isW3CFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+    const isAppFullscreen = document.body.classList.contains("is-fullscreen");
+
+    if (!isW3CFullscreen && !isAppFullscreen) {
+      // 1. Try standard W3C Fullscreen (Desktop & Android Chrome)
+      let requestPromise = null;
+      try {
+        if (docEl.requestFullscreen) {
+          requestPromise = docEl.requestFullscreen({ navigationUI: "hide" });
+        } else if (docEl.webkitRequestFullscreen) {
+          // WebKit requires NO arguments (passing options throws TypeError in Safari)
+          requestPromise = docEl.webkitRequestFullscreen();
+        } else if (docEl.mozRequestFullScreen) {
+          requestPromise = docEl.mozRequestFullScreen();
+        } else if (docEl.msRequestFullscreen) {
+          requestPromise = docEl.msRequestFullscreen();
+        }
+      } catch (err) {
+        // Fallback gracefully on mobile browsers like iOS iPhone Safari/Chrome
       }
+
+      if (requestPromise && typeof requestPromise.catch === "function") {
+        requestPromise.catch(() => {
+          // Native fullscreen rejected or unsupported (e.g. iPhone Safari) - fallback to App Fullscreen
+          this._applyAppFullscreen(true);
+        });
+      }
+
+      // Always apply App Fullscreen CSS class & collapse mobile address bar
+      this._applyAppFullscreen(true);
     } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
-      } else if (document.webkitExitFullscreen) {
-        document.webkitExitFullscreen();
-      } else if (document.mozCancelFullScreen) {
-        document.mozCancelFullScreen();
-      } else if (document.msExitFullscreen) {
-        document.msExitFullscreen();
-      }
+      // Exit fullscreen
+      try {
+        if (document.exitFullscreen) {
+          const p = document.exitFullscreen();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
+      } catch (err) {}
+      this._applyAppFullscreen(false);
     }
+  }
+
+  _applyAppFullscreen(enable) {
+    document.body.classList.toggle("is-fullscreen", enable);
+    document.documentElement.classList.toggle("is-fullscreen", enable);
+
+    // Update Fullscreen icon state (Maximize vs Minimize icon)
+    this._updateFullscreenIcons(enable);
+
+    // On mobile, trigger scroll to collapse address bar
+    if (enable) {
+      try {
+        window.scrollTo(0, 0);
+        setTimeout(() => window.scrollTo(0, 1), 60);
+      } catch (e) {}
+    }
+
+    // Trigger player stage resize so slide fills screen cleanly
+    if (window.talkPlayer && window.talkPlayer.currentTalk) {
+      setTimeout(() => {
+        window.talkPlayer._setSlide(window.talkPlayer.currentSlideIndex);
+      }, 100);
+    }
+  }
+
+  _updateFullscreenIcons(isFullscreen) {
+    const maximizeSvg = `<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>`;
+    const minimizeSvg = `<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path></svg>`;
+
+    const globalBtn = document.getElementById("btn-global-fullscreen");
+    if (globalBtn) {
+      globalBtn.innerHTML = isFullscreen ? minimizeSvg : maximizeSvg;
+      globalBtn.title = isFullscreen ? "Exit Fullscreen" : "Toggle Fullscreen (F)";
+    }
+
+    const playerBtn = document.getElementById("player-btn-fullscreen");
+    if (playerBtn) {
+      playerBtn.innerHTML = isFullscreen ? minimizeSvg : maximizeSvg;
+      playerBtn.title = isFullscreen ? "Exit Fullscreen" : "Toggle Fullscreen (F)";
+    }
+  }
+
+  // ==========================================
+  // THEME MODE TOGGLE METHODS
+  // ==========================================
+
+  _applyThemeState(resolvedMode, effectiveModeSetting, themeStyle, colorScheme) {
+    const isLight = (resolvedMode === "light");
+    const style = themeStyle || (window.dataStore && window.dataStore.getTheme ? window.dataStore.getTheme() : (document.documentElement.getAttribute("data-theme-style") || "standard"));
+    const scheme = colorScheme || (window.dataStore && window.dataStore.getColorScheme ? window.dataStore.getColorScheme() : (document.documentElement.getAttribute("data-color") || "red"));
+    const effectiveTheme = (style === "retro") ? `retro-${scheme}` : scheme;
+    const modeSetting = effectiveModeSetting || resolvedMode;
+
+    // Synchronize documentElement (<html>)
+    if (document.documentElement) {
+      document.documentElement.setAttribute("data-theme", effectiveTheme);
+      document.documentElement.setAttribute("data-theme-style", style);
+      document.documentElement.setAttribute("data-color", scheme);
+      document.documentElement.setAttribute("data-mode", resolvedMode);
+      document.documentElement.setAttribute("data-theme-mode", modeSetting);
+      document.documentElement.classList.toggle("theme-light", isLight);
+      document.documentElement.classList.toggle("theme-dark", !isLight);
+    }
+
+    // Synchronize document.body
+    if (document.body) {
+      document.body.setAttribute("data-theme", effectiveTheme);
+      document.body.setAttribute("data-theme-style", style);
+      document.body.setAttribute("data-color", scheme);
+      document.body.setAttribute("data-mode", resolvedMode);
+      document.body.setAttribute("data-theme-mode", modeSetting);
+      document.body.classList.toggle("theme-light", isLight);
+      document.body.classList.toggle("theme-dark", !isLight);
+    }
+
+    this._updateThemeToggleIcon();
+  }
+
+  toggleThemeMode() {
+    const curMode = document.documentElement.getAttribute("data-mode") || "dark";
+    const newMode = (curMode === "dark") ? "light" : "dark";
+    const themeStyle = (window.dataStore && window.dataStore.getTheme) ? window.dataStore.getTheme() : (document.documentElement.getAttribute("data-theme-style") || "standard");
+    const colorScheme = (window.dataStore && window.dataStore.getColorScheme) ? window.dataStore.getColorScheme() : (document.documentElement.getAttribute("data-color") || "red");
+
+    this._applyThemeState(newMode, newMode, themeStyle, colorScheme);
+
+    try {
+      localStorage.setItem("pk_archive_theme_mode", newMode);
+    } catch (e) {}
+  }
+
+  _updateThemeToggleIcon() {
+    const btn = document.getElementById("btn-theme-toggle");
+    if (!btn) return;
+    const curMode = document.documentElement.getAttribute("data-mode") || "dark";
+    const iconSpan = btn.querySelector(".theme-mode-icon");
+    if (iconSpan) {
+      iconSpan.textContent = (curMode === "dark") ? "☀️" : "🌙";
+    }
+    btn.setAttribute("title", (curMode === "dark") ? "Switch to Light Mode" : "Switch to Dark Mode");
   }
 
   // ==========================================
@@ -1757,12 +2281,29 @@ class UIManager {
     }
 
     const pages = window.dataStore.getPages ? window.dataStore.getPages() : {};
+    const impEnabled = !!(pages.impressum && pages.impressum.enabled !== false);
+    const privEnabled = !!(pages.privacy && pages.privacy.enabled !== false);
+    const contactEnabled = !!(pages.contact && pages.contact.enabled !== false);
+
     if (this.footerLinkImpressum) {
-      this.footerLinkImpressum.style.display = (pages.impressum && pages.impressum.enabled !== false) ? "" : "none";
+      this.footerLinkImpressum.style.display = impEnabled ? "" : "none";
     }
     if (this.footerLinkPrivacy) {
-      this.footerLinkPrivacy.style.display = (pages.privacy && pages.privacy.enabled !== false) ? "" : "none";
+      this.footerLinkPrivacy.style.display = privEnabled ? "" : "none";
     }
+    if (this.footerLinkContact) {
+      this.footerLinkContact.style.display = contactEnabled ? "" : "none";
+    }
+
+    document.querySelectorAll("[data-page='impressum']").forEach(el => {
+      el.classList.toggle("hidden", !impEnabled);
+    });
+    document.querySelectorAll("[data-page='privacy']").forEach(el => {
+      el.classList.toggle("hidden", !privEnabled);
+    });
+    document.querySelectorAll("[data-page='contact']").forEach(el => {
+      el.classList.toggle("hidden", !contactEnabled);
+    });
   }
 
   openPageView(pageKey) {
@@ -1775,17 +2316,19 @@ class UIManager {
     this.activePageKey = pageKey;
     modalEl.classList.remove("hidden");
 
-    // 1. Render tab buttons in header for enabled compliance pages (Impressum, Datenschutz)
+    // 1. Render tab buttons in header for enabled compliance pages (Impressum, Datenschutz, Kontakt)
     const tabsContainer = this.pageModalTabs || document.getElementById("page-modal-tabs");
     if (tabsContainer) {
       tabsContainer.innerHTML = "";
       const complianceKeys = [];
       if (pages.impressum && pages.impressum.enabled !== false) complianceKeys.push("impressum");
       if (pages.privacy && pages.privacy.enabled !== false) complianceKeys.push("privacy");
+      if (pages.contact && pages.contact.enabled !== false) complianceKeys.push("contact");
 
       const labels = {
         impressum: window.i18n ? window.i18n.t("legalNotice") : "Legal Notice",
-        privacy: window.i18n ? window.i18n.t("privacyPolicy") : "Privacy Policy"
+        privacy: window.i18n ? window.i18n.t("privacyPolicy") : "Privacy Policy",
+        contact: window.i18n ? window.i18n.t("contact") : "Contact"
       };
 
       complianceKeys.forEach(k => {
@@ -1800,10 +2343,19 @@ class UIManager {
       });
     }
 
-    // 2. Resolve content for active language
+    const contentEl = this.pageModalContent || document.getElementById("page-modal-content");
+    if (!contentEl) return;
+
     const currentLang = window.i18n ? (window.i18n.getCurrentLanguage ? window.i18n.getCurrentLanguage() : (window.i18n.getLanguage ? window.i18n.getLanguage() : (window.i18n.currentLang || "en"))) : "en";
     const defaultLang = window.dataStore.getDefaultLanguage ? window.dataStore.getDefaultLanguage() : "en";
 
+    // If contact page, render interactive contact form
+    if (pageKey === "contact") {
+      this._renderContactPageView(pageConfig, currentLang, defaultLang, contentEl);
+      return;
+    }
+
+    // 2. Resolve markdown content for active language
     let markdownContent = "";
     if (pageConfig.customText) {
       const ct = pageConfig.customText;
@@ -1825,9 +2377,316 @@ class UIManager {
       markdownContent = this._getDefaultPageContent(pageKey, currentLang, pageConfig);
     }
 
-    const contentEl = this.pageModalContent || document.getElementById("page-modal-content");
-    if (contentEl) {
-      contentEl.innerHTML = this._renderMarkdown(markdownContent);
+    contentEl.innerHTML = this._renderMarkdown(markdownContent);
+  }
+
+  _resolveContactText(i18nObj, key, lang, defaultLang, fallbackText) {
+    if (i18nObj && i18nObj[key]) {
+      const val = i18nObj[key];
+      if (typeof val === "object" && val !== null) {
+        if (val[lang] && typeof val[lang] === "string" && val[lang].trim()) return val[lang].trim();
+        if (val[defaultLang] && typeof val[defaultLang] === "string" && val[defaultLang].trim()) return val[defaultLang].trim();
+        if (val["en"] && typeof val["en"] === "string" && val["en"].trim()) return val["en"].trim();
+        if (val["de"] && typeof val["de"] === "string" && val["de"].trim()) return val["de"].trim();
+        const anyVal = Object.values(val).find(v => typeof v === "string" && v.trim());
+        if (anyVal) return anyVal.trim();
+      } else if (typeof val === "string" && val.trim()) {
+        return val.trim();
+      }
+    }
+    return fallbackText;
+  }
+
+  _resolveContactTopics(fieldsCfg, i18nObj, lang, defaultLang) {
+    const topicCfg = (fieldsCfg && fieldsCfg.topic) ? fieldsCfg.topic : {};
+    const optionsMap = topicCfg.options || (i18nObj && i18nObj.topics) || {};
+    let list = optionsMap[lang] || optionsMap[defaultLang] || optionsMap["en"] || optionsMap["de"];
+    if (Array.isArray(list) && list.length > 0) {
+      return list;
+    }
+    const defaultTopics = {
+      de: ["Allgemeine Anfrage", "Vortrag halten / Sprecher", "Mithilfe / Organisation", "Partnerschaft & Sponsoring", "Sonstiges"],
+      en: ["General Inquiry", "Speaking / Presenting", "Volunteering", "Partnership & Sponsoring", "Other"],
+      fr: ["Demande générale", "Présentation / Intervenant", "Bénévolat", "Partenariat & Sponsoring", "Autre"],
+      es: ["Consulta general", "Ser ponente / Presentación", "Voluntariado", "Patrocinio y colaboración", "Otro"]
+    };
+    return defaultTopics[lang] || defaultTopics[defaultLang] || defaultTopics["en"] || [];
+  }
+
+  _renderContactPageView(pageConfig, currentLang, defaultLang, contentEl) {
+    const i18nData = pageConfig.i18n || {};
+    const fields = pageConfig.fields || {
+      name: { enabled: true, required: true },
+      email: { enabled: true, required: true },
+      phone: { enabled: true, required: false },
+      topic: { enabled: true, required: true },
+      subject: { enabled: true, required: true },
+      message: { enabled: true, required: true }
+    };
+
+    const title = this._resolveContactText(i18nData, "title", currentLang, defaultLang, window.i18n ? window.i18n.t("contactUs") : "Contact Us");
+    const desc = this._resolveContactText(i18nData, "description", currentLang, defaultLang, "");
+    const submitLabel = this._resolveContactText(i18nData, "submitButton", currentLang, defaultLang, window.i18n ? window.i18n.t("contactSend") : "Send Message");
+    const topics = this._resolveContactTopics(fields, i18nData, currentLang, defaultLang);
+
+    let fieldsHtml = "";
+    const reqStar = `<span class="contact-required-indicator" title="${window.i18n ? window.i18n.t("contactRequired") : "Required"}">*</span>`;
+
+    // 1. Name & Email Row
+    const isNameEnabled = fields.name && fields.name.enabled !== false;
+    const isEmailEnabled = fields.email && fields.email.enabled !== false;
+    if (isNameEnabled || isEmailEnabled) {
+      fieldsHtml += `<div class="contact-form-row">`;
+      if (isNameEnabled) {
+        const isReq = fields.name.required !== false;
+        fieldsHtml += `
+          <div class="contact-form-group">
+            <label for="contact-field-name" class="contact-form-label">
+              ${window.i18n ? window.i18n.t("contactName") : "Name"} ${isReq ? reqStar : ""}
+            </label>
+            <input type="text" id="contact-field-name" name="name" class="contact-form-input" ${isReq ? "required" : ""} placeholder="${window.i18n ? window.i18n.t("contactName") : "Name"}">
+          </div>
+        `;
+      }
+      if (isEmailEnabled) {
+        const isReq = fields.email.required !== false;
+        fieldsHtml += `
+          <div class="contact-form-group">
+            <label for="contact-field-email" class="contact-form-label">
+              ${window.i18n ? window.i18n.t("contactEmail") : "Email Address"} ${isReq ? reqStar : ""}
+            </label>
+            <input type="email" id="contact-field-email" name="email" class="contact-form-input" ${isReq ? "required" : ""} placeholder="name@example.com">
+          </div>
+        `;
+      }
+      fieldsHtml += `</div>`;
+    }
+
+    // 2. Phone & Topic Row
+    const isPhoneEnabled = fields.phone && fields.phone.enabled !== false;
+    const isTopicEnabled = fields.topic && fields.topic.enabled !== false;
+    if (isPhoneEnabled || isTopicEnabled) {
+      fieldsHtml += `<div class="contact-form-row">`;
+      if (isPhoneEnabled) {
+        const isReq = fields.phone.required === true;
+        fieldsHtml += `
+          <div class="contact-form-group">
+            <label for="contact-field-phone" class="contact-form-label">
+              ${window.i18n ? window.i18n.t("contactPhone") : "Phone Number"} ${isReq ? reqStar : ""}
+            </label>
+            <input type="tel" id="contact-field-phone" name="phone" class="contact-form-input" ${isReq ? "required" : ""} placeholder="+1 234 567 890">
+          </div>
+        `;
+      }
+      if (isTopicEnabled) {
+        const isReq = fields.topic.required !== false;
+        const selectTopicPrompt = window.i18n ? window.i18n.t("contactSelectTopic") : "-- Select a topic --";
+        const topicOptionsHtml = (topics || []).map(opt => `<option value="${this._escapeHtml(opt)}">${this._escapeHtml(opt)}</option>`).join("");
+        fieldsHtml += `
+          <div class="contact-form-group">
+            <label for="contact-field-topic" class="contact-form-label">
+              ${window.i18n ? window.i18n.t("contactTopic") : "Topic"} ${isReq ? reqStar : ""}
+            </label>
+            <select id="contact-field-topic" name="topic" class="contact-form-select" ${isReq ? "required" : ""}>
+              <option value="" disabled selected>${this._escapeHtml(selectTopicPrompt)}</option>
+              ${topicOptionsHtml}
+            </select>
+          </div>
+        `;
+      }
+      fieldsHtml += `</div>`;
+    }
+
+    // 3. Subject (Full width)
+    const isSubjectEnabled = fields.subject && fields.subject.enabled !== false;
+    if (isSubjectEnabled) {
+      const isReq = fields.subject.required !== false;
+      fieldsHtml += `
+        <div class="contact-form-group contact-form-full">
+          <label for="contact-field-subject" class="contact-form-label">
+            ${window.i18n ? window.i18n.t("contactSubject") : "Subject"} ${isReq ? reqStar : ""}
+          </label>
+          <input type="text" id="contact-field-subject" name="subject" class="contact-form-input" ${isReq ? "required" : ""} placeholder="${window.i18n ? window.i18n.t("contactSubject") : "Subject"}">
+        </div>
+      `;
+    }
+
+    // 4. Message (Full width textarea)
+    const isMessageEnabled = fields.message && fields.message.enabled !== false;
+    if (isMessageEnabled) {
+      const isReq = fields.message.required !== false;
+      fieldsHtml += `
+        <div class="contact-form-group contact-form-full">
+          <label for="contact-field-message" class="contact-form-label">
+            ${window.i18n ? window.i18n.t("contactMessage") : "Message"} ${isReq ? reqStar : ""}
+          </label>
+          <textarea id="contact-field-message" name="message" class="contact-form-textarea" rows="5" ${isReq ? "required" : ""} placeholder="${window.i18n ? window.i18n.t("contactMessage") : "Message"}"></textarea>
+        </div>
+      `;
+    }
+
+    contentEl.innerHTML = `
+      <div class="contact-page-container">
+        <div class="contact-page-header">
+          <h2 class="contact-page-title">${this._escapeHtml(title)}</h2>
+          ${desc ? `<p class="contact-page-description">${this._escapeHtml(desc)}</p>` : ""}
+        </div>
+        <div id="contact-error-alert" class="contact-error-alert hidden" role="alert"></div>
+        <form id="contact-page-form" class="contact-form" novalidate>
+          <div class="contact-form-fields">
+            ${fieldsHtml}
+          </div>
+          <div class="contact-form-actions">
+            <button type="submit" id="contact-btn-submit" class="btn btn-primary contact-btn-submit">
+              <span>${this._escapeHtml(submitLabel)}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const formEl = document.getElementById("contact-page-form");
+    if (formEl) {
+      formEl.addEventListener("submit", (e) => {
+        this._handleContactSubmit(e, pageConfig, currentLang, defaultLang, contentEl);
+      });
+    }
+  }
+
+  async _handleContactSubmit(e, pageConfig, currentLang, defaultLang, contentEl) {
+    e.preventDefault();
+    const formEl = document.getElementById("contact-page-form");
+    const submitBtn = document.getElementById("contact-btn-submit");
+    const errorAlert = document.getElementById("contact-error-alert");
+    if (!formEl || !submitBtn) return;
+
+    if (errorAlert) {
+      errorAlert.classList.add("hidden");
+      errorAlert.textContent = "";
+    }
+
+    if (!formEl.checkValidity()) {
+      formEl.reportValidity();
+      return;
+    }
+
+    const fields = pageConfig.fields || {};
+    const formData = {
+      timestamp: new Date().toISOString(),
+      language: currentLang
+    };
+
+    if (fields.name && fields.name.enabled !== false) {
+      const el = document.getElementById("contact-field-name");
+      formData.name = el ? el.value.trim() : "";
+    }
+    if (fields.email && fields.email.enabled !== false) {
+      const el = document.getElementById("contact-field-email");
+      formData.email = el ? el.value.trim() : "";
+    }
+    if (fields.phone && fields.phone.enabled !== false) {
+      const el = document.getElementById("contact-field-phone");
+      formData.phone = el ? el.value.trim() : "";
+    }
+    if (fields.topic && fields.topic.enabled !== false) {
+      const el = document.getElementById("contact-field-topic");
+      formData.topic = el ? el.value : "";
+    }
+    if (fields.subject && fields.subject.enabled !== false) {
+      const el = document.getElementById("contact-field-subject");
+      formData.subject = el ? el.value.trim() : "";
+    }
+    if (fields.message && fields.message.enabled !== false) {
+      const el = document.getElementById("contact-field-message");
+      formData.message = el ? el.value.trim() : "";
+    }
+
+    const origBtnContent = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `<span>⏳ ${window.i18n ? window.i18n.t("contactSending") : "Sending..."}</span>`;
+
+    const i18nData = pageConfig.i18n || {};
+    const endpoint = (pageConfig.endpoint || "").trim();
+    const method = (pageConfig.method || "POST").trim().toUpperCase();
+    const headers = Object.assign({
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    }, pageConfig.headers || {});
+
+    try {
+      if (endpoint) {
+        let reqBody = undefined;
+        const fetchHeaders = Object.assign({}, headers);
+
+        if (method !== "GET" && method !== "HEAD") {
+          const ct = (fetchHeaders["Content-Type"] || fetchHeaders["content-type"] || "").toLowerCase();
+          if (ct.includes("application/x-www-form-urlencoded")) {
+            reqBody = new URLSearchParams(formData).toString();
+          } else if (ct.includes("multipart/form-data")) {
+            const fd = new FormData();
+            Object.keys(formData).forEach(k => fd.append(k, formData[k]));
+            reqBody = fd;
+            delete fetchHeaders["Content-Type"];
+            delete fetchHeaders["content-type"];
+          } else {
+            if (!ct) fetchHeaders["Content-Type"] = "application/json";
+            reqBody = JSON.stringify(formData);
+          }
+        }
+
+        let fetchUrl = endpoint;
+        if ((method === "GET" || method === "HEAD") && Object.keys(formData).length > 0) {
+          const urlObj = new URL(endpoint, window.location.href);
+          Object.keys(formData).forEach(k => urlObj.searchParams.set(k, formData[k]));
+          fetchUrl = urlObj.toString();
+        }
+
+        const response = await fetch(fetchUrl, {
+          method: method,
+          headers: fetchHeaders,
+          body: reqBody
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP Error ${response.status}: ${response.statusText}`);
+        }
+      } else {
+        await new Promise(r => setTimeout(r, 600));
+      }
+
+      const succTitle = this._resolveContactText(i18nData, "successTitle", currentLang, defaultLang, window.i18n ? window.i18n.t("contactSentTitle") : "Message Sent!");
+      const succMsg = this._resolveContactText(i18nData, "successMessage", currentLang, defaultLang, window.i18n ? window.i18n.t("contactSentDesc") : "Thank you for reaching out. We will get back to you as soon as possible.");
+      const resetBtnLabel = this._resolveContactText(i18nData, "resetButton", currentLang, defaultLang, window.i18n ? window.i18n.t("contactSendAnother") : "Send another message");
+
+      contentEl.innerHTML = `
+        <div class="contact-success-card">
+          <div class="contact-success-icon" aria-hidden="true">✓</div>
+          <h3 class="contact-success-title">${this._escapeHtml(succTitle)}</h3>
+          <p class="contact-success-message">${this._escapeHtml(succMsg)}</p>
+          <div class="contact-success-actions">
+            <button type="button" id="contact-btn-reset" class="btn btn-primary">
+              <span>${this._escapeHtml(resetBtnLabel)}</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      const resetBtn = document.getElementById("contact-btn-reset");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          this._renderContactPageView(pageConfig, currentLang, defaultLang, contentEl);
+        });
+      }
+
+    } catch (err) {
+      console.error("Failed to dispatch contact form:", err);
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = origBtnContent;
+      if (errorAlert) {
+        const errMsg = this._resolveContactText(i18nData, "errorMessage", currentLang, defaultLang, window.i18n ? window.i18n.t("contactError") : "An error occurred while sending your message. Please try again.");
+        errorAlert.textContent = errMsg;
+        errorAlert.classList.remove("hidden");
+      }
     }
   }
 

@@ -69,27 +69,76 @@ class ArchiveDataStore {
   }
 
   getSiteName() {
-    return this.archiveData ? (this.archiveData.siteName || this.archiveData.archiveTitle || 'PechaKucha Archive') : 'PechaKucha Archive';
+    if (!this.archiveData) return 'PechaKucha Archive';
+    const raw = this.archiveData.siteName || this.archiveData.archiveTitle || 'PechaKucha Archive';
+    if (typeof raw === 'object' && raw !== null) {
+      const curLang = (window.i18n && window.i18n.getLanguage) ? window.i18n.getLanguage() : 'en';
+      const defLang = this.getDefaultLanguage() || 'en';
+      return (raw[curLang] && typeof raw[curLang] === 'string' && raw[curLang].trim())
+        ? raw[curLang].trim()
+        : ((raw[defLang] && typeof raw[defLang] === 'string' && raw[defLang].trim())
+          ? raw[defLang].trim()
+          : ((raw['en'] && typeof raw['en'] === 'string' && raw['en'].trim())
+            ? raw['en'].trim()
+            : ((raw['de'] && typeof raw['de'] === 'string' && raw['de'].trim())
+              ? raw['de'].trim()
+              : (Object.values(raw).find(v => typeof v === 'string' && v.trim()) || 'PechaKucha Archive'))));
+    }
+    return typeof raw === 'string' ? raw : 'PechaKucha Archive';
   }
 
   getArchiveTitle() {
     if (!this.archiveData) return (window.i18n ? window.i18n.t('siteDefaultTitle') : 'PechaKucha Presentation Archive');
     const raw = this.archiveData.archiveTitle;
+    if (!raw) {
+      return window.i18n ? window.i18n.t('siteDefaultTitle') : 'PechaKucha Presentation Archive';
+    }
+    if (typeof raw === 'object' && raw !== null) {
+      const curLang = (window.i18n && window.i18n.getLanguage) ? window.i18n.getLanguage() : 'en';
+      const defLang = this.getDefaultLanguage() || 'en';
+      const localized = (raw[curLang] && typeof raw[curLang] === 'string' && raw[curLang].trim())
+        ? raw[curLang].trim()
+        : ((raw[defLang] && typeof raw[defLang] === 'string' && raw[defLang].trim())
+          ? raw[defLang].trim()
+          : ((raw['en'] && typeof raw['en'] === 'string' && raw['en'].trim())
+            ? raw['en'].trim()
+            : ((raw['de'] && typeof raw['de'] === 'string' && raw['de'].trim())
+              ? raw['de'].trim()
+              : (Object.values(raw).find(v => typeof v === 'string' && v.trim()) || ''))));
+      if (localized) return localized;
+    }
     const defaultTitles = [
       'PechaKucha Presentation Archive',
       'PechaKucha Vortragsarchiv',
       'Archives des Présentations PechaKucha',
       'Archivo de Presentaciones PechaKucha'
     ];
-    if (!raw || defaultTitles.includes(raw.trim())) {
-      return window.i18n ? window.i18n.t('siteDefaultTitle') : (raw || 'PechaKucha Presentation Archive');
+    if (typeof raw === 'string' && defaultTitles.includes(raw.trim())) {
+      return window.i18n ? window.i18n.t('siteDefaultTitle') : raw;
     }
-    return raw;
+    return typeof raw === 'string' ? raw : 'PechaKucha Presentation Archive';
   }
 
   getArchiveDescription() {
     if (!this.archiveData) return (window.i18n ? window.i18n.t('siteDefaultDesc') : '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.');
     const raw = this.archiveData.archiveDescription;
+    if (!raw) {
+      return window.i18n ? window.i18n.t('siteDefaultDesc') : '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
+    }
+    if (typeof raw === 'object' && raw !== null) {
+      const curLang = (window.i18n && window.i18n.getLanguage) ? window.i18n.getLanguage() : 'en';
+      const defLang = this.getDefaultLanguage() || 'en';
+      const localized = (raw[curLang] && typeof raw[curLang] === 'string' && raw[curLang].trim())
+        ? raw[curLang].trim()
+        : ((raw[defLang] && typeof raw[defLang] === 'string' && raw[defLang].trim())
+          ? raw[defLang].trim()
+          : ((raw['en'] && typeof raw['en'] === 'string' && raw['en'].trim())
+            ? raw['en'].trim()
+            : ((raw['de'] && typeof raw['de'] === 'string' && raw['de'].trim())
+              ? raw['de'].trim()
+              : (Object.values(raw).find(v => typeof v === 'string' && v.trim()) || ''))));
+      if (localized) return localized;
+    }
     const defaultDescs = [
       '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.',
       '20 images &times; 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.',
@@ -97,10 +146,10 @@ class ArchiveDataStore {
       '20 images × 20 secondes. Découvrez et écoutez les présentations des archives PechaKucha.',
       '20 imágenes × 20 segundos. Explora y escucha charlas grabadas del archivo PechaKucha.'
     ];
-    if (!raw || defaultDescs.includes(raw.trim())) {
-      return window.i18n ? window.i18n.t('siteDefaultDesc') : (raw || '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.');
+    if (typeof raw === 'string' && defaultDescs.includes(raw.trim())) {
+      return window.i18n ? window.i18n.t('siteDefaultDesc') : raw;
     }
-    return raw;
+    return typeof raw === 'string' ? raw : '';
   }
 
   getTheme() {
@@ -119,6 +168,11 @@ class ArchiveDataStore {
     return scheme;
   }
 
+  getThemeMode() {
+    if (!this.archiveData) return 'dark';
+    return this.archiveData.themeMode || this.archiveData.mode || 'dark';
+  }
+
   getLanguages() {
     return this.archiveData && Array.isArray(this.archiveData.languages) 
       ? this.archiveData.languages 
@@ -131,6 +185,12 @@ class ArchiveDataStore {
 
   showMissingAudioIndicator() {
     return this.archiveData ? (this.archiveData.showMissingAudioIndicator !== false) : true;
+  }
+
+  isSingleTalk() {
+    if (!this.archiveData) return false;
+    if (this.archiveData.isSingleTalk === true || this.archiveData.singleTalk === true) return true;
+    return this.allTalks.length === 1 && (!this.archiveData.startPage || this.archiveData.startPage.showTalks === false);
   }
 
   getContentProtection() {
@@ -156,6 +216,57 @@ class ArchiveDataStore {
     return cp && cp.enabled === true;
   }
 
+  getPasswordProtection() {
+    if (!this.archiveData) return { enabled: false, hash: '', hint: '' };
+    const pp = this.archiveData.passwordProtection;
+    if (typeof pp === 'object' && pp !== null) {
+      return {
+        enabled: pp.enabled === true,
+        hash: pp.hash || '',
+        hint: pp.hint || ''
+      };
+    }
+    return { enabled: false, hash: '', hint: '' };
+  }
+
+  isPasswordProtected() {
+    const pp = this.getPasswordProtection();
+    return pp && pp.enabled === true && Boolean(pp.hash);
+  }
+
+  async verifyPassword(inputPassword, salt = 'pk_archive_salt') {
+    const pp = this.getPasswordProtection();
+    if (!pp.enabled || !pp.hash) return true;
+    if (!inputPassword) return false;
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(inputPassword + ':' + salt);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      const computedHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      return computedHash.toLowerCase() === pp.hash.toLowerCase();
+    } catch (e) {
+      console.error('Password verification error:', e);
+      return false;
+    }
+  }
+
+  isSessionUnlocked(slug) {
+    const targetSlug = slug || (this.archiveData ? (this.archiveData.siteSlug || this.archiveData.archiveSlug || 'default') : 'default');
+    try {
+      return sessionStorage.getItem(`pk_unlocked_${targetSlug}`) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  setSessionUnlocked(slug) {
+    const targetSlug = slug || (this.archiveData ? (this.archiveData.siteSlug || this.archiveData.archiveSlug || 'default') : 'default');
+    try {
+      sessionStorage.setItem(`pk_unlocked_${targetSlug}`, '1');
+    } catch (e) {}
+  }
+
   getPages() {
     return (this.archiveData && this.archiveData.pages) ? this.archiveData.pages : {};
   }
@@ -165,8 +276,35 @@ class ArchiveDataStore {
     return pages[pageKey] || null;
   }
 
+  getContactPageConfig() {
+    const pages = this.getPages();
+    return pages.contact || null;
+  }
+
+  isContactEnabled() {
+    const contact = this.getContactPageConfig();
+    return !!(contact && contact.enabled !== false);
+  }
+
   getEvents() {
     return Array.from(this.eventsMap.values());
+  }
+
+  /**
+   * Returns all events sorted chronologically by event date.
+   * @param {'newest'|'oldest'} order
+   */
+  getEventsSorted(order = 'newest') {
+    const list = Array.from(this.eventsMap.values());
+    list.sort((a, b) => {
+      const timeA = this.parseDateToTimestamp(a.date);
+      const timeB = this.parseDateToTimestamp(b.date);
+      if (timeA === timeB) {
+        return (a.title || a.id || '').localeCompare(b.title || b.id || '');
+      }
+      return order === 'newest' ? (timeB - timeA) : (timeA - timeB);
+    });
+    return list;
   }
 
   getEventById(eventId) {
@@ -178,6 +316,10 @@ class ArchiveDataStore {
   }
 
   getAllTalks() {
+    return this.allTalks;
+  }
+
+  getTalks() {
     return this.allTalks;
   }
 
@@ -228,11 +370,140 @@ class ArchiveDataStore {
   }
 
   getStartPageOrder() {
-    return this.archiveData ? (this.archiveData.startPageOrder || 'chronological') : 'chronological';
+    const startPage = this.getStartPageConfig();
+    return startPage.order || 'chronological';
+  }
+
+  getStartPageConfig() {
+    const defaultStartPage = {
+      order: 'chronological',
+      clusterByEvent: true,
+      featuredMode: 'none',
+      showFeatured: false,
+      featuredTalkId: null,
+      featuredTitle: '',
+      featuredText: '',
+      showTalks: true,
+      talksMode: 'all'
+    };
+    if (!this.archiveData) return defaultStartPage;
+
+    const startPage = (typeof this.archiveData.startPage === 'object' && this.archiveData.startPage !== null)
+      ? this.archiveData.startPage
+      : {};
+
+    const order = startPage.order || this.archiveData.startPageOrder || 'chronological';
+    const clusterByEvent = (startPage.clusterByEvent !== false && this.archiveData.clusterByEvent !== false);
+    let featuredTalkId = startPage.featuredTalkId || null;
+
+    // Check if any talk is explicitly marked featured: true
+    const allTalks = this.getAllTalks();
+    const featTalk = allTalks.find(t => t.featured === true);
+    if (featTalk) {
+      featuredTalkId = featTalk.id;
+    }
+
+    let featuredMode = startPage.featuredMode;
+    if (!featuredMode) {
+      if (startPage.showFeatured === true || (startPage.showFeatured !== false && featTalk)) {
+        featuredMode = 'handpicked';
+      } else {
+        featuredMode = 'none';
+      }
+    }
+
+    const showFeatured = (featuredMode === 'handpicked' || featuredMode === 'random');
+    const featuredTitle = startPage.featuredTitle || '';
+    const featuredText = startPage.featuredText || startPage.featuredNote || '';
+    const showTalks = (startPage.showTalks !== false);
+    const talksMode = startPage.talksMode || 'all';
+
+    return {
+      order,
+      clusterByEvent,
+      featuredMode,
+      showFeatured,
+      featuredTalkId,
+      featuredTitle,
+      featuredText,
+      showTalks,
+      talksMode
+    };
+  }
+
+  getFeaturedTalk() {
+    const config = this.getStartPageConfig();
+    if (!config.showFeatured || config.featuredMode === 'none') return null;
+
+    if (config.featuredMode === 'handpicked') {
+      if (config.featuredTalkId) {
+        const talk = this.getTalkById(config.featuredTalkId);
+        if (talk) return talk;
+      }
+      const allTalks = this.getAllTalks();
+      const featTalk = allTalks.find(t => t.featured === true);
+      if (featTalk) return featTalk;
+      return allTalks.length > 0 ? allTalks[0] : null;
+    }
+
+    if (config.featuredMode === 'random') {
+      if (this._sessionRandomFeaturedTalk) {
+        return this._sessionRandomFeaturedTalk;
+      }
+      let candidatePool = [];
+      if (config.showTalks && config.talksMode === 'selected') {
+        candidatePool = this.getStartPageTalks();
+      }
+      if (!candidatePool || candidatePool.length === 0) {
+        candidatePool = this.getAllTalks();
+      }
+      if (candidatePool.length === 0) return null;
+
+      const randIdx = Math.floor(Math.random() * candidatePool.length);
+      this._sessionRandomFeaturedTalk = candidatePool[randIdx];
+      return this._sessionRandomFeaturedTalk;
+    }
+
+    return null;
+  }
+
+  getStartPageTalks() {
+    const config = this.getStartPageConfig();
+    const allTalks = this.getAllTalks();
+    if (!config.showTalks) return [];
+
+    if (config.talksMode === 'selected') {
+      const selected = allTalks.filter(t => t.selectedForStartPage === true || t.startPageSelected === true);
+      return selected.length > 0 ? selected : allTalks;
+    }
+    return allTalks;
+  }
+
+  getStartPageTalksSorted(order = 'newest') {
+    const list = [...this.getStartPageTalks()];
+    list.sort((a, b) => {
+      const timeA = this.parseDateToTimestamp(a.date);
+      const timeB = this.parseDateToTimestamp(b.date);
+      if (timeA === timeB) {
+        return (a.id || '').localeCompare(b.id || '');
+      }
+      return order === 'newest' ? (timeB - timeA) : (timeA - timeB);
+    });
+    return list;
   }
 
   isPaginationEnabled() {
     return this.archiveData ? (this.archiveData.enablePagination !== false) : true;
+  }
+
+  getNavigationConfig() {
+    const nav = this.archiveData ? this.archiveData.navigation : null;
+    if (!nav) return { talks: true, events: true, explore: true };
+    return {
+      talks: nav.talks !== false,
+      events: nav.events !== false,
+      explore: nav.explore !== false
+    };
   }
 
   isSearchEngineHidden() {

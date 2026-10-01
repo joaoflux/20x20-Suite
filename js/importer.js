@@ -19,6 +19,7 @@ class PKImporterApp {
     this.pillStep1 = document.getElementById('pill-step-1');
     this.pillStep2 = document.getElementById('pill-step-2');
     this.pillStep3 = document.getElementById('pill-step-3');
+    this.navHome = document.getElementById('nav-home');
 
     this.folderListContainer = document.getElementById('folder-list-container');
     this.reviewEventsContainer = document.getElementById('review-events-container');
@@ -126,6 +127,18 @@ class PKImporterApp {
       this._setAllTalksSelection(false);
     });
 
+    if (this.navHome) {
+      this.navHome.addEventListener('click', () => {
+        this.goToStep(1);
+      });
+      this.navHome.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.goToStep(1);
+        }
+      });
+    }
+
     document.getElementById('btn-back-to-step-1').addEventListener('click', () => {
       this.goToStep(1);
     });
@@ -210,17 +223,18 @@ class PKImporterApp {
 
   async loadExistingArchives() {
     try {
-      const response = await fetch(`/api/list-existing-archives?t=${Date.now()}`, {
+      const response = await fetch(`/api/list-existing-sites?t=${Date.now()}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
       const data = await response.json();
-      if (data.success && data.archives) {
-        this.existingArchives = data.archives;
+      const list = data && (data.sites || data.archives);
+      if (data.success && list) {
+        this.existingArchives = list;
         this._populateExistingArchivesDatalist();
       }
     } catch (err) {
-      console.warn('Existing archives list not returned:', err);
+      console.warn('Existing sites list not returned:', err);
     }
   }
 
@@ -229,56 +243,74 @@ class PKImporterApp {
     this.existingDatalist.innerHTML = '';
     this.existingArchives.forEach(arch => {
       const opt = document.createElement('option');
-      opt.value = arch.fileName;
+      opt.value = arch.slug || (arch.fileName || '').replace(/\.html$/i, '');
       opt.label = `${arch.title} (${arch.eventCount} events, ${arch.talkCount} talks)`;
       this.existingDatalist.appendChild(opt);
     });
   }
 
   _updateTargetFilenameStatus() {
-    const rawVal = this.inputArchiveFilename.value.trim();
+    const rawVal = this.inputArchiveFilename ? this.inputArchiveFilename.value.trim() : '';
+    const previewEl = document.getElementById('target-folder-preview');
+
     if (!rawVal) {
-      this.targetArchiveStatus.innerHTML = '';
+      if (this.targetArchiveStatus) this.targetArchiveStatus.innerHTML = '';
+      if (previewEl) previewEl.textContent = '';
       if (this.existingArchiveBanner) this.existingArchiveBanner.classList.add('hidden');
       return;
     }
 
-    let slug = rawVal.toLowerCase();
+    let slug = rawVal.toLowerCase().replace(/[\/\\]+/g, '').trim();
     if (slug.endsWith('.html')) {
       slug = slug.substring(0, slug.length - 5);
     }
 
-    const matched = this.existingArchives.find(a => a.slug === slug || a.fileName.toLowerCase() === rawVal.toLowerCase());
+    if (previewEl) {
+      previewEl.textContent = `Destination: sites/${slug}/index.html`;
+    }
+
+    const matched = this.existingArchives.find(a => 
+      a.slug === slug || 
+      (a.fileName && a.fileName.toLowerCase() === `${slug}.html`) ||
+      (a.slug && a.slug.toLowerCase() === slug)
+    );
 
     if (matched) {
-      this.targetArchiveStatus.innerHTML = `
-        <span style="color: var(--pk-amber);" title="${matched.events.join(', ')}">
-          📦 Existing Archive (${matched.eventCount} events)
-        </span>
-      `;
-      // If user hasn't typed a custom title yet, sync title with existing archive
-      if (!this.inputArchiveTitle.value || this.inputArchiveTitle.value.startsWith('PechaKucha pk')) {
+      if (this.targetArchiveStatus) {
+        this.targetArchiveStatus.innerHTML = `
+          <span style="color: var(--pk-amber); font-weight: 600;" title="${(matched.events || []).join(', ')}">
+            📦 Existing Site (${matched.eventCount} events)
+          </span>
+        `;
+      }
+      // If user hasn't typed a custom title yet, sync title with existing site
+      if (this.inputSiteName && (!this.inputSiteName.value || this.inputSiteName.value.startsWith('PechaKucha pk') || this.inputSiteName.value === 'PechaKucha Site' || this.inputSiteName.value === 'PechaKucha Archive')) {
+        this.inputSiteName.value = matched.title;
+      }
+      if (this.inputArchiveTitle && (!this.inputArchiveTitle.value || this.inputArchiveTitle.value === 'PechaKucha Presentation Site' || this.inputArchiveTitle.value === 'PechaKucha Presentation Archive')) {
         this.inputArchiveTitle.value = matched.title;
       }
 
       if (this.existingArchiveBanner) {
         this.existingArchiveBanner.classList.remove('hidden');
-        this.bannerArchiveTitle.textContent = `Target archive "${matched.slug}" already exists (${matched.eventCount} events, ${matched.talkCount} talks)`;
-        this.bannerArchiveDetails.textContent = `Existing events: ${matched.events.join(', ')}`;
+        this.bannerArchiveTitle.textContent = `Target folder "sites/${matched.slug}/" already exists (${matched.eventCount} events, ${matched.talkCount} talks)`;
+        this.bannerArchiveDetails.textContent = `Existing events: ${(matched.events || []).join(', ')}`;
       }
     } else {
-      this.targetArchiveStatus.innerHTML = `
-        <span style="color: var(--pk-emerald);">
-          ✨ New Archive
-        </span>
-      `;
+      if (this.targetArchiveStatus) {
+        this.targetArchiveStatus.innerHTML = `
+          <span style="color: var(--pk-emerald); font-weight: 600;">
+            ✨ New Site Folder
+          </span>
+        `;
+      }
       if (this.existingArchiveBanner) this.existingArchiveBanner.classList.add('hidden');
     }
   }
 
   _showConflictModal(conflictData) {
-    const slug = conflictData.archiveSlug;
-    this.conflictSubheading.innerHTML = `Target folder <code>archives/${slug}/</code> already exists.`;
+    const slug = conflictData.siteSlug || conflictData.archiveSlug || conflictData.slug;
+    this.conflictSubheading.innerHTML = `Target folder <code>sites/${slug}/</code> already exists.`;
 
     let eventNames = '';
     if (conflictData.events && conflictData.events.length > 0) {
@@ -454,16 +486,16 @@ class PKImporterApp {
       this.scanData = result;
 
       // Check if this is a sub-event of a collection (e.g. pkBerlin/PK_15)
-      // Default to the collection archive name (e.g. pkberlin-archive.html) so merging into collection is effortless
+      // Default to the collection archive folder slug (e.g. pkberlin-archive) so merging into collection is effortless
       const parts = relPath.split(/[\/\\]/);
       const collectionName = parts[0];
-      const defaultArchiveName = `${collectionName.toLowerCase()}-archive.html`;
+      const defaultArchiveSlug = `${collectionName.toLowerCase()}-archive`;
 
       const defaultSiteName = this._formatDefaultArchiveTitle(relPath);
       if (this.inputSiteName) this.inputSiteName.value = defaultSiteName;
       if (this.inputArchiveTitle) this.inputArchiveTitle.value = 'PechaKucha Presentation Archive';
       if (this.inputArchiveDesc) this.inputArchiveDesc.value = '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
-      this.inputArchiveFilename.value = defaultArchiveName;
+      this.inputArchiveFilename.value = defaultArchiveSlug;
 
       this.renderReviewWorkspace();
       this._updateTargetFilenameStatus();
@@ -744,13 +776,16 @@ class PKImporterApp {
     const siteName = this.inputSiteName ? (this.inputSiteName.value.trim() || 'PechaKucha Archive') : 'PechaKucha Archive';
     const archiveTitle = this.inputArchiveTitle ? (this.inputArchiveTitle.value.trim() || 'PechaKucha Presentation Archive') : 'PechaKucha Presentation Archive';
     const archiveDesc = this.inputArchiveDesc ? (this.inputArchiveDesc.value.trim() || '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.') : '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
-    let fileName = this.inputArchiveFilename.value.trim() || 'my-pk-archive.html';
-    if (!fileName.endsWith('.html')) fileName += '.html';
+    let rawFolder = this.inputArchiveFilename ? this.inputArchiveFilename.value.trim() : '';
+    if (!rawFolder) rawFolder = 'my-pk-archive';
+    let slug = rawFolder.toLowerCase().replace(/[\/\\]+/g, '').trim();
+    if (slug.endsWith('.html')) {
+      slug = slug.substring(0, slug.length - 5);
+    }
+    const fileName = `${slug}.html`;
 
     const transferMode = (document.querySelector('input[name="transfer-mode"]:checked') || {}).value || 'copy';
     const showMissingAudio = this.inputShowMissingAudio ? this.inputShowMissingAudio.checked : true;
-    const themeStyle = (document.querySelector('input[name="importer-theme-style"]:checked') || {}).value || 'standard';
-    const colorScheme = (document.querySelector('input[name="importer-color-scheme"]:checked') || {}).value || 'red';
 
     this.btnExecuteImport.disabled = true;
     this.btnExecuteImport.innerHTML = `<span>Compiling Archive...</span>`;
@@ -759,12 +794,14 @@ class PKImporterApp {
       siteName: siteName,
       archiveTitle: archiveTitle,
       archiveDescription: archiveDesc,
+      slug: slug,
       fileName: fileName,
       transferMode: transferMode,
       writeMode: writeMode,
       showMissingAudioIndicator: showMissingAudio,
-      theme: themeStyle,
-      colorScheme: colorScheme,
+      theme: 'standard',
+      colorScheme: 'red',
+      themeMode: 'dark',
       events: this.scanData.events
     };
 
@@ -784,29 +821,39 @@ class PKImporterApp {
       }
 
       if (!result.success) {
-        alert(`Failed to create archive: ${result.error || 'Unknown error'}`);
+        alert(`Failed to create site: ${result.error || 'Unknown error'}`);
         return;
       }
 
-      // Refresh existing archives cache
+      // Refresh existing sites cache
       await this.loadExistingArchives();
+
+      const finalSlug = result.siteSlug || result.archiveSlug || result.slug;
+      const finalTitle = result.siteName || result.archiveTitle || finalSlug;
 
       // Step 3: Success Screen
       document.getElementById('success-title').textContent = result.merged
-        ? `${result.archiveTitle} Updated!`
-        : `${result.archiveTitle} Created!`;
+        ? `${finalTitle} Updated!`
+        : `${finalTitle} Created!`;
 
       document.getElementById('success-desc').textContent = result.merged
-        ? `Added new events to existing archive "${result.archiveSlug}/". Total events in archive: ${result.totalEvents}.`
-        : `Standalone archive compiled in "${result.archiveSlug}/" with ${transferMode === 'copy' ? 'copied' : 'moved'} media files.`;
+        ? `Added new events to existing site "${finalSlug}/". Total events in site: ${result.totalEvents}.`
+        : `Standalone site compiled in "${finalSlug}/" with ${transferMode === 'copy' ? 'copied' : 'moved'} media files.`;
 
       document.getElementById('success-events-count').textContent = result.totalEvents;
       document.getElementById('success-talks-count').textContent = result.totalTalks;
       document.getElementById('success-slides-count').textContent = result.totalSlides;
-      document.getElementById('success-filepath').textContent = `Location: archives/${result.archiveSlug}/index.html`;
+      document.getElementById('success-filepath').textContent = `Location: sites/${finalSlug}/index.html`;
 
       const launchBtn = document.getElementById('success-launch-btn');
-      launchBtn.href = result.url;
+      if (launchBtn) {
+        launchBtn.href = result.url || `sites/${finalSlug}/index.html`;
+      }
+
+      const manageBtn = document.getElementById('success-manage-btn');
+      if (manageBtn) {
+        manageBtn.href = `manager.html?edit=${encodeURIComponent(finalSlug)}`;
+      }
 
       this.goToStep(3);
     } catch (err) {
@@ -814,7 +861,7 @@ class PKImporterApp {
       alert(`Import error: ${err.message}`);
     } finally {
       this.btnExecuteImport.disabled = false;
-      this.btnExecuteImport.innerHTML = `<span>Compile Standalone Archive</span>`;
+      this.btnExecuteImport.innerHTML = `<span>Compile Standalone Site</span>`;
     }
   }
 
