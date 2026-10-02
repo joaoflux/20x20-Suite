@@ -2,7 +2,8 @@
 """
 PechaKucha Remote Publisher & Synchronization Engine.
 Supports SFTP (SSH with PTY interactive bridge), FTPS (FTP over TLS), and standard FTP
-with resilient directory replication and real-time activity log streaming.
+with resilient directory replication, auto-reconnect on socket disconnects / connection resets,
+true incremental resume sync, and real-time activity log streaming.
 """
 
 import os
@@ -17,6 +18,7 @@ import ftplib
 import threading
 import subprocess
 import shutil
+import re
 
 # Global sync job tracker (stored on sys to persist across module hot-reloads)
 if not hasattr(sys, "_PK_PUBLISH_JOBS"):
@@ -30,6 +32,7 @@ _PUBLISH_JOBS = sys._PK_PUBLISH_JOBS
 _PUBLISH_LOCK = sys._PK_PUBLISH_LOCK
 _ACTIVE_HANDLES = sys._PK_PUBLISH_HANDLES
 
+
 def _register_active_handle(job_id, ftp=None, proc=None):
     with _PUBLISH_LOCK:
         if job_id not in _ACTIVE_HANDLES:
@@ -39,9 +42,11 @@ def _register_active_handle(job_id, ftp=None, proc=None):
         if proc is not None:
             _ACTIVE_HANDLES[job_id]["proc"] = proc
 
+
 def _unregister_active_handle(job_id):
     with _PUBLISH_LOCK:
         _ACTIVE_HANDLES.pop(job_id, None)
+
 
 def _terminate_active_handle(job_id):
     with _PUBLISH_LOCK:
@@ -69,6 +74,26 @@ def _terminate_active_handle(job_id):
             pass
 
 
+def _configure_socket_keepalive(sock):
+    """Enables TCP SO_KEEPALIVE and configures idle/interval/count probe parameters."""
+    if not sock:
+        return
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        # macOS / BSD TCP keepalive settings (in seconds)
+        if hasattr(socket, "TCP_KEEPALIVE"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPALIVE, 30)
+        # Linux TCP keepalive settings
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 30)
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
+        if hasattr(socket, "TCP_KEEPCNT"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 5)
+    except Exception:
+        pass
+
+
 def _get_relaxed_ssl_context():
     """Creates SSL context suitable for shared hosting cluster certificates."""
     ctx = ssl.create_default_context()
@@ -77,22 +102,27 @@ def _get_relaxed_ssl_context():
     return ctx
 
 
-class ReusedSslFTP_TLS(ftplib.FTP_TLS):
+class ResilientFTP_TLS(ftplib.FTP_TLS):
     """
-    Enhanced FTPS client that:
-    1. Reuses the SSL session from the control connection for all data connections.
-       Crucial for compatibility with vsftpd, ProFTPD, Pure-FTPd, FileZilla Server, etc.
-       (servers that enforce 'require_ssl_reuse=YES').
-    2. Sets timeouts on data sockets to prevent indefinite hangs.
+    Enhanced FTPS client with SSL session reuse, TCP keep-alives,
+    and configurable data transfer timeouts.
     """
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._data_timeout = kwargs.get("timeout", 15.0)
+        self._data_timeout = kwargs.get("timeout", 60.0)
+
+    def connect(self, host='', port=0, timeout=-999):
+        res = super().connect(host=host, port=port, timeout=timeout)
+        if self.sock:
+            _configure_socket_keepalive(self.sock)
+        return res
 
     def ntransfercmd(self, cmd, rest=None):
         conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
-        if self._data_timeout:
-            conn.settimeout(self._data_timeout)
+        if conn:
+            _configure_socket_keepalive(conn)
+            if self._data_timeout:
+                conn.settimeout(self._data_timeout)
         if self._prot_p:
             session = getattr(self.sock, "session", None)
             conn = self.context.wrap_socket(
@@ -100,9 +130,105 @@ class ReusedSslFTP_TLS(ftplib.FTP_TLS):
                 server_hostname=self.host,
                 session=session
             )
+            if conn:
+                _configure_socket_keepalive(conn)
+                if self._data_timeout:
+                    conn.settimeout(self._data_timeout)
+        return conn, size
+
+
+class ResilientFTP(ftplib.FTP):
+    """
+    Enhanced plain FTP client with TCP keep-alives
+    and configurable data transfer timeouts.
+    """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._data_timeout = kwargs.get("timeout", 60.0)
+
+    def connect(self, host='', port=0, timeout=-999):
+        res = super().connect(host=host, port=port, timeout=timeout)
+        if self.sock:
+            _configure_socket_keepalive(self.sock)
+        return res
+
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = super().ntransfercmd(cmd, rest)
+        if conn:
+            _configure_socket_keepalive(conn)
             if self._data_timeout:
                 conn.settimeout(self._data_timeout)
         return conn, size
+
+
+# Backward compatibility alias
+ReusedSslFTP_TLS = ResilientFTP_TLS
+
+
+def _parse_ftp_list_line(line):
+    """
+    Parses a single line from FTP LIST command (Unix or DOS format).
+    Returns (filename, size_bytes) or None if unparseable or directory.
+    """
+    line = (line or "").strip()
+    if not line or line.startswith("total "):
+        return None
+
+    # 1. Unix format:
+    # Standard 9-column: -rw-r--r-- 1 user group 1234567 Jan 15 12:34 file.png
+    # Standard 8-column (no group): -rw-r--r-- 1 user 1234567 Jan 15 12:34 file.png
+    if line.startswith("-"):
+        # Regex matching standard Unix ftp listing
+        # e.g.: -rw-r--r--   1 owner group     1234 Jan 15 12:34 filename.ext
+        # e.g.: -rw-r--r--   1 owner           1234 Jan 15  2023 filename.ext
+        m_unix = re.match(
+            r'^[-][-rwxstST]{9}\+?\s+\d+\s+(?:\S+\s+){1,2}(\d+)\s+(?:[A-Za-z]{3}\s+\d+|\d+\s+[A-Za-z]{3})\s+(?:\d{1,2}:\d{2}|\d{4})\s+(.+)$',
+            line
+        )
+        if m_unix:
+            size_str, name = m_unix.groups()
+            name = name.strip()
+            if name not in (".", ".."):
+                try:
+                    return (name, int(size_str))
+                except ValueError:
+                    pass
+
+        # Fallback split check for 9-column unix
+        parts = line.split(None, 8)
+        if len(parts) >= 9:
+            try:
+                name = parts[8].strip()
+                if name not in (".", ".."):
+                    return (name, int(parts[4]))
+            except ValueError:
+                pass
+
+        # Fallback split check for 8-column unix
+        parts8 = line.split(None, 7)
+        if len(parts8) >= 8:
+            try:
+                name = parts8[7].strip()
+                if name not in (".", ".."):
+                    return (name, int(parts8[3]))
+            except ValueError:
+                pass
+
+    # 2. DOS format: 01-15-24 01:23PM 1234567 file.png (or <DIR>)
+    m_dos = re.match(r'^\d{2}-\d{2}-\d{2,4}\s+\d{2}:\d{2}(?:[AP]M)?\s+(?:<DIR>|(\d+))\s+(.+)$', line, re.IGNORECASE)
+    if m_dos:
+        size_str, name = m_dos.groups()
+        if not size_str or size_str.upper() == "<DIR>":
+            return None  # Directory
+        name = name.strip()
+        if name in (".", ".."):
+            return None
+        try:
+            return (name, int(size_str))
+        except ValueError:
+            return None
+
+    return None
 
 
 def _normalize_ftp_path(ftp, raw_path):
@@ -172,10 +298,9 @@ def classify_archive_file(rel_path, referenced_media_set=None):
         return "data"
 
     # 2. Application category (Strict Whitelist of Shell & Runtime Files)
-    if rel_low in ("index.html", "eventplayer.html", "favicon.ico", "favicon.png", "apple-touch-icon.png", "robots.txt", ".htaccess"):
+    if rel_low in ("index.html", "eventplayer.html", "singletalkplayer.html", "favicon.ico", "favicon.png", "apple-touch-icon.png", "robots.txt", ".htaccess"):
         return "app"
     if rel_low.startswith(("css/", "js/", "assets/", "fonts/", "templates/", "img/ui/", "images/ui/")):
-        # Guard: If audio or video files are placed inside assets, categorize as media
         if not rel_low.endswith((".mp3", ".m4a", ".wav", ".ogg", ".aac", ".flac", ".mp4", ".webm", ".mov", ".mkv")):
             return "app"
 
@@ -198,9 +323,11 @@ def run_publish_sanity_check(base_dir, archive_slug):
     if not os.path.exists(local_dir):
         local_dir = os.path.join(base_dir, "talks", slug_clean)
     if not os.path.exists(local_dir):
+        local_dir = os.path.join(base_dir, "events", slug_clean)
+    if not os.path.exists(local_dir):
         local_dir = os.path.join(base_dir, "archives", slug_clean)
     if not os.path.exists(local_dir):
-        return {"success": False, "error": f"Site or talk directory '{slug_clean}' not found."}
+        return {"success": False, "error": f"Site, event, or talk directory '{slug_clean}' not found."}
 
     data_json_path = os.path.join(local_dir, "data", "archive.json")
     if not os.path.exists(data_json_path):
@@ -268,31 +395,10 @@ def run_publish_sanity_check(base_dir, archive_slug):
             else:
                 app_files.append(rel)
                 app_bytes += sz
-    missing_slides = []
-    missing_audio = []
-    referenced_slide_count = 0
-    referenced_audio_count = 0
-
-    for ev in events:
-        for talk in ev.get("talks", []):
-            total_talks += 1
-            slides = talk.get("slides", [])
-            referenced_slide_count += len(slides)
-            for s in slides:
-                slide_full = os.path.join(local_dir, s)
-                if not os.path.exists(slide_full):
-                    missing_slides.append(s)
-
-            audio = talk.get("audio") or talk.get("audioFile")
-            if audio:
-                referenced_audio_count += 1
-                audio_full = os.path.join(local_dir, audio)
-                if not os.path.exists(audio_full):
-                    missing_audio.append(audio)
 
     has_index = os.path.exists(os.path.join(local_dir, "index.html"))
     has_styles = os.path.exists(os.path.join(local_dir, "css", "styles.css"))
-    has_js = os.path.exists(os.path.join(local_dir, "js", "app.js"))
+    has_js = os.path.exists(os.path.join(local_dir, "js", "app.js")) or os.path.exists(os.path.join(local_dir, "js", "event-player.js"))
 
     app_complete = has_index and has_styles and has_js
     media_complete = (len(missing_slides) == 0 and len(missing_audio) == 0)
@@ -357,7 +463,6 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
     if not host:
         return {"success": False, "error": "Server Address / Host is required."}
 
-    # Clean protocol prefix if user typed sftp://, ftps://, or ftp://
     protocol = (protocol or "sftp").lower().strip()
     if host.startswith("sftp://"):
         host = host[7:]
@@ -369,7 +474,6 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         host = host[6:]
         protocol = "ftp"
 
-    # Default ports
     if not port:
         port = 21 if protocol in ("ftp", "ftps") else 22
     else:
@@ -388,10 +492,10 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         try:
             ctx = _get_relaxed_ssl_context()
             if protocol == "ftps":
-                ftp = ReusedSslFTP_TLS(context=ctx, timeout=10.0)
+                ftp = ResilientFTP_TLS(context=ctx, timeout=15.0)
             else:
-                ftp = ftplib.FTP(timeout=10.0)
-            ftp.connect(host, port=port, timeout=10.0)
+                ftp = ResilientFTP(timeout=15.0)
+            ftp.connect(host, port=port, timeout=15.0)
             ftp.login(username, password)
             if protocol == "ftps":
                 try:
@@ -412,8 +516,8 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
                 ftp = None
             # Fallback to plain FTP
             try:
-                ftp = ftplib.FTP(timeout=10.0)
-                ftp.connect(host, port=port, timeout=10.0)
+                ftp = ResilientFTP(timeout=15.0)
+                ftp.connect(host, port=port, timeout=15.0)
                 ftp.login(username, password)
                 ftp.set_pasv(True)
             except Exception as e_plain:
@@ -426,18 +530,17 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         root_items = []
         try:
             ftp.cwd("/")
-            ftp.sock.settimeout(3.0)
+            ftp.sock.settimeout(5.0)
             raw_nlst = ftp.nlst()
             root_items = [f for f in raw_nlst if f not in (".", "..")]
-            ftp.sock.settimeout(10.0)
+            ftp.sock.settimeout(15.0)
         except Exception:
             try:
-                ftp.sock.settimeout(10.0)
+                ftp.sock.settimeout(15.0)
             except Exception:
                 pass
 
         suggested_path = _normalize_ftp_path(ftp, remote_path)
-        
         target_check_path = suggested_path
         remote_exists = False
         try:
@@ -445,14 +548,14 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
             remote_exists = True
         except Exception:
             pass
-        
+
         try:
             ftp.close()
         except Exception:
             pass
 
         msg = f"Connected & Authenticated successfully via {protocol.upper()} to {host}:{port} as '{username}'."
-        
+
         if root_items:
             items_str = ", ".join(root_items[:8])
             if len(root_items) > 8:
@@ -489,8 +592,10 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         sftp_bin,
         "-P", str(port),
         "-o", "StrictHostKeyChecking=accept-new",
-        "-o", "ConnectTimeout=10",
-        "-o", "ServerAliveInterval=10",
+        "-o", "ConnectTimeout=15",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=6",
+        "-o", "TCPKeepAlive=yes",
     ]
     expanded_key = os.path.expanduser(key_path) if key_path else None
     if expanded_key and os.path.exists(expanded_key):
@@ -512,7 +617,7 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
     error_msg = ""
     start_time = time.time()
 
-    while time.time() - start_time < 12:
+    while time.time() - start_time < 15:
         r, _, _ = select.select([master_fd], [], [], 0.2)
         if r:
             try:
@@ -520,15 +625,15 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
                 if not chunk:
                     break
                 output.append(chunk)
-                
-                # Check for password prompt - wait 100ms for tcflush then send password
+
+                # Check for password prompt
                 if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
                     time.sleep(0.1)
                     os.write(master_fd, f"{password}\n".encode("utf-8"))
                     password_sent = True
                     continue
-                
-                # Check for successful sftp shell
+
+                # Check for successful sftp prompt
                 if "sftp>" in chunk:
                     auth_success = True
                     os.write(master_fd, b"pwd\nquit\n")
@@ -564,19 +669,19 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
         elif "Connection refused" in full_out:
             error_msg = (
                 f"SFTP Connection refused on {host}:{port}.\n\n"
-                f"Note: The server at {host} is currently rejecting connections on Port 22 (this typically happens when Fail2Ban rate-limits Port 22 after multiple fast attempts).\n\n"
-                f"You can use 'FTPS (SSL/TLS - Port 21)' in the Publish tab right now without waiting!"
+                f"Note: The server at {host} is currently rejecting connections on Port 22.\n\n"
+                f"You can use 'FTPS (SSL/TLS - Port 21)' in the Publish tab to sync without waiting."
             )
         elif not error_msg:
             lines = [l.strip() for l in full_out.splitlines() if l.strip()]
-            error_msg = lines[-1] if lines else f"SFTP session timed out or closed."
+            error_msg = lines[-1] if lines else "SFTP session timed out or closed."
 
         return {"success": False, "error": error_msg}
 
 
 def start_sync_job(base_dir, archive_slug, host, port=None, username="", password="", key_path="", remote_path="", options=None):
     """
-    Spawns an asynchronous background sync job to deploy archives/<slug>/ to remote destination.
+    Spawns an asynchronous background sync job to deploy local site/event/talk to remote destination.
     """
     options = options or {}
     slug_clean = (archive_slug or "").strip()
@@ -587,9 +692,11 @@ def start_sync_job(base_dir, archive_slug, host, port=None, username="", passwor
     if not os.path.exists(local_dir):
         local_dir = os.path.join(base_dir, "talks", slug_clean)
     if not os.path.exists(local_dir):
+        local_dir = os.path.join(base_dir, "events", slug_clean)
+    if not os.path.exists(local_dir):
         local_dir = os.path.join(base_dir, "archives", slug_clean)
     if not os.path.exists(local_dir):
-        return {"success": False, "error": f"Local site or talk '{slug_clean}' not found."}
+        return {"success": False, "error": f"Local site, event, or talk '{slug_clean}' not found."}
 
     protocol = (options.get("protocol") or "sftp").lower().strip()
     if not port:
@@ -604,7 +711,6 @@ def start_sync_job(base_dir, archive_slug, host, port=None, username="", passwor
 
     jobs_to_terminate = []
     with _PUBLISH_LOCK:
-        # Abort any prior in_progress jobs to free remote FTP sockets immediately
         for prior_id, prior_job in list(_PUBLISH_JOBS.items()):
             if prior_job.get("status") in ("queued", "in_progress") and not prior_job.get("completed"):
                 prior_job["cancelRequested"] = True
@@ -673,6 +779,268 @@ def cancel_sync_job(job_id):
     return {"success": True, "message": "Cancellation executed."}
 
 
+class FTPConnectionManager:
+    """
+    Manages persistent, auto-reconnecting FTP/FTPS connections with TCP keep-alives,
+    transparent retry on socket resets ([Errno 54], broken pipe, timeout),
+    and multi-layer remote directory file size discovery (MLSD, LIST parsing, SIZE fallback).
+    """
+    def __init__(self, job_id, host, port, username, password, remote_path, use_tls, log_fn):
+        self.job_id = job_id
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.remote_path = remote_path
+        self.use_tls = use_tls
+        self.log = log_fn
+        self.ftp = None
+        self.ctx = _get_relaxed_ssl_context()
+        self.normalized_target = None
+        self.remote_clean = None
+        self.created_dirs = set()
+        self.dir_cache = {}
+
+    def connect(self, max_retries=5, conn_timeout=30.0, data_timeout=60.0):
+        self.close()
+        last_err = ""
+        for attempt in range(1, max_retries + 1):
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(self.job_id)
+                if job and job.get("cancelRequested"):
+                    return False
+
+            try:
+                if attempt > 1:
+                    self.log(f"🔄 Reconnecting to {'FTPS (TLS)' if self.use_tls else 'FTP'} {self.host}:{self.port} (attempt {attempt}/{max_retries})...")
+                else:
+                    self.log(f"Connecting to {'FTPS (TLS)' if self.use_tls else 'FTP'} {self.host}:{self.port} as '{self.username}'...")
+
+                if self.use_tls:
+                    ftp = ResilientFTP_TLS(context=self.ctx, timeout=conn_timeout)
+                else:
+                    ftp = ResilientFTP(timeout=conn_timeout)
+
+                ftp._data_timeout = data_timeout
+                _register_active_handle(self.job_id, ftp=ftp)
+                ftp.connect(self.host, port=self.port, timeout=conn_timeout)
+                ftp.login(self.username, self.password)
+
+                if self.use_tls:
+                    try:
+                        ftp.prot_p()
+                    except Exception:
+                        try:
+                            ftp.prot_c()
+                        except Exception:
+                            pass
+
+                ftp.set_pasv(True)
+                self.ftp = ftp
+
+                if self.normalized_target is None:
+                    self.normalized_target = _normalize_ftp_path(ftp, self.remote_path)
+                    self.remote_clean = self.normalized_target.rstrip("/").replace("\\", "/") or "."
+
+                self.log(f"✓ {'Re-connected' if attempt > 1 else 'Authenticated'} successfully via {'FTPS (TLS)' if self.use_tls else 'FTP'}.")
+                return True
+            except Exception as e:
+                last_err = str(e)
+                self.close()
+                with _PUBLISH_LOCK:
+                    job = _PUBLISH_JOBS.get(self.job_id)
+                    if job and job.get("cancelRequested"):
+                        return False
+                if attempt < max_retries:
+                    backoff = min(10.0, attempt * 2.0)
+                    self.log(f"⚠️ Connection attempt {attempt} failed: {e}. Retrying in {backoff:.1f}s...")
+                    time.sleep(backoff)
+
+        # Fallback to plain FTP if FTPS failed
+        if self.use_tls:
+            self.log(f"Trying fallback to standard FTP (port {self.port})...")
+            try:
+                ftp = ResilientFTP(timeout=conn_timeout)
+                ftp._data_timeout = data_timeout
+                _register_active_handle(self.job_id, ftp=ftp)
+                ftp.connect(self.host, port=self.port, timeout=conn_timeout)
+                ftp.login(self.username, self.password)
+                ftp.set_pasv(True)
+                self.ftp = ftp
+                self.use_tls = False
+                if self.normalized_target is None:
+                    self.normalized_target = _normalize_ftp_path(ftp, self.remote_path)
+                    self.remote_clean = self.normalized_target.rstrip("/").replace("\\", "/") or "."
+                self.log("✓ Authenticated successfully via standard FTP fallback.")
+                return True
+            except Exception as e_plain:
+                self.close()
+                raise RuntimeError(f"FTP connection failed for user '{self.username}' on {self.host}:{self.port}.\n- TLS error: {last_err}\n- Plain error: {e_plain}")
+        else:
+            raise RuntimeError(f"FTP connection failed for user '{self.username}' on {self.host}:{self.port}: {last_err}")
+
+    def close(self):
+        if self.ftp:
+            try:
+                if hasattr(self.ftp, "sock") and self.ftp.sock:
+                    try:
+                        self.ftp.sock.shutdown(socket.SHUT_RDWR)
+                    except Exception:
+                        pass
+                    try:
+                        self.ftp.sock.close()
+                    except Exception:
+                        pass
+                self.ftp.close()
+            except Exception:
+                pass
+            self.ftp = None
+        _unregister_active_handle(self.job_id)
+
+    def ensure_connected(self):
+        if not self.ftp:
+            return self.connect()
+        try:
+            self.ftp.voidcmd("NOOP")
+            return True
+        except Exception:
+            return self.connect()
+
+    def makedirs(self, path):
+        clean_p = (path or "").strip().replace("\\", "/")
+        if not clean_p or clean_p in (".", "/"):
+            return
+        if clean_p in self.created_dirs:
+            return
+        parts = [p for p in clean_p.split("/") if p]
+        cur = "/" if clean_p.startswith("/") else ""
+        for p in parts:
+            cur = f"{cur.rstrip('/')}/{p}"
+            if cur in self.created_dirs:
+                continue
+            try:
+                self.ftp.cwd(cur)
+                self.created_dirs.add(cur)
+            except Exception:
+                try:
+                    self.ftp.mkd(cur)
+                    self.created_dirs.add(cur)
+                except Exception:
+                    try:
+                        self.ftp.mkd(p)
+                        self.created_dirs.add(cur)
+                    except Exception:
+                        pass
+                try:
+                    self.ftp.cwd(cur)
+                except Exception:
+                    try:
+                        self.ftp.cwd(p)
+                    except Exception:
+                        pass
+            try:
+                self.ftp.sendcmd(f"SITE CHMOD 755 {cur}")
+            except Exception:
+                pass
+
+    def get_remote_file_sizes(self, target_dir):
+        """
+        Discovers file sizes in target_dir using a multi-layer strategy:
+        1. MLSD (RFC 3659)
+        2. LIST parsing (Unix and DOS listing formats)
+        3. Caching to prevent redundant network round-trips
+        """
+        if target_dir in self.dir_cache:
+            return self.dir_cache[target_dir]
+
+        sizes = {}
+        try:
+            self.ensure_connected()
+            self.ftp.cwd(target_dir)
+
+            # Layer 1: MLSD
+            mlsd_worked = False
+            try:
+                for name, facts in self.ftp.mlsd():
+                    if facts.get("type") == "file":
+                        sz_val = facts.get("size")
+                        if sz_val is not None:
+                            sizes[name] = int(sz_val)
+                            mlsd_worked = True
+            except Exception:
+                mlsd_worked = False
+
+            # Layer 2: LIST parsing fallback
+            if not mlsd_worked:
+                list_lines = []
+                try:
+                    self.ftp.retrlines("LIST", list_lines.append)
+                    for line in list_lines:
+                        parsed = _parse_ftp_list_line(line)
+                        if parsed:
+                            sizes[parsed[0]] = parsed[1]
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        self.dir_cache[target_dir] = sizes
+        return sizes
+
+    def upload_file_with_retry(self, src_path, dst_dir, filename, sz, max_file_retries=5):
+        """
+        Uploads a single file, automatically recovering from socket errors,
+        broken pipes, or connection resets ([Errno 54]).
+        """
+        for attempt in range(1, max_file_retries + 1):
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(self.job_id)
+                if job and job.get("cancelRequested"):
+                    return False
+
+            try:
+                self.ensure_connected()
+                self.makedirs(dst_dir)
+                self.ftp.cwd(dst_dir)
+
+                with open(src_path, "rb") as f:
+                    try:
+                        self.ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+                    except ssl.SSLError as ssl_err:
+                        self.log(f"TLS data channel retry on '{filename}': {ssl_err}")
+                        try:
+                            self.ftp.prot_c()
+                        except Exception:
+                            pass
+                        f.seek(0)
+                        self.ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
+
+                try:
+                    self.ftp.sendcmd(f"SITE CHMOD 644 {filename}")
+                except Exception:
+                    pass
+
+                # Update directory cache with freshly uploaded file size
+                if dst_dir in self.dir_cache:
+                    self.dir_cache[dst_dir][filename] = sz
+
+                return True
+            except (OSError, ssl.SSLError, EOFError, *ftplib.all_errors) as net_err:
+                self.close()
+                with _PUBLISH_LOCK:
+                    job = _PUBLISH_JOBS.get(self.job_id)
+                    if job and job.get("cancelRequested"):
+                        return False
+
+                if attempt < max_file_retries:
+                    backoff = min(12.0, attempt * 2.0)
+                    self.log(f"⚠️ Connection dropped during upload of '{filename}' ({net_err}). Reconnecting in {backoff:.1f}s (retry {attempt}/{max_file_retries})...")
+                    time.sleep(backoff)
+                else:
+                    self.log(f"❌ Failed to upload '{filename}' after {max_file_retries} attempts: {net_err}")
+                    raise net_err
+
+
 def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, key_path, remote_path, protocol, options):
     """Worker function executed inside a daemon thread."""
     def log(msg):
@@ -680,12 +1048,12 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
             job = _PUBLISH_JOBS.get(job_id)
             if job:
                 job["logs"].append(f"[{time.strftime('%H:%M:%S')}] {msg}")
-                if len(job["logs"]) > 300:
-                    job["logs"] = job["logs"][-300:]
+                if len(job["logs"]) > 400:
+                    job["logs"] = job["logs"][-400:]
 
     try:
         log(f"Starting {protocol.upper()} deployment of '{slug}' to {username}@{host}:{port} -> {remote_path}...")
-        
+
         # Scan local directory to collect files
         local_files = []
         total_bytes = 0
@@ -702,7 +1070,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
         # Prioritize essential website files (index.html, archive.json, css, js) so the site goes live in seconds
         def _file_priority(item):
             rel_low = item["rel"].lower().replace("\\", "/")
-            if rel_low == "index.html":
+            if rel_low in ("index.html", "eventplayer.html", "singletalkplayer.html"):
                 return 0
             if rel_low.startswith("data/"):
                 return 1
@@ -715,6 +1083,8 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
             if rel_low.endswith((".mp3", ".m4a", ".wav", ".ogg", ".aac")):
                 return 5
             return 6
+
+        local_files.sort(key=_file_priority)
 
         # Collect referenced media from archive.json if available
         referenced_media = set()
@@ -742,7 +1112,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
 
         clean_mirror = _is_truthy(options.get("cleanMirror"), default=False) or _is_truthy(options.get("deleteRemote"), default=False)
 
-        # Foolproof component flags parsing
+        # Component filter flags
         has_inc_flags = ("includeApp" in options) or ("includeData" in options) or ("includeMedia" in options)
         if has_inc_flags:
             include_app = _is_truthy(options.get("includeApp"), default=False)
@@ -753,7 +1123,6 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
             include_data = True
             include_media = True
 
-        # Filter local files strictly according to selected components
         filtered_files = []
         for item in local_files:
             cat = classify_archive_file(item["rel"], referenced_media)
@@ -779,7 +1148,7 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
             log("🧪 DRY RUN MODE: Simulation active. No files will be modified on remote server.")
 
         log(f"Components: [Application: {'✓' if include_app else '✗'}, Data: {'✓' if include_data else '✗'}, Media: {'✓' if include_media else '✗'}]")
-        log(f"Sync Mode: {'Incremental Sync' if is_incremental else 'Always Replace Remote'} | Clean Mirror: {'Enabled (prunes orphaned remote files)' if clean_mirror else 'Disabled (Safe Mode)'}")
+        log(f"Sync Mode: {'Incremental Sync (skips unchanged files)' if is_incremental else 'Always Replace Remote'} | Clean Mirror: {'Enabled (prunes orphaned remote files)' if clean_mirror else 'Disabled (Safe Mode)'}")
         log(f"Found {len(local_files)} file(s) to synchronize ({total_bytes / (1024*1024):.1f} MB total).")
 
         if protocol in ("ftp", "ftps"):
@@ -797,7 +1166,9 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["filesTransferred"] = len(local_files)
                 job["bytesTransferred"] = total_bytes
                 job["endTime"] = time.time()
-                log("🎉 All archive files synchronized successfully!")
+                elapsed = max(1.0, job["endTime"] - job["startTime"])
+                speed_str = f"{(total_bytes / (1024*1024)) / elapsed:.2f} MB/s" if total_bytes > 1024*1024 else f"{(total_bytes / 1024) / elapsed:.1f} KB/s"
+                log(f"🎉 All archive files synchronized successfully in {int(elapsed//60)}m {int(elapsed%60)}s ({speed_str} avg)!")
             elif job and job.get("cancelRequested"):
                 job["status"] = "cancelled"
                 job["completed"] = True
@@ -814,10 +1185,173 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["endTime"] = time.time()
 
 
+def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
+    """
+    Executes FTP/FTPS transfer using the resilient connection manager with TCP keep-alives,
+    auto-reconnect on socket disconnects, multi-layer remote size discovery, and clean mirror pruning.
+    """
+    if dry_run:
+        simulated_files = 0
+        simulated_bytes = 0
+        for item in local_files:
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job and job.get("cancelRequested"):
+                    log("Aborting simulation upon user request.")
+                    return
+                if job:
+                    job["currentFile"] = item["rel"]
+            cat_name = item.get("category", "file").capitalize()
+            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB)")
+            simulated_files += 1
+            simulated_bytes += item["size"]
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["filesTransferred"] = simulated_files
+                    job["bytesTransferred"] = simulated_bytes
+                    if total_bytes > 0:
+                        job["percent"] = min(99, int((simulated_files / len(local_files)) * 100))
+            time.sleep(0.02)
+        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
+        return
+
+    mgr = FTPConnectionManager(job_id, host, port, username, password, remote_path, use_tls, log)
+    try:
+        mgr.connect(max_retries=5, conn_timeout=30.0, data_timeout=60.0)
+
+        remote_clean = mgr.remote_clean or "."
+        if mgr.normalized_target != remote_path.rstrip("/").replace("\\", "/"):
+            log(f"💡 Target remote path resolved: '{mgr.normalized_target}/'")
+        log(f"📂 Destination directory: '{remote_clean}/'")
+
+        mgr.makedirs(remote_clean)
+
+        uploaded_files = 0
+        uploaded_bytes = 0
+        skipped_files = 0
+        skipped_bytes = 0
+
+        transfer_start_time = time.time()
+        last_progress_update = time.time()
+
+        for item in local_files:
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job and job.get("cancelRequested"):
+                    log("Job cancelled by user.")
+                    return
+
+            rel = item["rel"].replace("\\", "/")
+            src = item["full"]
+            sz = item["size"]
+
+            if remote_clean not in (".", "/"):
+                rel_subdir = os.path.dirname(rel).replace("\\", "/")
+                dst_dir = f"/{remote_clean.strip('/')}/{rel_subdir}".rstrip("/")
+            else:
+                rel_subdir = os.path.dirname(rel).replace("\\", "/")
+                dst_dir = f"/{rel_subdir}".rstrip("/") if rel_subdir else "/"
+
+            filename = os.path.basename(rel)
+
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["currentFile"] = rel
+
+            should_upload = True
+            if incremental:
+                cached_sizes = mgr.get_remote_file_sizes(dst_dir)
+                if filename in cached_sizes and cached_sizes[filename] == sz:
+                    should_upload = False
+                    skipped_files += 1
+                    skipped_bytes += sz
+                elif not cached_sizes:
+                    try:
+                        mgr.ftp.cwd(dst_dir)
+                        rem_size = mgr.ftp.size(filename)
+                        if rem_size == sz:
+                            should_upload = False
+                            skipped_files += 1
+                            skipped_bytes += sz
+                    except Exception:
+                        should_upload = True
+
+            if not should_upload:
+                log(f"⏩ Skipped identical: {rel} ({sz / 1024:.1f} KB)")
+                transferred_total = uploaded_bytes + skipped_bytes
+                with _PUBLISH_LOCK:
+                    job = _PUBLISH_JOBS.get(job_id)
+                    if job:
+                        job["filesTransferred"] = uploaded_files + skipped_files
+                        job["bytesTransferred"] = transferred_total
+                        if total_bytes > 0:
+                            job["percent"] = min(99, int((transferred_total / total_bytes) * 100))
+                continue
+
+            # Upload file with auto-recovery
+            cat_name = item.get("category", "file").capitalize()
+            log(f"Uploading ({cat_name}) {rel} ({sz / 1024:.1f} KB)...")
+            mgr.upload_file_with_retry(src, dst_dir, filename, sz, max_file_retries=5)
+
+            uploaded_files += 1
+            uploaded_bytes += sz
+
+            now = time.time()
+            transferred_total = uploaded_bytes + skipped_bytes
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["filesTransferred"] = uploaded_files + skipped_files
+                    job["bytesTransferred"] = transferred_total
+                    if total_bytes > 0:
+                        job["percent"] = min(99, int((transferred_total / total_bytes) * 100))
+
+        # Clean Mirror Pruning
+        if clean_mirror and mgr.dir_cache:
+            log("🧹 Clean Mirror: Scanning for orphaned files on remote server...")
+            local_rel_set = set(item["rel"].replace("\\", "/") for item in local_files)
+            deleted_count = 0
+            for dst_dir, rem_sizes in list(mgr.dir_cache.items()):
+                for filename in list(rem_sizes.keys()):
+                    if dst_dir.startswith(f"/{remote_clean.strip('/')}"):
+                        sub_part = dst_dir[len(f"/{remote_clean.strip('/')}"):].strip("/")
+                        file_rel = f"{sub_part}/{filename}".strip("/") if sub_part else filename
+                    else:
+                        file_rel = filename
+
+                    file_rel_low = file_rel.lower()
+                    in_scope = False
+                    if file_rel_low.startswith("data/") and include_data:
+                        in_scope = True
+                    elif file_rel_low.startswith("media/") and include_media:
+                        in_scope = True
+                    elif not file_rel_low.startswith(("data/", "media/")) and include_app:
+                        in_scope = True
+
+                    if in_scope and file_rel not in local_rel_set:
+                        try:
+                            mgr.ftp.cwd(dst_dir)
+                            mgr.ftp.delete(filename)
+                            log(f"🗑️ Deleted remote orphaned file: {file_rel}")
+                            deleted_count += 1
+                        except Exception as del_err:
+                            log(f"⚠️ Could not delete remote file {file_rel}: {del_err}")
+
+            if deleted_count > 0:
+                log(f"✓ Clean Mirror: {deleted_count} orphaned file(s) deleted.")
+            else:
+                log("✓ Clean Mirror: No orphaned remote files found.")
+
+    finally:
+        mgr.close()
+
+
 def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
     """
-    Executes SFTP synchronization using a PTY interactive pseudo-terminal.
-    Behaves 100% identically to a user connecting in their terminal window.
+    Executes SFTP synchronization using a PTY interactive pseudo-terminal with SSH keep-alives,
+    automatic reconnection, and incremental resume support.
     """
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
@@ -826,39 +1360,6 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
     remote_clean = remote_path.rstrip("/").replace("\\", "/")
     if not remote_clean:
         remote_clean = "."
-
-    # Build directory structure and put commands
-    subdirs = set()
-    for item in local_files:
-        rel_dir = os.path.dirname(item["rel"]).replace("\\", "/")
-        if rel_dir:
-            p_parts = rel_dir.split("/")
-            c_dir = ""
-            for p in p_parts:
-                c_dir = f"{c_dir}/{p}" if c_dir else p
-                subdirs.add(c_dir)
-
-    commands_queue = []
-    if remote_clean not in (".", "/"):
-        commands_queue.append(f'-mkdir "{remote_clean}"\n')
-
-    for d in sorted(subdirs):
-        if remote_clean not in (".", "/"):
-            full_rem_dir = f"{remote_clean}/{d}"
-        else:
-            full_rem_dir = d
-        commands_queue.append(f'-mkdir "{full_rem_dir}"\n')
-
-    for item in local_files:
-        src = item["full"]
-        if remote_clean not in (".", "/"):
-            dst = f"{remote_clean}/{item['rel']}".replace("\\", "/")
-        else:
-            dst = item["rel"].replace("\\", "/")
-        if not dry_run:
-            commands_queue.append(f'put "{src}" "{dst}"\n')
-
-    commands_queue.append("quit\n")
 
     if dry_run:
         log(f"🧪 DRY RUN: Simulating deployment of {len(local_files)} file(s) ({total_bytes / (1024*1024):.1f} MB) to {remote_clean}/.")
@@ -887,490 +1388,180 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
         log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
         return
 
-    master_fd, slave_fd = pty.openpty()
+    # Build directory structure
+    subdirs = set()
+    for item in local_files:
+        rel_dir = os.path.dirname(item["rel"]).replace("\\", "/")
+        if rel_dir:
+            p_parts = rel_dir.split("/")
+            c_dir = ""
+            for p in p_parts:
+                c_dir = f"{c_dir}/{p}" if c_dir else p
+                subdirs.add(c_dir)
+
     target = f"{username}@{host}" if username else host
-    cmd = [
-        sftp_bin,
-        "-P", str(port),
-        "-o", "StrictHostKeyChecking=accept-new",
-        "-o", "ConnectTimeout=15",
-        "-o", "ServerAliveInterval=15",
-    ]
     expanded_key = os.path.expanduser(key_path) if key_path else None
-    if expanded_key and os.path.exists(expanded_key):
-        cmd.extend(["-i", expanded_key])
-    cmd.append(target)
 
-    log(f"Connecting via SFTP (PTY) to {target}:{port}...")
-    proc = subprocess.Popen(
-        cmd,
-        stdin=slave_fd,
-        stdout=slave_fd,
-        stderr=slave_fd,
-        close_fds=True
-    )
-    os.close(slave_fd)
-
-    _register_active_handle(job_id, proc=proc)
-
-    password_sent = False
-    queue_idx = 0
+    # Auto-reconnection SFTP loop
+    current_file_idx = 0
+    max_sftp_retries = 5
     files_uploaded = 0
     uploaded_bytes = 0
     file_map = {os.path.basename(item["rel"]): item for item in local_files}
 
-    start_time = time.time()
-    last_activity = time.time()
-
-    while True:
+    for session_attempt in range(1, max_sftp_retries + 1):
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
             if job and job.get("cancelRequested"):
-                log("Aborting SFTP transfer upon user request...")
-                try:
-                    os.write(master_fd, b"quit\n")
-                    proc.terminate()
-                except Exception:
-                    pass
-                break
+                log("Job cancelled by user.")
+                return
 
-        r, _, _ = select.select([master_fd], [], [], 0.2)
-        if r:
-            try:
-                chunk = os.read(master_fd, 2048).decode("utf-8", errors="replace")
-                if not chunk:
+        if current_file_idx >= len(local_files):
+            break
+
+        remaining_files = local_files[current_file_idx:]
+        commands_queue = []
+
+        # Ensure remote directories exist on first attempt
+        if session_attempt == 1:
+            if remote_clean not in (".", "/"):
+                commands_queue.append(f'-mkdir "{remote_clean}"\n')
+            for d in sorted(subdirs):
+                full_rem_dir = f"{remote_clean}/{d}" if remote_clean not in (".", "/") else d
+                commands_queue.append(f'-mkdir "{full_rem_dir}"\n')
+
+        for item in remaining_files:
+            src = item["full"]
+            dst = f"{remote_clean}/{item['rel']}".replace("\\", "/") if remote_clean not in (".", "/") else item["rel"].replace("\\", "/")
+            commands_queue.append(f'put "{src}" "{dst}"\n')
+
+        commands_queue.append("quit\n")
+
+        master_fd, slave_fd = pty.openpty()
+        cmd = [
+            sftp_bin,
+            "-P", str(port),
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "ConnectTimeout=30",
+            "-o", "ServerAliveInterval=15",
+            "-o", "ServerAliveCountMax=6",
+            "-o", "TCPKeepAlive=yes",
+        ]
+        if expanded_key and os.path.exists(expanded_key):
+            cmd.extend(["-i", expanded_key])
+        cmd.append(target)
+
+        if session_attempt > 1:
+            log(f"🔄 Reconnecting via SFTP (attempt {session_attempt}/{max_sftp_retries}) to resume from file {current_file_idx + 1}/{len(local_files)}...")
+        else:
+            log(f"Connecting via SFTP (PTY) to {target}:{port}...")
+
+        proc = subprocess.Popen(
+            cmd,
+            stdin=slave_fd,
+            stdout=slave_fd,
+            stderr=slave_fd,
+            close_fds=True
+        )
+        os.close(slave_fd)
+        _register_active_handle(job_id, proc=proc)
+
+        password_sent = False
+        queue_idx = 0
+        last_activity = time.time()
+        session_succeeded = False
+
+        while True:
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job and job.get("cancelRequested"):
+                    log("Aborting SFTP transfer upon user request...")
+                    try:
+                        os.write(master_fd, b"quit\n")
+                        proc.terminate()
+                    except Exception:
+                        pass
                     break
-                last_activity = time.time()
-                
-                # Check for password prompt - wait 100ms for tcflush then send password
-                if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
-                    log("Sending authentication credentials via terminal pipe...")
-                    time.sleep(0.1)
-                    os.write(master_fd, f"{password}\n".encode("utf-8"))
-                    password_sent = True
-                    continue
 
-                # Check for sftp interactive prompt ready
-                if "sftp>" in chunk:
-                    if queue_idx < len(commands_queue):
-                        next_cmd = commands_queue[queue_idx]
-                        queue_idx += 1
-                        os.write(master_fd, next_cmd.encode("utf-8"))
+            r, _, _ = select.select([master_fd], [], [], 0.2)
+            if r:
+                try:
+                    chunk = os.read(master_fd, 2048).decode("utf-8", errors="replace")
+                    if not chunk:
+                        break
+                    last_activity = time.time()
 
-                # Parse output lines
-                for raw_line in chunk.splitlines():
-                    line_str = raw_line.strip()
-                    if not line_str or line_str.startswith("sftp>"):
+                    # Check for password prompt
+                    if not password_sent and ("password:" in chunk.lower() or "passphrase:" in chunk.lower()):
+                        log("Sending authentication credentials via terminal pipe...")
+                        time.sleep(0.1)
+                        os.write(master_fd, f"{password}\n".encode("utf-8"))
+                        password_sent = True
                         continue
 
-                    if "Uploading" in line_str:
-                        files_uploaded += 1
-                        base = os.path.basename(line_str.split()[-1].strip('"\''))
-                        matched = file_map.get(base)
-                        if matched:
-                            uploaded_bytes += matched["size"]
+                    # Feed next command when prompt ready
+                    if "sftp>" in chunk:
+                        if queue_idx < len(commands_queue):
+                            next_cmd = commands_queue[queue_idx]
+                            queue_idx += 1
+                            os.write(master_fd, next_cmd.encode("utf-8"))
+                        else:
+                            session_succeeded = True
 
-                        with _PUBLISH_LOCK:
-                            job = _PUBLISH_JOBS.get(job_id)
-                            if job:
-                                job["currentFile"] = base
-                                job["filesTransferred"] = files_uploaded
-                                job["bytesTransferred"] = uploaded_bytes
-                                if total_bytes > 0:
-                                    job["percent"] = min(99, int((files_uploaded / len(local_files)) * 100))
+                    # Parse upload progress lines
+                    for raw_line in chunk.splitlines():
+                        line_str = raw_line.strip()
+                        if not line_str or line_str.startswith("sftp>"):
+                            continue
 
-                        log(line_str)
-                    elif "Permission denied" in line_str or "Failure" in line_str:
-                        log(f"⚠️ {line_str}")
-                    else:
-                        log(line_str)
+                        if "Uploading" in line_str:
+                            files_uploaded += 1
+                            current_file_idx += 1
+                            base = os.path.basename(line_str.split()[-1].strip('"\''))
+                            matched = file_map.get(base)
+                            if matched:
+                                uploaded_bytes += matched["size"]
 
-            except OSError:
+                            with _PUBLISH_LOCK:
+                                job = _PUBLISH_JOBS.get(job_id)
+                                if job:
+                                    job["currentFile"] = base
+                                    job["filesTransferred"] = files_uploaded
+                                    job["bytesTransferred"] = uploaded_bytes
+                                    if total_bytes > 0:
+                                        job["percent"] = min(99, int((uploaded_bytes / total_bytes) * 100))
+
+                            log(line_str)
+                        elif "Permission denied" in line_str or "Failure" in line_str:
+                            log(f"⚠️ {line_str}")
+                        else:
+                            log(line_str)
+
+                except OSError:
+                    break
+
+            if proc.poll() is not None:
                 break
 
-        if proc.poll() is not None:
-            break
-
-        # Inactivity timeout
-        if time.time() - last_activity > 45:
-            log("⚠️ SFTP session idle timeout.")
-            break
-
-    try:
-        proc.terminate()
-        proc.wait(timeout=2)
-    except Exception:
-        pass
-    os.close(master_fd)
-
-    if proc.returncode != 0 and files_uploaded == 0 and not (job and job.get("cancelRequested")):
-        raise RuntimeError(f"SFTP session ended with exit code {proc.returncode}.")
-
-
-def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
-    """Executes FTP/FTPS transfer using Python's standard ftplib with resilient directory caching and SSL session reuse."""
-    ftp = None
-    ctx = _get_relaxed_ssl_context()
-    
-    max_retries = 1 if dry_run else 3
-    conn_timeout = 2.0 if dry_run else 10.0
-    connected = False
-    last_err = ""
-
-    for attempt in range(1, max_retries + 1):
-        with _PUBLISH_LOCK:
-            job = _PUBLISH_JOBS.get(job_id)
-            if job and job.get("cancelRequested"):
-                log("Aborting connection attempt upon user request.")
-                return
+            # Inactivity timeout (60s)
+            if time.time() - last_activity > 60:
+                log("⚠️ SFTP session idle timeout.")
+                break
 
         try:
-            log(f"Connecting to {'FTPS (TLS)' if use_tls else 'FTP'} {host}:{port} as '{username}' (attempt {attempt}/{max_retries})...")
-            if use_tls:
-                ftp = ReusedSslFTP_TLS(context=ctx, timeout=conn_timeout)
-            else:
-                ftp = ftplib.FTP(timeout=conn_timeout)
-            _register_active_handle(job_id, ftp=ftp)
-            ftp.connect(host, port=port, timeout=conn_timeout)
-            ftp.login(username, password)
-            if use_tls:
-                try:
-                    ftp.prot_p()
-                except Exception:
-                    try:
-                        ftp.prot_c()
-                    except Exception:
-                        pass
-            ftp.set_pasv(True)
-            connected = True
-            log(f"✓ Authenticated successfully via {'FTPS (TLS)' if use_tls else 'FTP'}.")
-            break
-        except Exception as e_conn:
-            last_err = str(e_conn)
-            log(f"⚠️ Connection attempt {attempt} failed: {e_conn}")
-            if ftp:
-                try:
-                    if hasattr(ftp, "sock") and ftp.sock:
-                        try:
-                            ftp.sock.shutdown(socket.SHUT_RDWR)
-                        except Exception:
-                            pass
-                        try:
-                            ftp.sock.close()
-                        except Exception:
-                            pass
-                    ftp.close()
-                except Exception:
-                    pass
-                ftp = None
-
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job and job.get("cancelRequested"):
-                    log("Aborting connection attempt upon user request.")
-                    return
-
-            if attempt < max_retries:
-                log("Waiting 1 second before retrying connection...")
-                time.sleep(1.0)
-
-    if not connected:
-        # Fallback to plain FTP if FTPS failed
-        if use_tls:
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job and job.get("cancelRequested"):
-                    log("Aborting connection attempt upon user request.")
-                    return
-
-            log(f"Trying fallback to standard FTP (port {port})...")
-            try:
-                ftp = ftplib.FTP(timeout=10.0)
-                _register_active_handle(job_id, ftp=ftp)
-                ftp.connect(host, port=port, timeout=10.0)
-                ftp.login(username, password)
-                ftp.set_pasv(True)
-                log("✓ Authenticated successfully via standard FTP fallback.")
-                connected = True
-            except Exception as e_plain:
-                if ftp:
-                    try:
-                        if hasattr(ftp, "sock") and ftp.sock:
-                            try:
-                                ftp.sock.shutdown(socket.SHUT_RDWR)
-                            except Exception:
-                                pass
-                            try:
-                                ftp.sock.close()
-                            except Exception:
-                                pass
-                        ftp.close()
-                    except Exception:
-                        pass
-                    ftp = None
-                if dry_run:
-                    log(f"⚠️ Note: Remote server '{host}:{port}' not reachable ({e_plain}). Simulating deployment locally based on selected components...")
-                else:
-                    raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}.\n- TLS error: {last_err}\n- Plain error: {str(e_plain)}\n\nTip: If your IP is temporarily rate-limited, wait 1-2 minutes or check firewall settings.")
-        else:
-            if dry_run:
-                log(f"⚠️ Note: Remote server '{host}:{port}' not reachable ({last_err}). Simulating deployment locally based on selected components...")
-            else:
-                raise RuntimeError(f"FTP connection failed for user '{username}' on {host}:{port}: {last_err}")
-
-    if not connected and dry_run:
-        simulated_files = 0
-        simulated_bytes = 0
-        for item in local_files:
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job and job.get("cancelRequested"):
-                    log("Aborting simulation upon user request.")
-                    return
-                if job:
-                    job["currentFile"] = item["rel"]
-            cat_name = item.get("category", "file").capitalize()
-            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB)")
-            simulated_files += 1
-            simulated_bytes += item["size"]
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job:
-                    job["filesTransferred"] = simulated_files
-                    job["bytesTransferred"] = simulated_bytes
-                    if total_bytes > 0:
-                        job["percent"] = min(99, int((simulated_files / len(local_files)) * 100))
-            time.sleep(0.02)
-        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
-        return
-
-    try:
-        # Smart normalize path relative to FTP chroot
-        normalized_target = _normalize_ftp_path(ftp, remote_path)
-        if normalized_target != remote_path.rstrip("/").replace("\\", "/"):
-            log(f"💡 Target remote path resolved: '{normalized_target}/'")
-
-        remote_clean = normalized_target.rstrip("/").replace("\\", "/")
-        if not remote_clean:
-            remote_clean = "."
-
-        log(f"📂 Destination directory: '{remote_clean}/'")
-
-        def ftp_makedirs(path):
-            clean_p = (path or "").strip().replace("\\", "/")
-            if not clean_p or clean_p in (".", "/"):
-                try:
-                    ftp.cwd("/")
-                except Exception:
-                    pass
-                return
-            parts = [p for p in clean_p.split("/") if p]
-            cur = "/" if clean_p.startswith("/") else ""
-            for p in parts:
-                cur = f"{cur.rstrip('/')}/{p}"
-                try:
-                    ftp.cwd(cur)
-                except Exception:
-                    try:
-                        ftp.mkd(cur)
-                    except Exception:
-                        try:
-                            ftp.mkd(p)
-                        except Exception:
-                            pass
-                    try:
-                        ftp.cwd(cur)
-                    except Exception:
-                        try:
-                            ftp.cwd(p)
-                        except Exception:
-                            pass
-                try:
-                    ftp.sendcmd(f"SITE CHMOD 755 {cur}")
-                except Exception:
-                    try:
-                        ftp.sendcmd(f"SITE CHMOD 755 {p}")
-                    except Exception:
-                        pass
-
-        ftp_makedirs(remote_clean)
-
-        uploaded_files = 0
-        uploaded_bytes = 0
-        skipped_files = 0
-
-        # Directory cache to prevent flooding server with hundreds of SIZE commands
-        remote_dir_cache = {}
-
-        def get_dir_file_sizes(target_dir):
-            if target_dir in remote_dir_cache:
-                return remote_dir_cache[target_dir]
-            sizes = {}
-            try:
-                ftp.cwd(target_dir)
-                try:
-                    for name, facts in ftp.mlsd():
-                        if facts.get("type") == "file":
-                            sizes[name] = int(facts.get("size", -1))
-                except Exception:
-                    pass
-            except Exception:
-                pass
-            remote_dir_cache[target_dir] = sizes
-            return sizes
-
-        for item in local_files:
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job and job.get("cancelRequested"):
-                    log("Job cancelled by user.")
-                    return
-
-            rel = item["rel"].replace("\\", "/")
-            src = item["full"]
-            sz = item["size"]
-            if remote_clean not in (".", "/"):
-                rel_subdir = os.path.dirname(rel).replace("\\", "/")
-                dst_dir = f"/{remote_clean.strip('/')}/{rel_subdir}".rstrip("/")
-            else:
-                rel_subdir = os.path.dirname(rel).replace("\\", "/")
-                dst_dir = f"/{rel_subdir}".rstrip("/") if rel_subdir else "/"
-            
-            filename = os.path.basename(rel)
-
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job:
-                    job["currentFile"] = rel
-
-            should_upload = True
-            if incremental:
-                cached_sizes = get_dir_file_sizes(dst_dir)
-                if filename in cached_sizes and cached_sizes[filename] == sz:
-                    should_upload = False
-                    skipped_files += 1
-                elif not cached_sizes:
-                    try:
-                        ftp.cwd(dst_dir)
-                        rem_size = ftp.size(filename)
-                        if rem_size == sz:
-                            should_upload = False
-                            skipped_files += 1
-                    except Exception:
-                        should_upload = True
-
-            if not should_upload:
-                log(f"⏩ Skipped identical: {rel} ({sz / 1024:.1f} KB)")
-                uploaded_bytes += sz
-                continue
-
-            if dry_run:
-                cat_name = item.get("category", "file").capitalize()
-                log(f"[DRY-RUN] Would upload ({cat_name}): {rel} -> {dst_dir}/{filename} ({sz / 1024:.1f} KB)")
-                uploaded_files += 1
-                uploaded_bytes += sz
-                with _PUBLISH_LOCK:
-                    job = _PUBLISH_JOBS.get(job_id)
-                    if job:
-                        job["filesTransferred"] = uploaded_files
-                        job["bytesTransferred"] = uploaded_bytes
-                        if total_bytes > 0:
-                            job["percent"] = min(99, int((uploaded_files / len(local_files)) * 100))
-                time.sleep(0.02)
-            else:
-                ftp_makedirs(dst_dir)
-                ftp.cwd(dst_dir)
-                log(f"Uploading {rel} -> {dst_dir}/{filename} ({sz / 1024:.1f} KB)...")
-                with open(src, "rb") as f:
-                    try:
-                        ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
-                    except ssl.SSLError as ssl_err:
-                        log(f"TLS data channel retry on {filename}: {ssl_err}")
-                        try:
-                            ftp.prot_c()
-                        except Exception:
-                            pass
-                        f.seek(0)
-                        ftp.storbinary(f"STOR {filename}", f, blocksize=65536)
-                    except Exception as upload_err:
-                        log(f"❌ Failed to upload {filename} to {dst_dir}: {upload_err}")
-                        raise upload_err
-
-                # Ensure web-readable permissions
-                try:
-                    ftp.sendcmd(f"SITE CHMOD 644 {filename}")
-                except Exception:
-                    pass
-
-                uploaded_files += 1
-                uploaded_bytes += sz
-
-            with _PUBLISH_LOCK:
-                job = _PUBLISH_JOBS.get(job_id)
-                if job:
-                    job["filesTransferred"] = uploaded_files + skipped_files
-                    job["bytesTransferred"] = uploaded_bytes
-                    if total_bytes > 0:
-                        job["percent"] = min(99, int(((uploaded_files + skipped_files) / len(local_files)) * 100))
-
-        # Clean Mirror Pruning (Delete Remote)
-        if clean_mirror and remote_dir_cache:
-            log("🧹 Clean Mirror: Scanning for orphaned files on remote server...")
-            local_rel_set = set(item["rel"].replace("\\", "/") for item in local_files)
-            deleted_count = 0
-            for dst_dir, rem_sizes in list(remote_dir_cache.items()):
-                for filename in list(rem_sizes.keys()):
-                    # Reconstruct relative path
-                    if dst_dir.startswith(f"/{remote_clean.strip('/')}"):
-                        sub_part = dst_dir[len(f"/{remote_clean.strip('/')}"):].strip("/")
-                        file_rel = f"{sub_part}/{filename}".strip("/") if sub_part else filename
-                    else:
-                        file_rel = filename
-
-                    file_rel_low = file_rel.lower()
-                    in_scope = False
-                    if file_rel_low.startswith("data/") and include_data:
-                        in_scope = True
-                    elif file_rel_low.startswith("media/") and include_media:
-                        in_scope = True
-                    elif not file_rel_low.startswith(("data/", "media/")) and include_app:
-                        in_scope = True
-
-                    if in_scope and file_rel not in local_rel_set:
-                        if dry_run:
-                            log(f"[DRY-RUN] Would delete orphaned remote file: {file_rel}")
-                            deleted_count += 1
-                        else:
-                            try:
-                                ftp.cwd(dst_dir)
-                                ftp.delete(filename)
-                                log(f"🗑️ Deleted remote orphaned file: {file_rel}")
-                                deleted_count += 1
-                            except Exception as del_err:
-                                log(f"⚠️ Could not delete remote file {file_rel}: {del_err}")
-
-            if deleted_count > 0:
-                log(f"✓ Clean Mirror: {deleted_count} orphaned file(s) {'would be deleted' if dry_run else 'deleted'}.")
-            else:
-                log("✓ Clean Mirror: No orphaned remote files found.")
-
-    finally:
-        try:
-            if ftp:
-                try:
-                    ftp.quit()
-                except Exception:
-                    if hasattr(ftp, "sock") and ftp.sock:
-                        try:
-                            ftp.sock.shutdown(socket.SHUT_RDWR)
-                        except Exception:
-                            pass
-                        try:
-                            ftp.sock.close()
-                        except Exception:
-                            pass
-                    ftp.close()
+            proc.terminate()
+            proc.wait(timeout=2)
         except Exception:
             pass
-        finally:
-            _unregister_active_handle(job_id)
+        os.close(master_fd)
+        _unregister_active_handle(job_id)
+
+        if current_file_idx >= len(local_files):
+            break
+
+        if session_attempt < max_sftp_retries:
+            backoff = min(10.0, session_attempt * 2.0)
+            log(f"⚠️ SFTP session disconnected at file {current_file_idx}/{len(local_files)}. Reconnecting in {backoff:.1f}s...")
+            time.sleep(backoff)
+        else:
+            raise RuntimeError(f"SFTP session terminated after {max_sftp_retries} attempts.")
