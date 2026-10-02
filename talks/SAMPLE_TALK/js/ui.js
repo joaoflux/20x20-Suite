@@ -1303,7 +1303,7 @@ class UIManager {
       const grid = document.createElement("div");
       grid.className = "talk-grid";
       pagedTalks.forEach(talk => {
-        grid.appendChild(this._createTalkCard(talk));
+        grid.appendChild(this._createTalkCard(talk, { showSlot: false }));
       });
       this.homeContent.appendChild(grid);
 
@@ -1415,7 +1415,7 @@ class UIManager {
         const grid = document.createElement("div");
         grid.className = "talk-grid";
         eventTalks.forEach(talk => {
-          grid.appendChild(this._createTalkCard(talk));
+          grid.appendChild(this._createTalkCard(talk, { showSlot: true }));
         });
 
         section.appendChild(header);
@@ -1475,7 +1475,7 @@ class UIManager {
       const grid = document.createElement("div");
       grid.className = "talk-grid";
       pagedTalks.forEach(talk => {
-        grid.appendChild(this._createTalkCard(talk));
+        grid.appendChild(this._createTalkCard(talk, { showSlot: false }));
       });
       this.homeContent.appendChild(grid);
 
@@ -1540,7 +1540,7 @@ class UIManager {
     const pagedTalks = allTalksSorted.slice(startIndex, endIndex);
 
     pagedTalks.forEach(talk => {
-      this.allTalksGrid.appendChild(this._createTalkCard(talk));
+      this.allTalksGrid.appendChild(this._createTalkCard(talk, { showSlot: false }));
     });
 
     // Render Pagination
@@ -1644,7 +1644,7 @@ class UIManager {
       const grid = document.createElement("div");
       grid.className = "talk-grid";
       eventTalks.forEach(talk => {
-        grid.appendChild(this._createTalkCard(talk));
+        grid.appendChild(this._createTalkCard(talk, { showSlot: true }));
       });
 
       section.appendChild(header);
@@ -1880,7 +1880,7 @@ class UIManager {
     const pagedTalks = results.slice(startIndex, endIndex);
 
     pagedTalks.forEach(talk => {
-      this.exploreContent.appendChild(this._createTalkCard(talk));
+      this.exploreContent.appendChild(this._createTalkCard(talk, { showSlot: false }));
     });
 
     // Render Pagination
@@ -2030,13 +2030,14 @@ class UIManager {
   // CARD FACTORY
   // ==========================================
 
-  _createTalkCard(talk) {
+  _createTalkCard(talk, options = {}) {
+    const showSlot = options.showSlot === true;
     const card = document.createElement("div");
     card.className = "talk-card";
 
     const thumbHtml = talk.thumbnail
       ? `<img class="card-thumb-img" src="${talk.thumbnail}" alt="${this._escapeHtml(talk.speaker)}" loading="lazy">`
-      : `<div class="card-thumb-placeholder">${this._escapeHtml(talk.slot || "PK")}</div>`;
+      : `<div class="card-thumb-placeholder">${this._escapeHtml((showSlot && talk.slot) ? talk.slot : "PK")}</div>`;
 
     const showMissingAudioBadge = window.dataStore.showMissingAudioIndicator() && !talk.hasAudio;
     const noAudioText = window.i18n ? window.i18n.t("noAudio") : "No Audio";
@@ -2061,10 +2062,14 @@ class UIManager {
       ? window.i18n.t("slideCount", { count: talk.slideCount || 20 })
       : `${talk.slideCount || 20} slides`;
 
+    const slotBadge = showSlot
+      ? `<div class="card-badge-slot">#${talk.slot || "01"}</div>`
+      : "";
+
     card.innerHTML = `
       <div class="card-thumbnail-wrapper" role="button" tabindex="0">
         ${thumbHtml}
-        <div class="card-badge-slot">#${talk.slot || "01"}</div>
+        ${slotBadge}
         ${noAudioBadge}
         <div class="card-play-overlay">
           <div class="play-circle">
