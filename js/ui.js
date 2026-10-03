@@ -147,12 +147,14 @@ class UIManager {
         if (isDropdownEnabled && dropdown) {
           if (e.target.closest(".current-site-item")) {
             dropdown.classList.add("hidden");
+            this.navLogo.classList.remove("dropdown-open");
             this.isFeaturedTalkClosed = false;
             this.showHome();
             return;
           }
           // Toggle dropdown menu
-          dropdown.classList.toggle("hidden");
+          const isHidden = dropdown.classList.toggle("hidden");
+          this.navLogo.classList.toggle("dropdown-open", !isHidden);
           return;
         }
 
@@ -169,6 +171,7 @@ class UIManager {
         if (dropdown && !dropdown.classList.contains("hidden")) {
           dropdown.classList.add("hidden");
         }
+        this.navLogo.classList.remove("dropdown-open");
       }
     });
 
@@ -179,6 +182,7 @@ class UIManager {
         if (dropdown && !dropdown.classList.contains("hidden")) {
           dropdown.classList.add("hidden");
         }
+        this.navLogo.classList.remove("dropdown-open");
       }
     });
 
@@ -2193,7 +2197,7 @@ class UIManager {
     if (existingCaret) existingCaret.remove();
 
     if (!isDropdownEnabled || partnerSites.length === 0) {
-      this.navLogo.classList.remove("has-dropdown");
+      this.navLogo.classList.remove("has-dropdown", "dropdown-open");
       return;
     }
 

@@ -1628,7 +1628,10 @@ button {
 
 .logo-text {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .brand-title {
@@ -9401,6 +9404,8 @@ body.theme-light .contact-success-message {
 .brand-title-caret {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   margin-left: 6px;
   color: var(--text-muted);
   transition: transform var(--transition-fast), color var(--transition-fast);
@@ -9408,6 +9413,11 @@ body.theme-light .contact-success-message {
 
 .logo-area.has-dropdown:hover .brand-title-caret {
   color: var(--text-primary);
+}
+
+.logo-area.dropdown-open .brand-title-caret {
+  transform: rotate(180deg);
+  color: var(--primary);
 }
 
 .site-title-dropdown-menu {
