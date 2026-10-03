@@ -71,6 +71,14 @@ class PKArchiveManagerApp {
     this.archiveSettingsCard = document.getElementById('archive-settings-card');
     this.isSettingsPanelCollapsed = false;
 
+    // Partner Sites Configuration Elements
+    this.editorPartnersEnable = document.getElementById('editor-partners-enable');
+    this.editorPartnersShowNav = document.getElementById('editor-partners-show-nav');
+    this.editorPartnersShowDropdown = document.getElementById('editor-partners-show-dropdown');
+    this.editorPartnersOpenNewTab = document.getElementById('editor-partners-open-new-tab');
+    this.partnersListContainer = document.getElementById('partners-list-container');
+    this.btnAddPartnerSite = document.getElementById('btn-add-partner-site');
+
     // Editor Buttons & State
     this.btnEditorExpandAll = document.getElementById('btn-editor-expand-all');
     this.btnEditorCollapseAll = document.getElementById('btn-editor-collapse-all');
@@ -653,6 +661,61 @@ class PKArchiveManagerApp {
         this._setDirtyState();
       });
     });
+
+    // Partner Sites global settings bindings
+    if (this.editorPartnersEnable) {
+      this.editorPartnersEnable.addEventListener('change', () => {
+        if (this.currentArchive) {
+          if (!this.currentArchive.partners) {
+            this.currentArchive.partners = { enabled: true, showInNav: true, showInHeaderDropdown: false, openInNewTab: true, items: [] };
+          }
+          this.currentArchive.partners.enabled = this.editorPartnersEnable.checked;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.editorPartnersShowNav) {
+      this.editorPartnersShowNav.addEventListener('change', () => {
+        if (this.currentArchive) {
+          if (!this.currentArchive.partners) {
+            this.currentArchive.partners = { enabled: true, showInNav: true, showInHeaderDropdown: false, openInNewTab: true, items: [] };
+          }
+          this.currentArchive.partners.showInNav = this.editorPartnersShowNav.checked;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.editorPartnersShowDropdown) {
+      this.editorPartnersShowDropdown.addEventListener('change', () => {
+        if (this.currentArchive) {
+          if (!this.currentArchive.partners) {
+            this.currentArchive.partners = { enabled: true, showInNav: true, showInHeaderDropdown: false, openInNewTab: true, items: [] };
+          }
+          this.currentArchive.partners.showInHeaderDropdown = this.editorPartnersShowDropdown.checked;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.editorPartnersOpenNewTab) {
+      this.editorPartnersOpenNewTab.addEventListener('change', () => {
+        if (this.currentArchive) {
+          if (!this.currentArchive.partners) {
+            this.currentArchive.partners = { enabled: true, showInNav: true, showInHeaderDropdown: false, openInNewTab: true, items: [] };
+          }
+          this.currentArchive.partners.openInNewTab = this.editorPartnersOpenNewTab.checked;
+          this._setDirtyState();
+        }
+      });
+    }
+
+    if (this.btnAddPartnerSite) {
+      this.btnAddPartnerSite.addEventListener('click', () => {
+        this._addPartnerSiteItem();
+      });
+    }
 
     // Search Engine Visibility binding
     document.querySelectorAll('input[name="editor-hide-search-engines"]').forEach(radio => {
@@ -1870,6 +1933,26 @@ class PKArchiveManagerApp {
     const initContactPane = document.getElementById('contact-lang-pane-de');
     if (initContactPane) initContactPane.classList.remove('hidden');
 
+    // Set Partner Sites Settings
+    const partners = (typeof arc.partners === 'object' && arc.partners !== null)
+      ? arc.partners
+      : {
+          enabled: true,
+          showInNav: true,
+          showInHeaderDropdown: false,
+          openInNewTab: true,
+          items: []
+        };
+    if (!Array.isArray(partners.items)) partners.items = [];
+    arc.partners = partners;
+
+    if (this.editorPartnersEnable) this.editorPartnersEnable.checked = (partners.enabled !== false);
+    if (this.editorPartnersShowNav) this.editorPartnersShowNav.checked = (partners.showInNav !== false);
+    if (this.editorPartnersShowDropdown) this.editorPartnersShowDropdown.checked = (partners.showInHeaderDropdown === true);
+    if (this.editorPartnersOpenNewTab) this.editorPartnersOpenNewTab.checked = (partners.openInNewTab !== false);
+
+    this._renderPartnerItemsList();
+
     const currentSlug = arc.siteSlug || arc.archiveSlug || arc.slug;
     this.editorSlugPath.textContent = `sites/${currentSlug}/`;
     this._loadPublishConfig(currentSlug);
@@ -2570,6 +2653,28 @@ class PKArchiveManagerApp {
         hint: pwdHint
       };
 
+      const partnersEnabled = this.editorPartnersEnable ? this.editorPartnersEnable.checked : true;
+      const partnersShowNav = this.editorPartnersShowNav ? this.editorPartnersShowNav.checked : true;
+      const partnersShowDropdown = this.editorPartnersShowDropdown ? this.editorPartnersShowDropdown.checked : false;
+      const partnersOpenNewTab = this.editorPartnersOpenNewTab ? this.editorPartnersOpenNewTab.checked : true;
+      const partnerItems = (this.currentArchive && this.currentArchive.partners && Array.isArray(this.currentArchive.partners.items))
+        ? this.currentArchive.partners.items.map(p => ({
+            id: p.id || `partner-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            title: (typeof p.title === 'object' && p.title !== null) ? p.title : { en: p.title || '' },
+            description: (typeof p.description === 'object' && p.description !== null) ? p.description : { en: p.description || '' },
+            url: (p.url || '').trim(),
+            openInNewTab: (p.openInNewTab === true ? true : (p.openInNewTab === false ? false : null))
+          }))
+        : [];
+
+      const partnersPayload = {
+        enabled: partnersEnabled,
+        showInNav: partnersShowNav,
+        showInHeaderDropdown: partnersShowDropdown,
+        openInNewTab: partnersOpenNewTab,
+        items: partnerItems
+      };
+
       const payload = {
         action: 'save-archive',
         slug: this.currentArchive.archiveSlug,
@@ -2586,6 +2691,7 @@ class PKArchiveManagerApp {
         hideFromSearchEngines: hideFromSearchEngines,
         contentProtection: contentProtectionPayload,
         passwordProtection: passwordProtectionPayload,
+        partners: partnersPayload,
         languages: (enabledLangs.length > 0 ? enabledLangs : ['en', 'de', 'fr', 'es']),
         defaultLanguage: defaultLang,
         showMissingAudioIndicator: this.editorShowMissingAudio ? this.editorShowMissingAudio.checked : true,
@@ -2611,6 +2717,7 @@ class PKArchiveManagerApp {
       this.currentArchive.pages = pagesPayload;
       this.currentArchive.contentProtection = contentProtectionPayload;
       this.currentArchive.passwordProtection = passwordProtectionPayload;
+      this.currentArchive.partners = partnersPayload;
       this.editorSaveStatus.innerHTML = `<span style="color: #10b981;">✓ All changes saved</span>`;
       this._updateEditorStatsSummary();
       this.showToast('Archive updated and synchronized successfully!');
@@ -2638,6 +2745,344 @@ class PKArchiveManagerApp {
     } catch (e) {
       console.error('SHA-256 computation error:', e);
       return str;
+    }
+  }
+
+  // ==========================================
+  // PARTNER SITES MANAGEMENT METHODS
+  // ==========================================
+
+  _renderPartnerItemsList() {
+    if (!this.partnersListContainer) return;
+    this.partnersListContainer.innerHTML = '';
+
+    if (!this.currentArchive) return;
+    if (!this.currentArchive.partners) {
+      this.currentArchive.partners = {
+        enabled: true,
+        showInNav: true,
+        showInHeaderDropdown: false,
+        openInNewTab: true,
+        items: []
+      };
+    }
+    if (!Array.isArray(this.currentArchive.partners.items)) {
+      this.currentArchive.partners.items = [];
+    }
+
+    const items = this.currentArchive.partners.items;
+
+    if (items.length === 0) {
+      this.partnersListContainer.innerHTML = `
+        <div style="background: var(--bg-surface); border: 1px dashed var(--border-medium); border-radius: var(--radius-md); padding: 32px; text-align: center;">
+          <div style="font-size: 32px; margin-bottom: 8px;">🌐</div>
+          <p style="color: var(--text-secondary); font-size: 14px; margin: 0 0 12px 0;">No partner sites configured yet.</p>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp._addPartnerSiteItem()">➕ Add First Partner Site</button>
+        </div>
+      `;
+      return;
+    }
+
+    items.forEach((partner, idx) => {
+      const card = document.createElement('div');
+      card.className = 'partner-editor-card';
+      card.style.cssText = 'background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-md); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;';
+
+      const titleObj = (typeof partner.title === 'object' && partner.title !== null)
+        ? partner.title
+        : { de: partner.title || '', en: partner.title || '', fr: partner.title || '', es: partner.title || '' };
+      const descObj = (typeof partner.description === 'object' && partner.description !== null)
+        ? partner.description
+        : { de: partner.description || '', en: partner.description || '', fr: partner.description || '', es: partner.description || '' };
+
+      const activeLang = partner._activeEditorLang || 'de';
+      const openInNewTabVal = (partner.openInNewTab === true) ? 'true' : (partner.openInNewTab === false ? 'false' : 'default');
+
+      card.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700;">${idx + 1}</span>
+            <span style="font-weight: 700; font-size: 14.5px; color: var(--text-primary);">${this._escapeHtml(titleObj.en || titleObj.de || partner.url || `Partner Site #${idx + 1}`)}</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <button type="button" class="btn btn-ghost btn-sm btn-move-partner-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Move Up" style="padding: 4px 8px;">⬆️</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-move-partner-down" data-idx="${idx}" ${idx === items.length - 1 ? 'disabled' : ''} title="Move Down" style="padding: 4px 8px;">⬇️</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-translate-partner" data-idx="${idx}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 12px;">
+              <span>⚡ Auto-Translate</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm btn-delete-partner" data-idx="${idx}" title="Delete Partner" style="padding: 4px 8px; color: #ef4444;">🗑️</button>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 14px;">
+          <div class="form-group" style="margin: 0;">
+            <label style="font-size: 12px; font-weight: 600;">Website URL <span class="label-hint">(Target link address)</span></label>
+            <input type="url" class="form-input partner-item-url" data-idx="${idx}" placeholder="https://pkcologne.de" value="${this._escapeHtml(partner.url || '')}" style="font-size: 13px; padding: 8px 12px;">
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label style="font-size: 12px; font-weight: 600;">Link Target <span class="label-hint">(On Partner page)</span></label>
+            <select class="form-input partner-item-target" data-idx="${idx}" style="font-size: 13px; padding: 8px 12px;">
+              <option value="default" ${openInNewTabVal === 'default' ? 'selected' : ''}>Use Global Setting</option>
+              <option value="true" ${openInNewTabVal === 'true' ? 'selected' : ''}>Always New Tab (_blank)</option>
+              <option value="false" ${openInNewTabVal === 'false' ? 'selected' : ''}>Always Same Tab (_self)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">Title &amp; Description <span class="label-hint">(Multilingual)</span></label>
+            <div class="partner-lang-tabs" style="display: flex; gap: 4px;">
+              <button type="button" class="btn btn-ghost btn-sm partner-lang-btn ${activeLang === 'de' ? 'active' : ''}" data-idx="${idx}" data-lang="de" style="padding: 2px 8px; font-size: 11px;">🇩🇪 DE</button>
+              <button type="button" class="btn btn-ghost btn-sm partner-lang-btn ${activeLang === 'en' ? 'active' : ''}" data-idx="${idx}" data-lang="en" style="padding: 2px 8px; font-size: 11px;">🇬🇧 EN</button>
+              <button type="button" class="btn btn-ghost btn-sm partner-lang-btn ${activeLang === 'fr' ? 'active' : ''}" data-idx="${idx}" data-lang="fr" style="padding: 2px 8px; font-size: 11px;">🇫🇷 FR</button>
+              <button type="button" class="btn btn-ghost btn-sm partner-lang-btn ${activeLang === 'es' ? 'active' : ''}" data-idx="${idx}" data-lang="es" style="padding: 2px 8px; font-size: 11px;">🇪🇸 ES</button>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <input type="text" class="form-input partner-item-title ${activeLang !== 'de' ? 'hidden' : ''}" data-idx="${idx}" data-lang="de" placeholder="Titel der Partnerseite (Deutsch)..." value="${this._escapeHtml(titleObj.de || '')}" style="font-size: 13px; padding: 8px 12px;">
+            <input type="text" class="form-input partner-item-title ${activeLang !== 'en' ? 'hidden' : ''}" data-idx="${idx}" data-lang="en" placeholder="Partner Site Title (English)..." value="${this._escapeHtml(titleObj.en || '')}" style="font-size: 13px; padding: 8px 12px;">
+            <input type="text" class="form-input partner-item-title ${activeLang !== 'fr' ? 'hidden' : ''}" data-idx="${idx}" data-lang="fr" placeholder="Titre du site partenaire (Français)..." value="${this._escapeHtml(titleObj.fr || '')}" style="font-size: 13px; padding: 8px 12px;">
+            <input type="text" class="form-input partner-item-title ${activeLang !== 'es' ? 'hidden' : ''}" data-idx="${idx}" data-lang="es" placeholder="Título del sitio asociado (Español)..." value="${this._escapeHtml(titleObj.es || '')}" style="font-size: 13px; padding: 8px 12px;">
+
+            <textarea class="form-input partner-item-desc ${activeLang !== 'de' ? 'hidden' : ''}" data-idx="${idx}" data-lang="de" rows="2" placeholder="Beschreibung / Thema der Partnerseite (Deutsch)..." style="resize: vertical; font-size: 12.5px; padding: 8px 12px; line-height: 1.4;">${this._escapeHtml(descObj.de || '')}</textarea>
+            <textarea class="form-input partner-item-desc ${activeLang !== 'en' ? 'hidden' : ''}" data-idx="${idx}" data-lang="en" rows="2" placeholder="Description / Theme of partner site (English)..." style="resize: vertical; font-size: 12.5px; padding: 8px 12px; line-height: 1.4;">${this._escapeHtml(descObj.en || '')}</textarea>
+            <textarea class="form-input partner-item-desc ${activeLang !== 'fr' ? 'hidden' : ''}" data-idx="${idx}" data-lang="fr" rows="2" placeholder="Description du site partenaire (Français)..." style="resize: vertical; font-size: 12.5px; padding: 8px 12px; line-height: 1.4;">${this._escapeHtml(descObj.fr || '')}</textarea>
+            <textarea class="form-input partner-item-desc ${activeLang !== 'es' ? 'hidden' : ''}" data-idx="${idx}" data-lang="es" rows="2" placeholder="Descripción del sitio asociado (Español)..." style="resize: vertical; font-size: 12.5px; padding: 8px 12px; line-height: 1.4;">${this._escapeHtml(descObj.es || '')}</textarea>
+          </div>
+        </div>
+      `;
+
+      this.partnersListContainer.appendChild(card);
+    });
+
+    this._bindPartnerCardEvents();
+  }
+
+  _bindPartnerCardEvents() {
+    if (!this.partnersListContainer) return;
+
+    // URL input
+    this.partnersListContainer.querySelectorAll('.partner-item-url').forEach(input => {
+      input.addEventListener('input', (e) => {
+        const idx = parseInt(e.target.getAttribute('data-idx'), 10);
+        if (this.currentArchive && this.currentArchive.partners && this.currentArchive.partners.items[idx]) {
+          this.currentArchive.partners.items[idx].url = e.target.value.trim();
+          this._setDirtyState();
+        }
+      });
+    });
+
+    // Link Target Select
+    this.partnersListContainer.querySelectorAll('.partner-item-target').forEach(select => {
+      select.addEventListener('change', (e) => {
+        const idx = parseInt(e.target.getAttribute('data-idx'), 10);
+        if (this.currentArchive && this.currentArchive.partners && this.currentArchive.partners.items[idx]) {
+          const val = e.target.value;
+          this.currentArchive.partners.items[idx].openInNewTab = (val === 'true' ? true : (val === 'false' ? false : null));
+          this._setDirtyState();
+        }
+      });
+    });
+
+    // Language Tabs
+    this.partnersListContainer.querySelectorAll('.partner-lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        const lang = btn.getAttribute('data-lang');
+        if (this.currentArchive && this.currentArchive.partners && this.currentArchive.partners.items[idx]) {
+          this.currentArchive.partners.items[idx]._activeEditorLang = lang;
+        }
+        const card = btn.closest('.partner-editor-card');
+        if (card) {
+          card.querySelectorAll('.partner-lang-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-lang') === lang));
+          card.querySelectorAll('.partner-item-title').forEach(t => t.classList.toggle('hidden', t.getAttribute('data-lang') !== lang));
+          card.querySelectorAll('.partner-item-desc').forEach(d => d.classList.toggle('hidden', d.getAttribute('data-lang') !== lang));
+        }
+      });
+    });
+
+    // Title inputs
+    this.partnersListContainer.querySelectorAll('.partner-item-title').forEach(input => {
+      input.addEventListener('input', (e) => {
+        const idx = parseInt(e.target.getAttribute('data-idx'), 10);
+        const lang = e.target.getAttribute('data-lang');
+        if (this.currentArchive && this.currentArchive.partners && this.currentArchive.partners.items[idx]) {
+          const item = this.currentArchive.partners.items[idx];
+          if (typeof item.title !== 'object' || item.title === null) item.title = {};
+          item.title[lang] = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    });
+
+    // Description inputs
+    this.partnersListContainer.querySelectorAll('.partner-item-desc').forEach(textarea => {
+      textarea.addEventListener('input', (e) => {
+        const idx = parseInt(e.target.getAttribute('data-idx'), 10);
+        const lang = e.target.getAttribute('data-lang');
+        if (this.currentArchive && this.currentArchive.partners && this.currentArchive.partners.items[idx]) {
+          const item = this.currentArchive.partners.items[idx];
+          if (typeof item.description !== 'object' || item.description === null) item.description = {};
+          item.description[lang] = e.target.value;
+          this._setDirtyState();
+        }
+      });
+    });
+
+    // Delete button
+    this.partnersListContainer.querySelectorAll('.btn-delete-partner').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        this._deletePartnerSiteItem(idx);
+      });
+    });
+
+    // Move Up
+    this.partnersListContainer.querySelectorAll('.btn-move-partner-up').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        this._movePartnerSiteItem(idx, -1);
+      });
+    });
+
+    // Move Down
+    this.partnersListContainer.querySelectorAll('.btn-move-partner-down').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        this._movePartnerSiteItem(idx, 1);
+      });
+    });
+
+    // Translate button
+    this.partnersListContainer.querySelectorAll('.btn-translate-partner').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        this._autoTranslatePartnerItem(idx);
+      });
+    });
+  }
+
+  _addPartnerSiteItem() {
+    if (!this.currentArchive) return;
+    if (!this.currentArchive.partners) {
+      this.currentArchive.partners = {
+        enabled: true,
+        showInNav: true,
+        showInHeaderDropdown: false,
+        openInNewTab: true,
+        items: []
+      };
+    }
+    if (!Array.isArray(this.currentArchive.partners.items)) {
+      this.currentArchive.partners.items = [];
+    }
+    this.currentArchive.partners.items.push({
+      id: `partner-${Date.now()}`,
+      title: { de: '', en: '', fr: '', es: '' },
+      description: { de: '', en: '', fr: '', es: '' },
+      url: '',
+      openInNewTab: null,
+      _activeEditorLang: 'de'
+    });
+    this._setDirtyState();
+    this._renderPartnerItemsList();
+  }
+
+  _deletePartnerSiteItem(idx) {
+    if (!this.currentArchive || !this.currentArchive.partners || !this.currentArchive.partners.items) return;
+    this.currentArchive.partners.items.splice(idx, 1);
+    this._setDirtyState();
+    this._renderPartnerItemsList();
+  }
+
+  _movePartnerSiteItem(idx, dir) {
+    if (!this.currentArchive || !this.currentArchive.partners || !this.currentArchive.partners.items) return;
+    const items = this.currentArchive.partners.items;
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= items.length) return;
+    const temp = items[idx];
+    items[idx] = items[targetIdx];
+    items[targetIdx] = temp;
+    this._setDirtyState();
+    this._renderPartnerItemsList();
+  }
+
+  async _autoTranslatePartnerItem(idx) {
+    if (!this.currentArchive || !this.currentArchive.partners || !this.currentArchive.partners.items) return;
+    const item = this.currentArchive.partners.items[idx];
+    if (!item) return;
+
+    const titleObj = (typeof item.title === 'object' && item.title !== null) ? item.title : { en: item.title || '' };
+    const descObj = (typeof item.description === 'object' && item.description !== null) ? item.description : { en: item.description || '' };
+
+    let srcTitleLang = '';
+    let srcTitle = '';
+    let srcDescLang = '';
+    let srcDesc = '';
+
+    for (const l of ['de', 'en', 'fr', 'es']) {
+      if (!srcTitle && titleObj[l] && titleObj[l].trim()) {
+        srcTitleLang = l;
+        srcTitle = titleObj[l].trim();
+      }
+      if (!srcDesc && descObj[l] && descObj[l].trim()) {
+        srcDescLang = l;
+        srcDesc = descObj[l].trim();
+      }
+    }
+
+    if (!srcTitle && !srcDesc) {
+      alert('Please enter a Title or Description in at least one language first.');
+      return;
+    }
+
+    const btn = document.querySelector(`.btn-translate-partner[data-idx="${idx}"]`);
+    let originalBtnContent = '';
+    if (btn) {
+      originalBtnContent = btn.innerHTML;
+      btn.innerHTML = '<span>⏳ Translating...</span>';
+      btn.disabled = true;
+    }
+
+    try {
+      const targetLangs = ['de', 'en', 'fr', 'es'];
+      const [transTitles, transDescs] = await Promise.all([
+        srcTitle ? this._autoTranslateText(srcTitle, srcTitleLang, targetLangs) : Promise.resolve({}),
+        srcDesc ? this._autoTranslateText(srcDesc, srcDescLang, targetLangs) : Promise.resolve({})
+      ]);
+
+      if (typeof item.title !== 'object' || item.title === null) item.title = {};
+      if (typeof item.description !== 'object' || item.description === null) item.description = {};
+
+      targetLangs.forEach(l => {
+        if (srcTitle) {
+          item.title[l] = (l === srcTitleLang) ? srcTitle : (transTitles[l] || srcTitle);
+        }
+        if (srcDesc) {
+          item.description[l] = (l === srcDescLang) ? srcDesc : (transDescs[l] || srcDesc);
+        }
+      });
+
+      this._setDirtyState();
+      this._renderPartnerItemsList();
+      this.showToast('Auto-translated Partner Site into all languages!');
+    } catch (err) {
+      console.error('Partner site translation error:', err);
+      const targetLangs = ['de', 'en', 'fr', 'es'];
+      targetLangs.forEach(l => {
+        if (srcTitle && !item.title[l]) item.title[l] = srcTitle;
+        if (srcDesc && !item.description[l]) item.description[l] = srcDesc;
+      });
+      this._setDirtyState();
+      this._renderPartnerItemsList();
+      this.showToast('Copied Partner Site text to missing languages!');
+    } finally {
+      if (btn) {
+        btn.innerHTML = originalBtnContent;
+        btn.disabled = false;
+      }
     }
   }
 

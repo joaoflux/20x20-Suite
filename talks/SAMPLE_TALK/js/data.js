@@ -286,6 +286,70 @@ class ArchiveDataStore {
     return !!(contact && contact.enabled !== false);
   }
 
+  getPartnerConfig() {
+    if (!this.archiveData) return { enabled: false, showInNav: false, showInHeaderDropdown: false, openInNewTab: true, items: [] };
+    const p = this.archiveData.partners;
+    if (typeof p === 'object' && p !== null) {
+      return {
+        enabled: p.enabled === true,
+        showInNav: p.showInNav === true,
+        showInHeaderDropdown: p.showInHeaderDropdown === true,
+        openInNewTab: p.openInNewTab !== false,
+        items: Array.isArray(p.items) ? p.items : []
+      };
+    }
+    return { enabled: false, showInNav: false, showInHeaderDropdown: false, openInNewTab: true, items: [] };
+  }
+
+  isPartnersNavEnabled() {
+    const config = this.getPartnerConfig();
+    return config.enabled && config.showInNav && config.items.length > 0;
+  }
+
+  isPartnersDropdownEnabled() {
+    const config = this.getPartnerConfig();
+    return config.enabled && config.showInHeaderDropdown && config.items.length > 0;
+  }
+
+  getPartnerSites() {
+    const config = this.getPartnerConfig();
+    if (!config.enabled || !Array.isArray(config.items)) return [];
+
+    const curLang = (window.i18n && window.i18n.getLanguage) ? window.i18n.getLanguage() : 'en';
+    const defLang = this.getDefaultLanguage() || 'en';
+
+    return config.items.map(item => {
+      let title = '';
+      if (typeof item.title === 'object' && item.title !== null) {
+        title = item.title[curLang] || item.title[defLang] || item.title['en'] || item.title['de'] || Object.values(item.title).find(v => v) || '';
+      } else if (typeof item.title === 'string') {
+        title = item.title;
+      }
+
+      let description = '';
+      if (typeof item.description === 'object' && item.description !== null) {
+        description = item.description[curLang] || item.description[defLang] || item.description['en'] || item.description['de'] || Object.values(item.description).find(v => v) || '';
+      } else if (typeof item.description === 'string') {
+        description = item.description;
+      }
+
+      let openInNewTab = config.openInNewTab;
+      if (item.openInNewTab === true || item.openInNewTab === 'true') {
+        openInNewTab = true;
+      } else if (item.openInNewTab === false || item.openInNewTab === 'false') {
+        openInNewTab = false;
+      }
+
+      return {
+        ...item,
+        title: title.trim(),
+        description: description.trim(),
+        url: (item.url || '').trim(),
+        openInNewTab: openInNewTab
+      };
+    }).filter(item => item.title && item.url);
+  }
+
   getEvents() {
     return Array.from(this.eventsMap.values());
   }

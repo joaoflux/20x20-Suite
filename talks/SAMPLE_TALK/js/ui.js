@@ -48,6 +48,7 @@ class UIManager {
     this.navItemTalks = document.getElementById("nav-item-talks");
     this.navItemEvents = document.getElementById("nav-item-events");
     this.navItemExplore = document.getElementById("nav-item-explore");
+    this.navItemPartners = document.getElementById("nav-item-partners");
     this.navItemAbout = document.getElementById("nav-item-about");
 
     // Views
@@ -55,7 +56,9 @@ class UIManager {
     this.viewTalks = document.getElementById("view-talks");
     this.viewEvents = document.getElementById("view-events");
     this.viewExplore = document.getElementById("view-explore");
+    this.viewPartners = document.getElementById("view-partners");
     this.viewPlayer = document.getElementById("view-player");
+    this.partnerSitesGrid = document.getElementById("partner-sites-grid");
 
     // Hero & About Drawer Elements
     this.archiveHero = document.getElementById("archive-hero");
@@ -130,14 +133,54 @@ class UIManager {
   }
 
   _bindEvents() {
-    // 1. Logo Click -> Return to Start Page (Home)
+    // 1. Logo Click / Site Title Dropdown
     if (this.navLogo) {
       this.navLogo.addEventListener("click", (e) => {
+        // If clicked on a partner site dropdown link, let default link navigation occur
+        if (e.target.closest(".site-title-dropdown-item") && !e.target.closest(".current-site-item")) {
+          return;
+        }
+
+        const isDropdownEnabled = window.dataStore && window.dataStore.isPartnersDropdownEnabled && window.dataStore.isPartnersDropdownEnabled();
+        const dropdown = this.navLogo.querySelector(".site-title-dropdown-menu");
+
+        if (isDropdownEnabled && dropdown) {
+          if (e.target.closest(".current-site-item")) {
+            dropdown.classList.add("hidden");
+            this.isFeaturedTalkClosed = false;
+            this.showHome();
+            return;
+          }
+          // Toggle dropdown menu
+          dropdown.classList.toggle("hidden");
+          return;
+        }
+
         e.preventDefault();
         this.isFeaturedTalkClosed = false;
         this.showHome();
       });
     }
+
+    // Close dropdown on outside click
+    document.addEventListener("click", (e) => {
+      if (this.navLogo && !this.navLogo.contains(e.target)) {
+        const dropdown = this.navLogo.querySelector(".site-title-dropdown-menu");
+        if (dropdown && !dropdown.classList.contains("hidden")) {
+          dropdown.classList.add("hidden");
+        }
+      }
+    });
+
+    // Close dropdown on Escape key
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.navLogo) {
+        const dropdown = this.navLogo.querySelector(".site-title-dropdown-menu");
+        if (dropdown && !dropdown.classList.contains("hidden")) {
+          dropdown.classList.add("hidden");
+        }
+      }
+    });
 
     // 2. Header Navigation Tabs
     if (this.headerNav) {
@@ -550,6 +593,7 @@ class UIManager {
     this.renderAllTalks();
     this.renderEventsView();
     this.renderExploreResults();
+    this.renderPartnerSitesView();
     this.renderAboutView();
     this._updateFooterCompliance();
 
@@ -607,6 +651,7 @@ class UIManager {
     this.renderAllTalks();
     this.renderEventsView();
     this.renderExploreResults();
+    this.renderPartnerSitesView();
     this.renderAboutView();
     this._updateFooterCompliance();
     this._applyNavigationConfig();
@@ -635,6 +680,12 @@ class UIManager {
       this.navItemExplore.classList.toggle("hidden", navConfig.explore === false);
     }
 
+    // Check "Partners" nav item visibility
+    const partnersNavEnabled = window.dataStore && window.dataStore.isPartnersNavEnabled ? window.dataStore.isPartnersNavEnabled() : false;
+    if (this.navItemPartners) {
+      this.navItemPartners.classList.toggle("hidden", !partnersNavEnabled);
+    }
+
     // Check "About" nav item & more link visibility: show if enabled in settings
     const pages = window.dataStore && window.dataStore.getPages ? window.dataStore.getPages() : {};
     const aboutEnabled = pages.about && pages.about.enabled !== false;
@@ -650,9 +701,12 @@ class UIManager {
       const showTalks = navConfig.talks !== false;
       const showEvents = (navConfig.events !== false) && (events.length > 1);
       const showExplore = navConfig.explore !== false;
-      const hasAnyNav = showTalks || showEvents || showExplore || aboutEnabled;
+      const hasAnyNav = showTalks || showEvents || showExplore || partnersNavEnabled || aboutEnabled;
       this.headerNav.classList.toggle("hidden", !hasAnyNav);
     }
+
+    // Render / update Site Title Dropdown
+    this._renderSiteTitleDropdown();
   }
 
   // ==========================================
@@ -672,6 +726,9 @@ class UIManager {
         break;
       case "explore":
         this.showExplore();
+        break;
+      case "partners":
+        this.showPartners();
         break;
       case "about":
         this.showAbout();
@@ -694,6 +751,8 @@ class UIManager {
       this.showEvents(false);
     } else if (hash === "#/explore") {
       this.showExplore(false);
+    } else if (hash === "#/partners") {
+      this.showPartners(false);
     } else if (hash === "#/about") {
       this.showAbout(false);
     } else {
@@ -869,6 +928,25 @@ class UIManager {
     if (updateHash && window.location.hash === "#/about") {
       window.location.hash = "#/";
     }
+  }
+
+  showPartners(updateHash = true) {
+    const isPartnersEnabled = window.dataStore && window.dataStore.isPartnersNavEnabled ? window.dataStore.isPartnersNavEnabled() : false;
+    const partners = window.dataStore && window.dataStore.getPartnerSites ? window.dataStore.getPartnerSites() : [];
+    if (!isPartnersEnabled && partners.length === 0) {
+      this.showHome(updateHash);
+      return;
+    }
+
+    this.currentView = "partners";
+    this.lastListView = "partners";
+    window.talkPlayer.reset();
+
+    this._setActiveNav("partners");
+    this._switchAppView(this.viewPartners);
+    this.renderPartnerSitesView();
+
+    if (updateHash) window.location.hash = "#/partners";
   }
 
   shuffleHomeTalks() {
@@ -2024,6 +2102,159 @@ class UIManager {
     }
 
     targetContentEl.innerHTML = this._renderMarkdown(markdownContent);
+  }
+
+  // ==========================================
+  // PARTNER SITES VIEW & SITE TITLE DROPDOWN
+  // ==========================================
+
+  renderPartnerSitesView() {
+    const grid = this.partnerSitesGrid || document.getElementById("partner-sites-grid");
+    if (!grid) return;
+
+    grid.innerHTML = "";
+    const partnerConfig = window.dataStore && window.dataStore.getPartnerConfig ? window.dataStore.getPartnerConfig() : {};
+    const partners = window.dataStore && window.dataStore.getPartnerSites ? window.dataStore.getPartnerSites() : [];
+    const globalOpenNewTab = partnerConfig.openInNewTab !== false;
+
+    if (!partners || partners.length === 0) {
+      const emptyCard = document.createElement("div");
+      emptyCard.className = "empty-state";
+      emptyCard.style.gridColumn = "1 / -1";
+      emptyCard.innerHTML = `
+        <div class="empty-icon">🌐</div>
+        <h3 data-i18n="noPartnerSites">${window.i18n ? window.i18n.t("noPartnerSites") : "No partner sites available"}</h3>
+        <p data-i18n="partnerSitesDesc">${window.i18n ? window.i18n.t("partnerSitesDesc") : "Explore related PechaKucha sites, partner archives, and sister communities."}</p>
+      `;
+      grid.appendChild(emptyCard);
+      return;
+    }
+
+    partners.forEach(partner => {
+      const card = document.createElement("article");
+      card.className = "partner-card";
+
+      const title = window.dataStore.getLocalizedText ? window.dataStore.getLocalizedText(partner.title) : (partner.title || "Partner Site");
+      const desc = window.dataStore.getLocalizedText ? window.dataStore.getLocalizedText(partner.description) : (partner.description || "");
+      const url = partner.url || "#";
+
+      let openNewTab = globalOpenNewTab;
+      if (partner.openInNewTab === true) openNewTab = true;
+      else if (partner.openInNewTab === false) openNewTab = false;
+
+      const targetAttr = openNewTab ? 'target="_blank" rel="noopener noreferrer"' : 'target="_self"';
+      const visitText = window.i18n ? window.i18n.t("visitSite") : "Visit Site";
+
+      let hostname = "";
+      try {
+        if (url && (url.startsWith("http://") || url.startsWith("https://"))) {
+          hostname = new URL(url).hostname;
+        }
+      } catch (e) {}
+
+      card.innerHTML = `
+        <div class="partner-card-body">
+          <div class="partner-card-header">
+            <div class="partner-icon-badge">🌐</div>
+            <div class="partner-card-title-group">
+              <h3 class="partner-card-title">${this._escapeHtml(title)}</h3>
+              ${hostname ? `<span class="partner-hostname-badge">${this._escapeHtml(hostname)}</span>` : ""}
+            </div>
+          </div>
+          ${desc ? `<p class="partner-card-desc">${this._escapeHtml(desc)}</p>` : ""}
+        </div>
+        <div class="partner-card-footer">
+          <a href="${this._escapeHtml(url)}" class="btn btn-primary partner-visit-btn" ${targetAttr}>
+            <span>${this._escapeHtml(visitText)}</span>
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </a>
+        </div>
+      `;
+
+      grid.appendChild(card);
+    });
+  }
+
+  _renderSiteTitleDropdown() {
+    if (!this.navLogo) return;
+
+    const isDropdownEnabled = window.dataStore && window.dataStore.isPartnersDropdownEnabled ? window.dataStore.isPartnersDropdownEnabled() : false;
+    const partnerSites = window.dataStore && window.dataStore.getPartnerSites ? window.dataStore.getPartnerSites() : [];
+    const siteName = window.dataStore && window.dataStore.getSiteName ? window.dataStore.getSiteName() : "PechaKucha Archive";
+
+    // Remove existing dropdown menu and caret if present
+    const existingMenu = this.navLogo.querySelector(".site-title-dropdown-menu");
+    if (existingMenu) existingMenu.remove();
+    const existingCaret = this.navLogo.querySelector(".brand-title-caret");
+    if (existingCaret) existingCaret.remove();
+
+    if (!isDropdownEnabled || partnerSites.length === 0) {
+      this.navLogo.classList.remove("has-dropdown");
+      return;
+    }
+
+    this.navLogo.classList.add("has-dropdown");
+
+    // Add caret next to title inside logo-text
+    const logoText = this.navLogo.querySelector(".logo-text");
+    if (logoText) {
+      const caret = document.createElement("span");
+      caret.className = "brand-title-caret";
+      caret.innerHTML = `
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      `;
+      logoText.appendChild(caret);
+    }
+
+    // Create dropdown menu
+    const menu = document.createElement("div");
+    menu.className = "site-title-dropdown-menu hidden";
+
+    const currentSiteLabel = window.i18n ? window.i18n.t("currentSite") : "Current Archive";
+    const relatedSitesLabel = window.i18n ? window.i18n.t("relatedSites") : "Partner Sites";
+
+    let partnerItemsHtml = "";
+    partnerSites.forEach(p => {
+      const pTitle = window.dataStore.getLocalizedText ? window.dataStore.getLocalizedText(p.title) : (p.title || "Partner Site");
+      const pDesc = window.dataStore.getLocalizedText ? window.dataStore.getLocalizedText(p.description) : (p.description || "");
+      const pUrl = p.url || "#";
+      partnerItemsHtml += `
+        <a href="${this._escapeHtml(pUrl)}" class="site-title-dropdown-item dropdown-partner-item" target="_self">
+          <span class="dropdown-item-icon">🌐</span>
+          <div class="dropdown-item-info">
+            <span class="dropdown-item-title">${this._escapeHtml(pTitle)}</span>
+            ${pDesc ? `<span class="dropdown-item-sub">${this._escapeHtml(pDesc)}</span>` : ""}
+          </div>
+          <span class="dropdown-item-arrow">→</span>
+        </a>
+      `;
+    });
+
+    menu.innerHTML = `
+      <div class="site-title-dropdown-section">
+        <div class="site-title-dropdown-item current-site-item">
+          <span class="dropdown-item-icon">📍</span>
+          <div class="dropdown-item-info">
+            <span class="dropdown-item-title">${this._escapeHtml(siteName)}</span>
+            <span class="dropdown-item-sub">${this._escapeHtml(currentSiteLabel)}</span>
+          </div>
+          <span class="dropdown-item-check">✓</span>
+        </div>
+      </div>
+      <div class="site-title-dropdown-divider"></div>
+      <div class="site-title-dropdown-section">
+        <div class="site-title-dropdown-heading">${this._escapeHtml(relatedSitesLabel)}</div>
+        ${partnerItemsHtml}
+      </div>
+    `;
+
+    this.navLogo.appendChild(menu);
   }
 
   // ==========================================

@@ -736,6 +736,13 @@ def get_site_detail(base_dir, slug):
         data["defaultLanguage"] = data.get("defaultLanguage", "en")
         data["showMissingAudioIndicator"] = data.get("showMissingAudioIndicator", True)
         data["pages"] = data.get("pages", {})
+        data["partners"] = data.get("partners", {
+            "enabled": False,
+            "showInNav": False,
+            "showInHeaderDropdown": False,
+            "openInNewTab": True,
+            "items": []
+        })
         disk_size_bytes, file_count = get_directory_size_bytes(target_dir)
         data["totalEvents"] = len(events)
         data["totalTalks"] = total_talks
@@ -901,6 +908,13 @@ def save_site_data(base_dir, payload):
         "defaultLanguage": default_lang,
         "showMissingAudioIndicator": show_missing_audio,
         "pages": payload.get("pages", {}),
+        "partners": payload.get("partners", existing_data.get("partners", {
+            "enabled": False,
+            "showInNav": False,
+            "showInHeaderDropdown": False,
+            "openInNewTab": True,
+            "items": []
+        })),
         "totalEvents": len(visible_events),
         "totalTalks": total_talks,
         "totalSlides": total_slides,

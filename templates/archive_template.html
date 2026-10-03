@@ -56,6 +56,7 @@
         <button type="button" class="nav-link" data-view="talks" id="nav-item-talks" data-i18n="allTalks">All Talks</button>
         <button type="button" class="nav-link" data-view="events" id="nav-item-events" data-i18n="allEventsNav">Events</button>
         <button type="button" class="nav-link" data-view="explore" id="nav-item-explore" data-i18n="explore">Explore</button>
+        <button type="button" class="nav-link hidden" data-view="partners" id="nav-item-partners" data-i18n="partnerSites">Partner Sites</button>
         <button type="button" class="nav-link hidden" data-view="about" id="nav-item-about" data-i18n="about">About</button>
       </nav>
 
@@ -358,6 +359,22 @@
           <h3 data-i18n="noTalksFound">No talks found</h3>
           <p data-i18n="noTalksDesc">Try adjusting your search terms or clearing the active filters.</p>
           <button id="btn-clear-search-empty" class="btn btn-primary" data-i18n="showAllTalks">Show All Talks</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: PARTNER SITES (RELATED SITES) -->
+    <section id="view-partners" class="app-view hidden">
+      <div class="catalog-container">
+        <div class="view-header">
+          <div class="view-header-info">
+            <h2 class="view-title" data-i18n="partnerSites">Partner Sites</h2>
+            <p class="view-subtitle" data-i18n="partnerSitesDesc">Explore related PechaKucha sites, partner archives, and sister communities.</p>
+          </div>
+        </div>
+
+        <div id="partner-sites-grid" class="partner-grid">
+          <!-- Dynamically populated partner site cards -->
         </div>
       </div>
     </section>
