@@ -1,14 +1,14 @@
-# PechaKucha 20×20 Presentation Tools Suite (PK-Tools)
+# 20×20 Presentation Suite
 
-A lightweight, modern, 100% static web application suite for creating, presenting, editing, managing, importing, and publishing **PechaKucha 20×20** presentations, live stage events, and standalone multi-event archive websites.
+A lightweight, modern, 100% static web application suite for creating, presenting, editing, managing, importing, and publishing **20×20** (PechaKucha 20×20) presentations, live stage events, and standalone multi-event archive websites.
 
 ---
 
 ## Applications in this Suite
 
-The PK-Tools suite is composed of modular, standalone applications sharing a unified design system and universal top navigation bar:
+The 20×20 Suite is composed of modular, standalone applications sharing a unified design system and universal top navigation bar:
 
-1. **[`index.html`](file:///Users/joao/Development/PK-Tools/index.html) — PechaKucha Tools Landing Hub**:
+1. **[`index.html`](file:///Users/joao/Development/PK-Tools/index.html) — 20×20 Suite Landing Hub**:
    - Central dashboard and launchpad for the entire suite.
    - Quick launch for live presentations, single talks, and compiled sites.
    - Universal styling controller (`#btn-tools-styling`) to switch themes (Standard vs. Retro 80s CRT), accent color schemes, and color modes across the entire suite.
@@ -111,8 +111,8 @@ python3 scripts/serve.py 8000
 ## Project Structure
 
 ```
-PK-Tools/
-├── index.html                  # PechaKucha Tools Landing Hub & Dashboard
+20x20-Suite/
+├── index.html                  # 20×20 Suite Landing Hub & Dashboard
 ├── talkEditor.html             # Talk Editor & single-talk site builder
 ├── singleTalkPlayer.html       # Standalone Single Talk Presentation Player
 ├── eventManager.html           # Live Event Manager & stage settings organizer

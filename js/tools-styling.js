@@ -13,12 +13,15 @@
   }
   if (typeof root !== 'undefined' && root) {
     root.PKToolsStyling = instance;
+    root.Suite20x20Styling = instance;
   }
   if (typeof window !== 'undefined' && window) {
     window.PKToolsStyling = instance;
+    window.Suite20x20Styling = instance;
   }
   if (typeof globalThis !== 'undefined' && globalThis) {
     globalThis.PKToolsStyling = instance;
+    globalThis.Suite20x20Styling = instance;
   }
 }(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this)), function() {
   'use strict';

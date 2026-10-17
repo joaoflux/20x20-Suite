@@ -107,9 +107,15 @@ def sync_all_sites():
             f'<body class="{body_class}" data-theme="{effective_theme}" data-theme-style="{theme}" data-color="{color_scheme}" data-mode="{theme_mode}" data-theme-mode="{theme_mode}">'
         ).replace(
             "<title>PechaKucha 20x20 Archive</title>",
-            f"<title>{escaped_site} - PechaKucha 20×20</title>"
+            f"<title>{escaped_site} - 20×20</title>"
+        ).replace(
+            "<title>20×20 Archive</title>",
+            f"<title>{escaped_site} - 20×20</title>"
         ).replace(
             '<span class="brand-title" id="brand-title">PechaKucha Archive</span>',
+            f'<span class="brand-title" id="brand-title">{escaped_site}</span>'
+        ).replace(
+            '<span class="brand-title" id="brand-title">20×20 Archive</span>',
             f'<span class="brand-title" id="brand-title">{escaped_site}</span>'
         ).replace(
             '<span class="brand-title">PechaKucha</span>',

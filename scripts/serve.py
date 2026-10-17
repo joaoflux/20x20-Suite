@@ -620,9 +620,9 @@ def run(port=PORT):
         sys.exit(1)
 
     print(f"\n=======================================================")
-    print(f"  PechaKucha Server Running at: http://localhost:{current_port}")
+    print(f"  20×20 Suite Server Running at: http://localhost:{current_port}")
     print(f"=======================================================")
-    print(f"  * Tools Hub:               http://localhost:{current_port}/index.html")
+    print(f"  * 20×20 Suite Hub:         http://localhost:{current_port}/index.html")
     print(f"  * Event Manager:           http://localhost:{current_port}/eventManager.html")
     print(f"  * Site Manager:            http://localhost:{current_port}/manager.html")
     print(f"  * Legacy Archive Importer: http://localhost:{current_port}/importer.html")

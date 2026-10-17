@@ -30,7 +30,7 @@ class TestUIRefactorHeroAndNavbar(unittest.TestCase):
     def _verify_universal_navbar(self, content, expected_active_href):
         """Helper to assert universal navbar structure and active link highlight."""
         self.assertIn('<header class="app-header">', content)
-        self.assertIn('<span class="brand-title">PechaKucha Tools</span>', content)
+        self.assertIn('<span class="brand-title">20×20 Suite</span>', content)
 
         # Standard navigation items present in exact suite order
         self.assertIn('href="index.html"', content)

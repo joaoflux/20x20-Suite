@@ -32,10 +32,10 @@ def load_config() -> Dict[str, Any]:
         except Exception:
             pass
     return {
-        "repository": "joaoflux/PK-Tools",
+        "repository": "joaoflux/20x20-Suite",
         "project_owner": "joaoflux",
         "project_owner_type": "user",
-        "project_number": 1,
+        "project_number": 3,
         "default_status": "Ready for Agent",
         "columns": ["Backlog", "Ready for Agent", "In Progress", "Review", "Done"],
         "default_labels": ["agent-ready", "needs-triage"],
@@ -249,8 +249,17 @@ class GitHubProjectManager:
             "body": body,
             "labels": labels or ["agent-ready", "needs-triage"],
         }
-        res = self.client.rest_post(endpoint, data)
-        return res
+        try:
+            res = self.client.rest_post(endpoint, data)
+            return res
+        except Exception as e:
+            # Fallback if repository hasn't been renamed on GitHub yet
+            if "Not Found" in str(e) or "404" in str(e):
+                alt_repo = "PK-Tools" if "20x20-Suite" in repo_name else "20x20-Suite"
+                alt_endpoint = f"/repos/{repo_owner}/{alt_repo}/issues"
+                print(f"Repository {self.repo} not found, trying fallback {repo_owner}/{alt_repo}...")
+                return self.client.rest_post(alt_endpoint, data)
+            raise e
 
     def add_issue_to_project(self, issue_node_id: str) -> str:
         """Add an issue node ID to the Project v2 board and return the project item ID."""
