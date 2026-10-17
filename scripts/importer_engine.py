@@ -5,6 +5,7 @@ Supports merging, replacing, and creating standalone archives.
 """
 
 import os
+import sys
 import json
 import shutil
 import html
@@ -18,6 +19,20 @@ IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".m4v", ".webm", ".ogv")
 AUDIO_EXTENSIONS = (".mp3", ".ogg", ".m4a", ".wav", ".aac")
 SLIDE_EXTENSIONS = IMAGE_EXTENSIONS + VIDEO_EXTENSIONS + AUDIO_EXTENSIONS
+
+
+def get_app_dir(base_dir=None):
+    """Returns the directory containing static app templates, css, and js assets."""
+    if base_dir and os.path.exists(os.path.join(base_dir, "templates")):
+        return base_dir
+    meipass = getattr(sys, '_MEIPASS', None)
+    if meipass and os.path.exists(os.path.join(meipass, "templates")):
+        return meipass
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if os.path.exists(os.path.join(repo_root, "templates")):
+        return repo_root
+    return base_dir or repo_root
+
 
 
 def compute_password_hash(password, salt="pk_archive_salt"):
@@ -766,15 +781,16 @@ get_archive_detail = get_site_detail
 
 def get_viewer_template(base_dir):
     """Loads the HTML master template for standalone site viewers."""
-    tmpl_path = os.path.join(base_dir, "templates", "site_template.html")
+    app_dir = get_app_dir(base_dir)
+    tmpl_path = os.path.join(app_dir, "templates", "site_template.html")
     if os.path.exists(tmpl_path):
         with open(tmpl_path, "r", encoding="utf-8") as f:
             return f.read()
-    fallback_tmpl = os.path.join(base_dir, "templates", "archive_template.html")
+    fallback_tmpl = os.path.join(app_dir, "templates", "archive_template.html")
     if os.path.exists(fallback_tmpl):
         with open(fallback_tmpl, "r", encoding="utf-8") as f:
             return f.read()
-    fallback_path = os.path.join(base_dir, "index.html")
+    fallback_path = os.path.join(app_dir, "index.html")
     if os.path.exists(fallback_path):
         with open(fallback_path, "r", encoding="utf-8") as f:
             return f.read()
@@ -1238,13 +1254,14 @@ def create_standalone_site(base_dir, payload):
                 os.remove(item_path)
 
     # 1. Copy Core JS & CSS Assets
-    shutil.copy2(os.path.join(base_dir, "css", "styles.css"), os.path.join(target_css_dir, "styles.css"))
-    shutil.copy2(os.path.join(base_dir, "js", "data.js"), os.path.join(target_js_dir, "data.js"))
-    if os.path.exists(os.path.join(base_dir, "js", "i18n.js")):
-        shutil.copy2(os.path.join(base_dir, "js", "i18n.js"), os.path.join(target_js_dir, "i18n.js"))
-    shutil.copy2(os.path.join(base_dir, "js", "player.js"), os.path.join(target_js_dir, "player.js"))
-    shutil.copy2(os.path.join(base_dir, "js", "ui.js"), os.path.join(target_js_dir, "ui.js"))
-    shutil.copy2(os.path.join(base_dir, "js", "app.js"), os.path.join(target_js_dir, "app.js"))
+    app_dir = get_app_dir(base_dir)
+    shutil.copy2(os.path.join(app_dir, "css", "styles.css"), os.path.join(target_css_dir, "styles.css"))
+    shutil.copy2(os.path.join(app_dir, "js", "data.js"), os.path.join(target_js_dir, "data.js"))
+    if os.path.exists(os.path.join(app_dir, "js", "i18n.js")):
+        shutil.copy2(os.path.join(app_dir, "js", "i18n.js"), os.path.join(target_js_dir, "i18n.js"))
+    shutil.copy2(os.path.join(app_dir, "js", "player.js"), os.path.join(target_js_dir, "player.js"))
+    shutil.copy2(os.path.join(app_dir, "js", "ui.js"), os.path.join(target_js_dir, "ui.js"))
+    shutil.copy2(os.path.join(app_dir, "js", "app.js"), os.path.join(target_js_dir, "app.js"))
 
     # Read and customize template index.html for this standalone archive
     template_html = get_viewer_template(base_dir)
@@ -1825,16 +1842,17 @@ def compile_standalone_event(base_dir, event_id, payload=None):
     os.makedirs(target_js_dir, exist_ok=True)
 
     # Copy Core JS & CSS Assets
-    shutil.copy2(os.path.join(base_dir, "css", "styles.css"), os.path.join(target_css_dir, "styles.css"))
-    shutil.copy2(os.path.join(base_dir, "js", "event-player.js"), os.path.join(target_js_dir, "event-player.js"))
-    shutil.copy2(os.path.join(base_dir, "js", "tools-styling.js"), os.path.join(target_js_dir, "tools-styling.js"))
-    if os.path.exists(os.path.join(base_dir, "js", "i18n.js")):
-        shutil.copy2(os.path.join(base_dir, "js", "i18n.js"), os.path.join(target_js_dir, "i18n.js"))
+    app_dir = get_app_dir(base_dir)
+    shutil.copy2(os.path.join(app_dir, "css", "styles.css"), os.path.join(target_css_dir, "styles.css"))
+    shutil.copy2(os.path.join(app_dir, "js", "event-player.js"), os.path.join(target_js_dir, "event-player.js"))
+    shutil.copy2(os.path.join(app_dir, "js", "tools-styling.js"), os.path.join(target_js_dir, "tools-styling.js"))
+    if os.path.exists(os.path.join(app_dir, "js", "i18n.js")):
+        shutil.copy2(os.path.join(app_dir, "js", "i18n.js"), os.path.join(target_js_dir, "i18n.js"))
 
     # Load event template
-    tmpl_path = os.path.join(base_dir, "templates", "event_template.html")
+    tmpl_path = os.path.join(app_dir, "templates", "event_template.html")
     if not os.path.exists(tmpl_path):
-        tmpl_path = os.path.join(base_dir, "eventPlayer.html")
+        tmpl_path = os.path.join(app_dir, "eventPlayer.html")
     with open(tmpl_path, "r", encoding="utf-8") as f:
         template_html = f.read()
 
@@ -2093,14 +2111,15 @@ def compile_standalone_talk(base_dir, slug, payload=None):
     os.makedirs(target_js_dir, exist_ok=True)
 
     # Copy Core JS & CSS Assets
-    shutil.copy2(os.path.join(base_dir, "css", "styles.css"), os.path.join(target_css_dir, "styles.css"))
+    app_dir = get_app_dir(base_dir)
+    shutil.copy2(os.path.join(app_dir, "css", "styles.css"), os.path.join(target_css_dir, "styles.css"))
     for js_file in ["data.js", "i18n.js", "player.js", "ui.js", "app.js"]:
-        src_js = os.path.join(base_dir, "js", js_file)
+        src_js = os.path.join(app_dir, "js", js_file)
         if os.path.exists(src_js):
             shutil.copy2(src_js, os.path.join(target_js_dir, js_file))
 
     # Load single talk template
-    tmpl_path = os.path.join(base_dir, "templates", "single_talk_template.html")
+    tmpl_path = os.path.join(app_dir, "templates", "single_talk_template.html")
     if not os.path.exists(tmpl_path):
         return {"success": False, "error": "templates/single_talk_template.html not found."}
 
@@ -2318,6 +2337,8 @@ def create_standalone_talk(base_dir, payload):
 
     # If sample starter is requested, copy sample media from events/SAMPLE_TALK if available
     sample_src_media = os.path.join(base_dir, "events", "SAMPLE_TALK", "media", "SAMPLE_TALK", "01")
+    if not os.path.exists(sample_src_media):
+        sample_src_media = os.path.join(get_app_dir(base_dir), "events", "SAMPLE_TALK", "media", "SAMPLE_TALK", "01")
     has_audio = False
     if source_type == "sample" and os.path.exists(sample_src_media):
         for f in os.listdir(sample_src_media):

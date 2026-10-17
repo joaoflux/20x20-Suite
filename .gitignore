@@ -59,3 +59,17 @@ events/*
 # ==============================
 .antigravity/
 .agents/
+
+# ==============================
+# Build & Distribution Artifacts
+# ==============================
+build/
+dist/
+*.dmg
+*.app
+*.exe
+*.msi
+*.deb
+*.rpm
+*.AppImage
+
