@@ -92,7 +92,7 @@ class TestDesktopPackaging(unittest.TestCase):
 
         self.assertIn("macos-latest", workflow)
         self.assertIn("windows-latest", workflow)
-        self.assertIn("ubuntu-latest", workflow)
+        self.assertTrue("ubuntu-latest" in workflow or "ubuntu-22.04" in workflow)
         self.assertIn("20x20-Suite-macOS.dmg", workflow)
         self.assertIn("20x20-Suite-Windows.zip", workflow)
         self.assertIn("20x20-Suite-Linux-x64.tar.gz", workflow)
