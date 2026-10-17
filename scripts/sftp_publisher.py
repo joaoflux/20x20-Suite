@@ -8,7 +8,10 @@ true incremental resume sync, and real-time activity log streaming.
 
 import os
 import sys
-import pty
+try:
+    import pty
+except ImportError:
+    pty = None
 import time
 import uuid
 import ssl
@@ -585,6 +588,9 @@ def test_sftp_connection(host, port=None, username="", password="", key_path="",
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
         return {"success": False, "error": "No 'sftp' binary found on host system."}
+
+    if not pty:
+        return {"success": False, "error": "SFTP interactive PTY is not supported on Windows."}
 
     master_fd, slave_fd = pty.openpty()
     target = f"{username}@{host}" if username else host
@@ -1436,6 +1442,11 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
             commands_queue.append(f'put "{src}" "{dst}"\n')
 
         commands_queue.append("quit\n")
+
+        if not pty:
+            log("❌ Error: Interactive SFTP (pty) is not supported on Windows.")
+            _update_job(job_id, {"status": "error", "error": "Interactive SFTP (pty) is not supported on Windows."})
+            return
 
         master_fd, slave_fd = pty.openpty()
         cmd = [
