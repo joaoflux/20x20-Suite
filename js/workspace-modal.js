@@ -39,10 +39,19 @@
       this._setupDocumentDelegation();
 
       // Fetch active workspace state from local server
-      await this.refreshWorkspaceData(false);
+      const data = await this.refreshWorkspaceData(false);
 
       // Inject navbar pill
       this._injectNavbarButton();
+
+      // Update any importer display element present on page load
+      if (data && data.import_dir) {
+        const displayImp = document.getElementById('display-import-dir');
+        if (displayImp && (!displayImp.textContent || displayImp.textContent.includes('Loading'))) {
+          displayImp.textContent = data.import_dir;
+          displayImp.title = data.import_dir;
+        }
+      }
 
       return this;
     }
@@ -59,6 +68,10 @@
           this.currentData = data;
           this.isDesktop = !!data.is_desktop;
           this._updateNavbarLabel();
+          const modeBadge = document.getElementById('ws-mode-badge');
+          if (modeBadge) {
+            modeBadge.textContent = this.isDesktop ? '🖥️ Desktop App' : '🌐 Browser Mode';
+          }
           if (showToast) {
             this.showToast(`✓ Active Workspace: ${data.workspace_name}`);
           }
@@ -125,11 +138,18 @@
      * Builds and opens the Workspace Settings Modal.
      */
     async openModal() {
-      await this.refreshWorkspaceData(false);
       const modal = this._ensureModalExists();
       this._populateModalValues();
       modal.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
+
+      const status = document.getElementById('ws-modal-status');
+      if (!this.currentData && status) {
+        status.textContent = 'Connecting to workspace service...';
+      }
+
+      await this.refreshWorkspaceData(false);
+      this._populateModalValues();
     }
 
     /**
@@ -359,8 +379,18 @@
     /**
      * Populates modal input fields and stats with current server data.
      */
+    /**
+     * Populates modal input fields and stats with current server data.
+     */
     _populateModalValues() {
-      if (!this.currentData) return;
+      const status = document.getElementById('ws-modal-status');
+      if (!this.currentData) {
+        if (status) {
+          status.innerHTML = `<span style="color:var(--pk-amber, #f59e0b);">⚠️ Loading workspace configuration from server...</span>`;
+        }
+        return;
+      }
+      if (status) status.textContent = '';
 
       const rootInput = document.getElementById('ws-root-input');
       if (rootInput) rootInput.value = this.currentData.workspace_root || '';
@@ -390,50 +420,74 @@
 
       const talksInput = document.getElementById('ws-override-talks');
       if (talksInput) talksInput.value = overrides.talks_dir || '';
-
-      const status = document.getElementById('ws-modal-status');
-      if (status) status.textContent = '';
     }
 
     /**
-     * Triggers native OS folder browser dialog via API (desktop) or prompt fallback.
+     * Triggers native OS folder browser dialog via API (desktop and browser mode) with prompt fallback.
      */
-    async browseFolder(targetType, inputId) {
+    async browseFolder(targetType, inputId = null, initialDir = null) {
       const status = document.getElementById('ws-modal-status');
-      if (status) status.textContent = 'Opening native folder browser...';
+      if (status) {
+        status.textContent = 'Opening native folder browser...';
+      } else {
+        this.showToast('Opening native folder browser...');
+      }
 
       try {
+        const payload = { target: targetType };
+        if (initialDir) payload.initialDir = initialDir;
+
         const res = await fetch('/api/workspace/browse', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ target: targetType })
+          body: JSON.stringify(payload)
         });
         const result = await res.json();
 
         if (result.success && result.selected_path) {
-          const input = document.getElementById(inputId);
-          if (input) input.value = result.selected_path;
-          if (status) status.textContent = `Selected: ${result.selected_path}`;
+          if (inputId) {
+            const input = document.getElementById(inputId);
+            if (input) input.value = result.selected_path;
+          }
+          if (status) {
+            status.textContent = `Selected: ${result.selected_path}`;
+          } else {
+            this.showToast(`Selected: ${result.selected_path}`);
+          }
           return result.selected_path;
         } else if (result.cancelled) {
           if (status) status.textContent = 'Folder selection cancelled.';
-        } else if (!result.is_desktop) {
-          // Browser mode fallback
-          const cur = (document.getElementById(inputId) && document.getElementById(inputId).value) || '';
-          const custom = window.prompt(`Enter folder path for ${targetType}:`, cur);
+          return null;
+        } else if (result.requires_prompt || (!result.success && !result.is_desktop)) {
+          // Browser mode fallback prompt when OS GUI is inaccessible
+          const input = inputId ? document.getElementById(inputId) : null;
+          const cur = (input && input.value) || initialDir || (this.currentData && this.currentData.workspace_root) || '';
+          const targetLabels = {
+            'workspace': 'Master Workspace directory',
+            'import': 'Import / Source Media directory',
+            'events': 'Events directory',
+            'sites': 'Sites directory',
+            'talks': 'Talks directory'
+          };
+          const promptLabel = targetLabels[targetType] || `${targetType} folder`;
+          const custom = window.prompt(`Enter or paste full folder path for ${promptLabel}:`, cur);
           if (custom !== null && custom.trim()) {
-            const input = document.getElementById(inputId);
-            if (input) input.value = custom.trim();
-            if (status) status.textContent = `Path set: ${custom.trim()}`;
-            return custom.trim();
+            const chosen = custom.trim();
+            if (input) input.value = chosen;
+            if (status) status.textContent = `Path set: ${chosen}`;
+            return chosen;
           }
           if (status) status.textContent = '';
         } else {
-          if (status) status.textContent = result.error || 'Failed to select folder.';
+          const errMsg = result.error || 'Failed to select folder.';
+          if (status) status.textContent = errMsg;
+          else this.showToast(`⚠️ ${errMsg}`);
         }
       } catch (err) {
         console.error('Browse folder error:', err);
-        if (status) status.textContent = `Error: ${err.message}`;
+        const errMsg = `Browse error: ${err.message}`;
+        if (status) status.textContent = errMsg;
+        else this.showToast(`⚠️ ${errMsg}`);
       }
       return null;
     }

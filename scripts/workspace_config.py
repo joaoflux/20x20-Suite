@@ -277,39 +277,127 @@ class WorkspaceConfig:
         except Exception as e:
             return {"success": False, "error": f"Failed to open folder: {str(e)}", "path": path}
 
-    def browse_native_dialog(self, initial_dir=None):
-        """Triggers native OS folder dialog via pywebview if available."""
-        window = get_webview_window()
-        if not window:
-            return {
-                "success": False,
-                "is_desktop": False,
-                "error": "Native file dialog only available in desktop application mode.",
-            }
-
+    def browse_native_dialog(self, initial_dir=None, prompt=None):
+        """Triggers native OS folder dialog via pywebview if available, or OS fallback (osascript, PowerShell, zenity)."""
         start_dir = initial_dir or self.workspace_root
         if not os.path.isdir(start_dir):
             start_dir = os.path.expanduser("~")
 
+        dialog_title = prompt or "Select 20×20 Suite Content Directory"
+
+        # 1. Desktop mode (pywebview window)
+        window = get_webview_window()
+        if window:
+            try:
+                import webview
+                selected = window.create_file_dialog(
+                    dialog_type=webview.FOLDER_DIALOG,
+                    directory=start_dir,
+                    allow_multiple=False
+                )
+                if selected:
+                    if isinstance(selected, (list, tuple)) and len(selected) > 0:
+                        chosen = selected[0]
+                    elif isinstance(selected, str):
+                        chosen = selected
+                    else:
+                        chosen = None
+                    if chosen and os.path.isdir(chosen):
+                        return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": True}
+                return {"success": False, "cancelled": True, "is_desktop": True}
+            except Exception as e:
+                print(f"pywebview folder dialog error: {e}")
+
+        # 2. Local OS native folder dialog fallback (when running in web browser against local server)
         try:
-            import webview
-            selected = window.create_file_dialog(
-                dialog_type=webview.FOLDER_DIALOG,
-                directory=start_dir,
-                allow_multiple=False
-            )
-            if selected:
-                if isinstance(selected, (list, tuple)) and len(selected) > 0:
-                    chosen = selected[0]
-                elif isinstance(selected, str):
-                    chosen = selected
-                else:
-                    chosen = None
-                if chosen:
-                    return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": True}
-            return {"success": False, "cancelled": True, "is_desktop": True}
+            if sys.platform == "darwin":
+                # macOS osascript folder chooser
+                safe_start = start_dir.replace('"', '\\"')
+                safe_title = dialog_title.replace('"', '\\"')
+                script = f'''
+                try
+                    set defLoc to POSIX file "{safe_start}"
+                    set chosen to POSIX path of (choose folder with prompt "{safe_title}" default location defLoc)
+                    return chosen
+                on error number -128
+                    return "__CANCELLED__"
+                end try
+                '''
+                res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=180, check=False)
+                out = res.stdout.strip()
+                if out == "__CANCELLED__":
+                    return {"success": False, "cancelled": True, "is_desktop": False}
+                elif out and os.path.isdir(out):
+                    return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": False}
+            elif sys.platform.startswith("win"):
+                # Windows PowerShell FolderBrowserDialog
+                safe_title = dialog_title.replace("'", "''")
+                safe_start = start_dir.replace("'", "''")
+                ps_script = f"""
+                [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null
+                $f = New-Object System.Windows.Forms.FolderBrowserDialog
+                $f.SelectedPath = '{safe_start}'
+                $f.Description = '{safe_title}'
+                if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+                    Write-Output $f.SelectedPath
+                }} else {{
+                    Write-Output '__CANCELLED__'
+                }}
+                """
+                res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=180, check=False)
+                out = res.stdout.strip()
+                if out == "__CANCELLED__":
+                    return {"success": False, "cancelled": True, "is_desktop": False}
+                elif out and os.path.isdir(out):
+                    return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": False}
+            else:
+                # Linux zenity or kdialog
+                if subprocess.run(["which", "zenity"], capture_output=True).returncode == 0:
+                    res = subprocess.run(
+                        ["zenity", "--file-selection", "--directory", f"--title={dialog_title}", f"--filename={start_dir}/"],
+                        capture_output=True, text=True, timeout=180, check=False
+                    )
+                    if res.returncode == 0 and res.stdout.strip() and os.path.isdir(res.stdout.strip()):
+                        return {"success": True, "selected_path": os.path.abspath(res.stdout.strip()), "is_desktop": False}
+                    elif res.returncode == 1:
+                        return {"success": False, "cancelled": True, "is_desktop": False}
+                elif subprocess.run(["which", "kdialog"], capture_output=True).returncode == 0:
+                    res = subprocess.run(
+                        ["kdialog", "--getexistingdirectory", start_dir, "--title", dialog_title],
+                        capture_output=True, text=True, timeout=180, check=False
+                    )
+                    if res.returncode == 0 and res.stdout.strip() and os.path.isdir(res.stdout.strip()):
+                        return {"success": True, "selected_path": os.path.abspath(res.stdout.strip()), "is_desktop": False}
+                    elif res.returncode == 1:
+                        return {"success": False, "cancelled": True, "is_desktop": False}
+        except subprocess.TimeoutExpired:
+            return {"success": False, "cancelled": True, "is_desktop": False, "error": "Dialog timed out"}
         except Exception as e:
-            return {"success": False, "error": f"Folder dialog error: {str(e)}", "is_desktop": True}
+            print(f"Native OS dialog fallback failed: {e}")
+
+        # 3. Tkinter fallback if available
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            chosen = filedialog.askdirectory(initialdir=start_dir, title=dialog_title)
+            root.destroy()
+            if chosen and os.path.isdir(chosen):
+                return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": False}
+            elif chosen == "":
+                return {"success": False, "cancelled": True, "is_desktop": False}
+        except Exception:
+            pass
+
+        return {
+            "success": False,
+            "is_desktop": False,
+            "requires_prompt": True,
+            "error": "No native GUI dialog available; enter path manually.",
+            "current_dir": start_dir
+        }
 
 
 # Global singleton instance

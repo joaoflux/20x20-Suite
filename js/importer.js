@@ -188,6 +188,18 @@ class PKImporterApp {
       this._hideConflictModal();
     });
 
+    // Listen for universal workspace changes
+    window.addEventListener('pk-workspace-changed', (e) => {
+      const displayImportDir = document.getElementById('display-import-dir');
+      if (displayImportDir && e.detail && e.detail.import_dir) {
+        displayImportDir.textContent = e.detail.import_dir;
+        displayImportDir.title = e.detail.import_dir;
+      }
+      this.cachedFolders = null;
+      this.loadImportFolders();
+      this.loadExistingArchives();
+    });
+
     // Refresh Folders Button
     const btnRefresh = document.getElementById('btn-refresh-folders');
     if (btnRefresh) {
@@ -198,18 +210,21 @@ class PKImporterApp {
         if (label) label.textContent = 'Scanning...';
         btnRefresh.disabled = true;
 
-        this.cachedFolders = null;
-        await this.loadImportFolders();
-        await this.loadExistingArchives();
-
-        setTimeout(() => {
-          if (icon) icon.classList.remove('spin');
+        try {
+          this.cachedFolders = null;
+          await this.loadImportFolders();
+          await this.loadExistingArchives();
           if (label) label.textContent = 'Refreshed!';
+        } catch (err) {
+          console.error('Refresh folders error:', err);
+          if (label) label.textContent = 'Refresh Error';
+        } finally {
           setTimeout(() => {
+            if (icon) icon.classList.remove('spin');
             if (label) label.textContent = 'Refresh Folders';
             btnRefresh.disabled = false;
-          }, 1000);
-        }, 350);
+          }, 600);
+        }
       });
     }
 
@@ -217,11 +232,16 @@ class PKImporterApp {
     const btnBrowseExt = document.getElementById('btn-browse-external-folder');
     if (btnBrowseExt) {
       btnBrowseExt.addEventListener('click', async () => {
-        if (window.Suite20x20Workspace) {
-          const selected = await window.Suite20x20Workspace.browseFolder('import', 'ws-override-import');
-          if (selected) {
-            this.scanTargetFolder(selected);
-          }
+        let chosen = null;
+        if (window.Suite20x20Workspace && typeof window.Suite20x20Workspace.browseFolder === 'function') {
+          chosen = await window.Suite20x20Workspace.browseFolder('import', null);
+        } else {
+          const manual = window.prompt("Enter or paste full folder path to import:");
+          if (manual && manual.trim()) chosen = manual.trim();
+        }
+
+        if (chosen) {
+          this.scanTargetFolder(chosen);
         }
       });
     }
@@ -229,8 +249,18 @@ class PKImporterApp {
     const btnRevealImp = document.getElementById('btn-reveal-import-dir');
     if (btnRevealImp) {
       btnRevealImp.addEventListener('click', async () => {
-        if (window.Suite20x20Workspace) {
+        if (window.Suite20x20Workspace && typeof window.Suite20x20Workspace.openFolderInOS === 'function') {
           window.Suite20x20Workspace.openFolderInOS('import');
+        } else {
+          try {
+            await fetch('/api/workspace/open-folder', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ target: 'import' })
+            });
+          } catch (e) {
+            console.error('Failed to open import folder:', e);
+          }
         }
       });
     }
@@ -402,13 +432,14 @@ class PKImporterApp {
       const data = await response.json();
 
       const displayImportDir = document.getElementById('display-import-dir');
-      if (displayImportDir && data.importDir) {
-        displayImportDir.textContent = data.importDir;
-        displayImportDir.title = data.importDir;
+      const activeImportDir = (data && data.importDir) || (window.Suite20x20Workspace && window.Suite20x20Workspace.currentData && window.Suite20x20Workspace.currentData.import_dir) || 'import/';
+      if (displayImportDir) {
+        displayImportDir.textContent = activeImportDir;
+        displayImportDir.title = activeImportDir;
       }
 
       if (!data.success || !data.folders || data.folders.length === 0) {
-        const dirLabel = data.importDir || 'import/';
+        const dirLabel = activeImportDir;
         this.folderListContainer.innerHTML = `
           <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: 48px 24px; background: var(--bg-surface); border: 1px dashed var(--border-medium); border-radius: var(--radius-lg);">
             <div style="font-size: 40px; margin-bottom: 12px;">📥</div>
@@ -452,6 +483,11 @@ class PKImporterApp {
       this._renderFolderCards(data.folders);
     } catch (err) {
       console.error('Error loading import folders:', err);
+      const displayImportDir = document.getElementById('display-import-dir');
+      if (displayImportDir && displayImportDir.textContent.includes('Loading')) {
+        const fallback = (window.Suite20x20Workspace && window.Suite20x20Workspace.currentData && window.Suite20x20Workspace.currentData.import_dir) || 'import/';
+        displayImportDir.textContent = fallback;
+      }
       this.folderListContainer.innerHTML = `
         <div class="empty-state">
           <div class="empty-icon">⚠️</div>

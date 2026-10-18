@@ -14,6 +14,11 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
 
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
 try:
     import scripts.workspace_config as ws_cfg
 except ModuleNotFoundError:
@@ -57,11 +62,6 @@ def get_active_data_dir():
 
 
 DATA_DIR = get_user_data_dir()
-
-if BASE_DIR not in sys.path:
-    sys.path.insert(0, BASE_DIR)
-if SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, SCRIPTS_DIR)
 
 try:
     import scripts.importer_engine as engine
@@ -298,7 +298,21 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                     initial = ws.get_talks_dir()
                 else:
                     initial = data.get("initialDir") or ws.workspace_root
-                result = ws.browse_native_dialog(initial)
+
+                prompt = data.get("prompt")
+                if not prompt:
+                    if target_type == "import":
+                        prompt = "Select Import / Source Media Directory"
+                    elif target_type == "events":
+                        prompt = "Select Events Directory"
+                    elif target_type == "sites":
+                        prompt = "Select Sites Directory"
+                    elif target_type == "talks":
+                        prompt = "Select Talks Directory"
+                    else:
+                        prompt = "Select Master Workspace Directory"
+
+                result = ws.browse_native_dialog(initial, prompt=prompt)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"success": False, "error": f"Failed to open native dialog: {str(e)}"}, status=500)
