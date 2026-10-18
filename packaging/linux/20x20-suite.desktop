@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=20×20 Suite
+GenericName=PechaKucha Presentation Suite
+Comment=PechaKucha presentation editor, player, and event manager
+Exec=/usr/bin/20x20-suite %U
+Icon=20x20-suite
+Terminal=false
+Categories=AudioVideo;Presentation;Office;
+StartupWMClass=20x20-Suite
+MimeType=x-scheme-handler/suite20x20;
+Keywords=pechakucha;presentation;slides;audio;talks;20x20;suite;

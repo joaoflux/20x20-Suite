@@ -105,6 +105,9 @@ jobs:
       - name: Package Linux tar.gz
         if: runner.os == 'Linux'
         run: |
+          cp packaging/linux/20x20-suite.desktop dist/20x20-Suite/
+          cp packaging/arch/20x20-suite.sh dist/20x20-Suite/
+          cp assets/icon.png dist/20x20-Suite/
           tar -czvf 20x20-Suite-Linux-x64.tar.gz -C dist 20x20-Suite
 
       # --- Upload Intermediate Artifact ---
@@ -115,10 +118,39 @@ jobs:
           path: ${{ matrix.asset_path }}
           if-no-files-found: error
 
+  build-arch:
+    name: Build (Arch Linux / Omarchy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Determine Release Tag
+        id: release_tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.release_tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+
+      - name: Build Arch Linux package (.pkg.tar.zst)
+        run: |
+          chmod +x scripts/build_arch_package.sh scripts/package_arch_internal.sh packaging/arch/20x20-suite.sh
+          ./scripts/build_arch_package.sh "${{ steps.release_tag.outputs.tag }}"
+
+      - name: Upload Arch Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 20x20-Suite-Arch-Linux
+          path: 20x20-suite-*-x86_64.pkg.tar.zst
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
-    needs: build
-    if: always() && !cancelled() && !contains(needs.build.result, 'cancelled')
+    needs: [build, build-arch]
+    if: always() && !cancelled() && !contains(needs.build.result, 'cancelled') && !contains(needs.build-arch.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - name: Download all build artifacts

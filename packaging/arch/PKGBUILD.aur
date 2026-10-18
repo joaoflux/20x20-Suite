@@ -1,0 +1,18 @@
+# Maintainer: João Flux <https://github.com/joaoflux>
+pkgname=20x20-suite-bin
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="PechaKucha presentation editor, player, and event manager (binary release, optimized for Omarchy & Arch Linux)"
+arch=('x86_64')
+url="https://github.com/joaoflux/20x20-Suite"
+license=('MIT')
+depends=('gtk3' 'webkit2gtk-4.1' 'python' 'python-gobject')
+provides=('20x20-suite')
+conflicts=('20x20-suite')
+source=("https://github.com/joaoflux/20x20-Suite/releases/download/v${pkgver}/20x20-suite-${pkgver}-1-x86_64.pkg.tar.zst")
+sha256sums=('SKIP')
+
+package() {
+    bsdtar -xf "20x20-suite-${pkgver}-1-x86_64.pkg.tar.zst" -C "${pkgdir}"
+    rm -f "${pkgdir}/.PKGINFO" "${pkgdir}/.BUILDINFO" "${pkgdir}/.MTREE"
+}

@@ -1,0 +1,53 @@
+# Maintainer: João Flux <https://github.com/joaoflux>
+pkgname=20x20-suite
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="PechaKucha presentation editor, player, and event manager (optimized for Omarchy & Arch Linux)"
+arch=('x86_64')
+url="https://github.com/joaoflux/20x20-Suite"
+license=('MIT')
+depends=(
+    'gtk3'
+    'webkit2gtk-4.1'
+    'python'
+    'python-gobject'
+)
+makedepends=(
+    'python'
+    'python-pip'
+    'git'
+)
+options=('!strip')
+
+build() {
+    REPO_ROOT="${startdir}/../.."
+
+    # If dist/20x20-Suite doesn't already exist from CI or previous build step, build it with pyinstaller
+    if [ ! -d "${REPO_ROOT}/dist/20x20-Suite" ]; then
+        cd "${REPO_ROOT}"
+        python -m venv /tmp/build-pyinstaller-venv
+        /tmp/build-pyinstaller-venv/bin/pip install --upgrade pip
+        /tmp/build-pyinstaller-venv/bin/pip install pyinstaller "pywebview[gtk]" Pillow
+        /tmp/build-pyinstaller-venv/bin/pyinstaller 20x20-suite.spec --clean
+    fi
+}
+
+package() {
+    REPO_ROOT="${startdir}/../.."
+
+    # 1. Install application bundle to /opt/20x20-suite
+    install -dm755 "${pkgdir}/opt/20x20-suite"
+    cp -r "${REPO_ROOT}/dist/20x20-Suite/"* "${pkgdir}/opt/20x20-suite/"
+
+    # 2. Install launcher script to /usr/bin/20x20-suite
+    install -dm755 "${pkgdir}/usr/bin"
+    install -Dm755 "${startdir}/20x20-suite.sh" "${pkgdir}/usr/bin/20x20-suite"
+
+    # 3. Install desktop entry
+    install -dm755 "${pkgdir}/usr/share/applications"
+    install -Dm644 "${startdir}/../linux/20x20-suite.desktop" "${pkgdir}/usr/share/applications/20x20-suite.desktop"
+
+    # 4. Install desktop icon
+    install -dm755 "${pkgdir}/usr/share/icons/hicolor/512x512/apps"
+    install -Dm644 "${REPO_ROOT}/assets/icon.png" "${pkgdir}/usr/share/icons/hicolor/512x512/apps/20x20-suite.png"
+}

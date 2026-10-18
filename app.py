@@ -113,6 +113,17 @@ def main():
 
     # Launch native desktop window via pywebview
     try:
+        # Configure Linux application ID and Wayland compatibility
+        if sys.platform.startswith("linux"):
+            if "WAYLAND_DISPLAY" in os.environ and "GDK_BACKEND" not in os.environ:
+                os.environ["GDK_BACKEND"] = "wayland,x11"
+            try:
+                from gi.repository import GLib
+                GLib.set_prgname("20x20-Suite")
+                GLib.set_application_name("20×20 Suite")
+            except Exception:
+                pass
+
         import webview
 
         def on_closed():
