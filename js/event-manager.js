@@ -78,12 +78,6 @@ class PKEventManagerApp {
   // Initialization & Event Binding
   // ==========================================
   _bindEvents() {
-    // Nav Home / Hub
-    const navHome = document.getElementById('nav-home');
-    if (navHome) {
-      navHome.addEventListener('click', () => this.showScreen('list'));
-    }
-
     const btnRefresh = document.getElementById('btn-refresh-events');
     if (btnRefresh) {
       btnRefresh.addEventListener('click', () => {

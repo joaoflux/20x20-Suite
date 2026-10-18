@@ -167,12 +167,6 @@ class PKTalkEditorApp {
   }
 
   bindEvents() {
-    // Nav Home
-    const navHome = document.getElementById('nav-home');
-    if (navHome) {
-      navHome.addEventListener('click', () => this.showScreen('list'));
-    }
-
     // Search
     if (this.inputSearch) {
       this.inputSearch.addEventListener('input', () => this.handleSearch());

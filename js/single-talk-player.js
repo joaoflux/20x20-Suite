@@ -153,10 +153,7 @@ class PKSingleTalkPlayerApp {
   }
 
   bindEvents() {
-    // Top Home & Back
-    if (this.navHome) {
-      this.navHome.addEventListener('click', () => this.showScreen('list'));
-    }
+    // Top Back
     if (this.btnEditorBack) {
       this.btnEditorBack.addEventListener('click', () => this.showScreen('list'));
     }

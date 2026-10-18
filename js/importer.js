@@ -127,18 +127,6 @@ class PKImporterApp {
       this._setAllTalksSelection(false);
     });
 
-    if (this.navHome) {
-      this.navHome.addEventListener('click', () => {
-        this.goToStep(1);
-      });
-      this.navHome.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          this.goToStep(1);
-        }
-      });
-    }
-
     document.getElementById('btn-back-to-step-1').addEventListener('click', () => {
       this.goToStep(1);
     });

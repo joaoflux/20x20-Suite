@@ -84,31 +84,105 @@
     }
 
     /**
-     * Injects the Workspace button into the top navbar if not already present.
+     * Injects or attaches the unified Settings dropdown into the top navbar.
      */
     _injectNavbarButton() {
-      if (document.getElementById('btn-workspace-manager')) return;
+      this._wireSettingsDropdown();
+      if (document.getElementById('nav-settings-dropdown')) {
+        this._updateNavbarLabel();
+        return;
+      }
 
       const headerActions = document.querySelector('.header-actions');
       if (!headerActions) return;
 
-      const btn = document.createElement('button');
-      btn.id = 'btn-workspace-manager';
-      btn.type = 'button';
-      btn.className = 'btn btn-ghost btn-sm';
-      btn.setAttribute('data-action', 'open-workspace');
-      btn.setAttribute('title', 'Active Workspace & Content Folders');
+      const dropdown = document.createElement('div');
+      dropdown.className = 'nav-dropdown';
+      dropdown.id = 'nav-settings-dropdown';
 
       const wsName = (this.currentData && this.currentData.workspace_name) || 'Workspace';
-      btn.innerHTML = `<span>📁 <span id="workspace-nav-label">${this._escapeHtml(wsName)}</span></span>`;
 
-      // Insert right before styling button or at the end
+      dropdown.innerHTML = `
+        <button id="btn-suite-settings" class="btn btn-ghost btn-sm nav-dropdown-trigger" type="button" aria-expanded="false" aria-haspopup="true" title="Settings: Workspace &amp; Styling">
+          <span>⚙️ Settings</span>
+          <svg class="dropdown-caret" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <div class="nav-dropdown-menu" id="menu-suite-settings">
+          <button type="button" class="nav-dropdown-item" data-action="open-workspace" id="btn-workspace-manager" title="Configure workspace and content directories">
+            <span class="item-icon">📁</span>
+            <div class="item-text">
+              <div class="item-title">Active Workspace...</div>
+              <div class="item-sub" id="workspace-nav-label">${this._escapeHtml(wsName)}</div>
+            </div>
+          </button>
+          <div class="nav-dropdown-divider"></div>
+          <button type="button" class="nav-dropdown-item" data-action="open-styling" id="btn-tools-styling" title="Theme, color schemes, and styles">
+            <span class="item-icon">🎨</span>
+            <div class="item-text">
+              <div class="item-title">Theme &amp; Styling...</div>
+              <div class="item-sub" id="styling-nav-label">Color scheme &amp; mode</div>
+            </div>
+          </button>
+        </div>
+      `;
+
+      // Replace existing styling button or append
       const stylingBtn = document.getElementById('btn-tools-styling');
-      if (stylingBtn && stylingBtn.parentNode === headerActions) {
-        headerActions.insertBefore(btn, stylingBtn);
-      } else {
-        headerActions.appendChild(btn);
+      const wsBtn = document.getElementById('btn-workspace-manager');
+      if (wsBtn && wsBtn.parentNode === headerActions) {
+        wsBtn.remove();
       }
+      if (stylingBtn && stylingBtn.parentNode === headerActions) {
+        headerActions.replaceChild(dropdown, stylingBtn);
+      } else {
+        headerActions.appendChild(dropdown);
+      }
+
+      this._wireSettingsDropdown();
+    }
+
+    /**
+     * Wires click and keyboard events for the Settings dropdown.
+     */
+    _wireSettingsDropdown() {
+      const dropdown = document.getElementById('nav-settings-dropdown');
+      const trigger = document.getElementById('btn-suite-settings');
+      if (!dropdown || !trigger || dropdown.dataset.dropdownWired === 'true') return;
+
+      dropdown.dataset.dropdownWired = 'true';
+
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const isOpen = dropdown.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(isOpen));
+      });
+
+      // Close on outside click
+      document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target)) {
+          dropdown.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      // Close on escape key
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && dropdown.classList.contains('open')) {
+          dropdown.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      // Close on clicking any item
+      dropdown.querySelectorAll('.nav-dropdown-item').forEach(item => {
+        item.addEventListener('click', () => {
+          dropdown.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+        });
+      });
     }
 
     /**

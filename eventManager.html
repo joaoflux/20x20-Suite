@@ -101,12 +101,12 @@
   <!-- Top App Navigation Header -->
   <header class="app-header">
     <div class="header-container">
-      <div class="logo-area" id="nav-home" role="button" tabindex="0" title="20×20 Suite - Return to Event List">
+      <a href="index.html" class="logo-area" id="nav-home" title="Return to 20×20 Suite Hub">
         <div class="logo-badge">20×20</div>
         <div class="logo-text">
-          <span class="brand-title">20×20 Suite</span>
+          <span class="brand-title">Suite</span>
         </div>
-      </div>
+      </a>
 
       <nav class="header-actions" aria-label="Tools Navigation">
         <a href="index.html" class="btn btn-ghost btn-sm" title="Tools Hub">
@@ -124,9 +124,32 @@
         <a href="importer.html" class="btn btn-ghost btn-sm" title="Legacy Archive Importer">
           <span>📥 Legacy Importer</span>
         </a>
-        <button id="btn-tools-styling" class="btn btn-ghost btn-sm" data-action="open-styling" title="Styling &amp; Color Scheme">
-          <span>🎨 Styling</span>
-        </button>
+        <!-- Unified Settings Dropdown Menu (Workspace & Styling) -->
+        <div class="nav-dropdown" id="nav-settings-dropdown">
+          <button id="btn-suite-settings" class="btn btn-ghost btn-sm nav-dropdown-trigger" type="button" aria-expanded="false" aria-haspopup="true" title="Settings: Workspace &amp; Styling">
+            <span>⚙️ Settings</span>
+            <svg class="dropdown-caret" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" id="menu-suite-settings">
+            <button type="button" class="nav-dropdown-item" data-action="open-workspace" id="btn-workspace-manager" title="Configure workspace and content directories">
+              <span class="item-icon">📁</span>
+              <div class="item-text">
+                <div class="item-title">Active Workspace...</div>
+                <div class="item-sub" id="workspace-nav-label">PK-Tools</div>
+              </div>
+            </button>
+            <div class="nav-dropdown-divider"></div>
+            <button type="button" class="nav-dropdown-item" data-action="open-styling" id="btn-tools-styling" title="Theme, color schemes, and styles">
+              <span class="item-icon">🎨</span>
+              <div class="item-text">
+                <div class="item-title">Theme &amp; Styling...</div>
+                <div class="item-sub" id="styling-nav-label">Color scheme &amp; mode</div>
+              </div>
+            </button>
+          </div>
+        </div>
       </nav>
     </div>
   </header>

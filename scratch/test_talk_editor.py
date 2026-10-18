@@ -36,7 +36,7 @@ class TestTalkEditor(unittest.TestCase):
 
         # Title and Branding
         self.assertIn("<title>20×20 Suite — Talk Editor</title>", content)
-        self.assertIn('<span class="brand-title">20×20 Suite</span>', content)
+        self.assertIn('<span class="brand-title">Suite</span>', content)
         self.assertIn('<span>🎙️ Talk Editor</span>', content)
 
         # Tab 1 Renamed to "Title & Info"

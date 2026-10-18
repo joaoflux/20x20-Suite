@@ -160,10 +160,6 @@ class PKArchiveManagerApp {
 
   bindEvents() {
     // Navigation
-    if (this.navHome) {
-      this.navHome.addEventListener('click', () => this.showArchivesList());
-    }
-
     if (this.btnEditorBack) {
       this.btnEditorBack.addEventListener('click', () => this.showArchivesList());
     }

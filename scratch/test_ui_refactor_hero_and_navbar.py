@@ -30,7 +30,7 @@ class TestUIRefactorHeroAndNavbar(unittest.TestCase):
     def _verify_universal_navbar(self, content, expected_active_href):
         """Helper to assert universal navbar structure and active link highlight."""
         self.assertIn('<header class="app-header">', content)
-        self.assertIn('<span class="brand-title">20×20 Suite</span>', content)
+        self.assertIn('<span class="brand-title">Suite</span>', content)
 
         # Standard navigation items present in exact suite order
         self.assertIn('href="index.html"', content)
@@ -116,6 +116,33 @@ class TestUIRefactorHeroAndNavbar(unittest.TestCase):
         self.assertIn('id="btn-refresh-folders"', content)
 
         self._verify_universal_navbar(content, "importer.html")
+
+    def test_06_unified_settings_dropdown_and_hub_links(self):
+        """Verify unified settings dropdown, 'Suite' branding, and index.html link across all 5 suite tools."""
+        files = ["index.html", "talkEditor.html", "eventManager.html", "manager.html", "importer.html"]
+        for fname in files:
+            path = os.path.join(self.base_dir, fname)
+            with open(path, "r", encoding="utf-8") as f:
+                content = f.read()
+
+            # Logo area is an anchor tag linking to index.html
+            self.assertIn('<a href="index.html" class="logo-area" id="nav-home"', content, f"{fname} logo-area should link to index.html")
+            # Brand title is simplified to 'Suite'
+            self.assertIn('<span class="brand-title">Suite</span>', content, f"{fname} brand-title should be Suite")
+
+            # Unified Settings dropdown is present
+            self.assertIn('id="nav-settings-dropdown"', content, f"{fname} should have nav-settings-dropdown")
+            self.assertIn('id="btn-suite-settings"', content, f"{fname} should have btn-suite-settings trigger")
+            self.assertIn('id="btn-workspace-manager"', content, f"{fname} should contain workspace button in settings menu")
+            self.assertIn('id="btn-tools-styling"', content, f"{fname} should contain styling button in settings menu")
+
+        # Verify tool scripts don't intercept navHome
+        tool_scripts = ["talk-editor.js", "event-manager.js", "manager.js", "importer.js"]
+        for sname in tool_scripts:
+            spath = os.path.join(self.base_dir, "js", sname)
+            with open(spath, "r", encoding="utf-8") as f:
+                scontent = f.read()
+            self.assertNotIn("navHome.addEventListener('click'", scontent, f"{sname} should not override navHome click")
 
 
 if __name__ == "__main__":

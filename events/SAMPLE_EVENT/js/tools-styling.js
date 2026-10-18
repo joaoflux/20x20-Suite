@@ -275,12 +275,24 @@
         }
       } catch (e) {}
 
+      this._updateNavLabel();
+
       if (showToast) {
         const schemeName = this.colorScheme.charAt(0).toUpperCase() + this.colorScheme.slice(1);
         const styleName = (this.themeStyle === 'retro') ? 'Retro CRT' : 'Standard Modern';
         const modeName = (this.themeMode === 'auto') ? 'Auto' : (this.themeMode === 'light' ? 'Light' : 'Dark');
         const scopeText = (this.scope === 'all') ? 'All Tools' : this.toolName;
         this.showToast(`Applied ${schemeName} • ${modeName} (${styleName}) to ${scopeText}`);
+      }
+    }
+
+    _updateNavLabel() {
+      const stylingLabel = document.getElementById('styling-nav-label');
+      if (stylingLabel) {
+        const schemeName = this.colorScheme.charAt(0).toUpperCase() + this.colorScheme.slice(1);
+        const modeName = (this.themeMode === 'auto') ? 'Auto' : (this.themeMode === 'light' ? 'Light' : 'Dark');
+        const stylePrefix = (this.themeStyle === 'retro') ? 'Retro · ' : '';
+        stylingLabel.textContent = `${stylePrefix}${modeName} · ${schemeName}`;
       }
     }
 
@@ -299,6 +311,7 @@
     _setupUI() {
       this._ensureModalExists();
       this._bindButtons();
+      this._updateNavLabel();
     }
 
     _onTriggerClick(e) {
