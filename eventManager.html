@@ -15,6 +15,8 @@
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
   <!-- Universal Tools Suite Styling Controller -->
   <script src="js/tools-styling.js?v=106"></script>
+  <!-- Universal Workspace & Content Directory Controller -->
+  <script src="js/workspace-modal.js?v=127"></script>
   <!-- Events Data -->
   <script src="events/events-data.js?v=126"></script>
 
@@ -166,9 +168,12 @@
       <!-- Empty State -->
       <div id="events-empty-state" class="empty-state hidden">
         <div class="empty-icon">🎤</div>
-        <h3>No events found</h3>
-        <p>No matching events found in the database. Clear search or check your events directory.</p>
-        <button id="btn-empty-reset" class="btn btn-primary">Reset Filter</button>
+        <h3>No Events Found</h3>
+        <p>No multi-talk events found in the active workspace. Check your workspace directory or import new presentations.</p>
+        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 16px;">
+          <button type="button" class="btn btn-secondary" data-action="open-workspace">📁 Change Workspace / Events Folder...</button>
+          <a href="importer.html" class="btn btn-primary">📥 Import Presentations</a>
+        </div>
       </div>
 
     </section>

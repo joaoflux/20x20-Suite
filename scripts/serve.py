@@ -14,7 +14,29 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
 
+try:
+    import scripts.workspace_config as ws_cfg
+except ModuleNotFoundError:
+    try:
+        import workspace_config as ws_cfg
+    except ModuleNotFoundError:
+        ws_cfg = None
+
+
+def get_workspace():
+    """Returns the active WorkspaceConfig singleton instance."""
+    if ws_cfg:
+        return ws_cfg.get_workspace()
+    return None
+
+
+WORKSPACE = get_workspace()
+
+
 def get_user_data_dir():
+    ws = get_workspace()
+    if ws:
+        return ws.workspace_root
     custom = os.environ.get("SUITE_20X20_DATA_DIR")
     if custom and os.path.isdir(custom):
         return os.path.abspath(custom)
@@ -25,6 +47,14 @@ def get_user_data_dir():
             os.makedirs(os.path.join(user_dir, folder), exist_ok=True)
         return user_dir
     return BASE_DIR
+
+
+def get_active_data_dir():
+    ws = get_workspace()
+    if ws:
+        return ws.workspace_root
+    return get_user_data_dir()
+
 
 DATA_DIR = get_user_data_dir()
 
@@ -58,10 +88,42 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         clean_path = path.split('?', 1)[0].split('#', 1)[0]
-        for prefix in ('/events/', '/sites/', '/talks/', '/import/', '/archives/'):
-            if clean_path.startswith(prefix) or clean_path == prefix[:-1]:
-                rel = clean_path.lstrip('/')
-                return os.path.join(DATA_DIR, rel)
+        ws = get_workspace()
+        if ws:
+            if clean_path.startswith('/events/'):
+                rel = clean_path[len('/events/'):]
+                return os.path.join(ws.get_events_dir(), rel)
+            elif clean_path == '/events':
+                return ws.get_events_dir()
+
+            elif clean_path.startswith('/sites/'):
+                rel = clean_path[len('/sites/'):]
+                return os.path.join(ws.get_sites_dir(), rel)
+            elif clean_path == '/sites':
+                return ws.get_sites_dir()
+
+            elif clean_path.startswith('/archives/'):
+                rel = clean_path[len('/archives/'):]
+                return os.path.join(ws.get_sites_dir(), rel)
+            elif clean_path == '/archives':
+                return ws.get_sites_dir()
+
+            elif clean_path.startswith('/talks/'):
+                rel = clean_path[len('/talks/'):]
+                return os.path.join(ws.get_talks_dir(), rel)
+            elif clean_path == '/talks':
+                return ws.get_talks_dir()
+
+            elif clean_path.startswith('/import/'):
+                rel = clean_path[len('/import/'):]
+                return os.path.join(ws.get_import_dir(), rel)
+            elif clean_path == '/import':
+                return ws.get_import_dir()
+        else:
+            for prefix in ('/events/', '/sites/', '/talks/', '/import/', '/archives/'):
+                if clean_path.startswith(prefix) or clean_path == prefix[:-1]:
+                    rel = clean_path.lstrip('/')
+                    return os.path.join(get_active_data_dir(), rel)
         return super().translate_path(path)
 
     def do_GET(self):
@@ -76,45 +138,63 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             return
 
-        if parsed.path == "/api/list-import-folders":
+        if parsed.path == "/api/workspace/get":
+            ws = get_workspace()
+            if ws:
+                self._send_json(ws.get_summary())
+            else:
+                self._send_json({"success": False, "error": "Workspace manager unavailable"}, status=500)
+            return
+
+        elif parsed.path == "/api/list-import-folders":
+            params = urllib.parse.parse_qs(parsed.query)
+            custom_path = params.get("customPath", params.get("path", [""]))[0]
             eng = get_engine()
-            folders = eng.list_import_directories(DATA_DIR)
-            self._send_json({"success": True, "folders": folders})
+            ws = get_workspace()
+            active_root = get_active_data_dir()
+            folders = eng.list_import_directories(active_root, custom_path=custom_path or None)
+            active_import_dir = custom_path or (ws.get_import_dir() if ws else os.path.join(active_root, "import"))
+            self._send_json({
+                "success": True,
+                "folders": folders,
+                "importDir": active_import_dir,
+                "workspaceRoot": active_root
+            })
             return
         elif parsed.path == "/api/list-events":
             eng = get_engine()
-            events = eng.list_available_events(DATA_DIR)
+            events = eng.list_available_events(get_active_data_dir())
             self._send_json({"success": True, "events": events})
             return
         elif parsed.path == "/api/get-event":
             params = urllib.parse.parse_qs(parsed.query)
             event_id = params.get("eventId", params.get("id", [""]))[0]
             eng = get_engine()
-            result = eng.get_event_detail(DATA_DIR, event_id)
+            result = eng.get_event_detail(get_active_data_dir(), event_id)
             self._send_json(result)
             return
         elif parsed.path in ("/api/list-existing-sites", "/api/list-existing-archives"):
             eng = get_engine()
-            sites = eng.list_existing_sites(DATA_DIR)
+            sites = eng.list_existing_sites(get_active_data_dir())
             self._send_json({"success": True, "sites": sites, "archives": sites})
             return
         elif parsed.path == "/api/list-talks":
             eng = get_engine()
-            talks = eng.list_existing_talks(DATA_DIR)
+            talks = eng.list_existing_talks(get_active_data_dir())
             self._send_json({"success": True, "talks": talks})
             return
         elif parsed.path == "/api/get-talk-detail":
             params = urllib.parse.parse_qs(parsed.query)
             slug = params.get("slug", params.get("talkSlug", [""]))[0]
             eng = get_engine()
-            result = eng.get_talk_detail(DATA_DIR, slug)
+            result = eng.get_talk_detail(get_active_data_dir(), slug)
             self._send_json(result)
             return
         elif parsed.path == "/api/scan-import":
             params = urllib.parse.parse_qs(parsed.query)
             target = params.get("target", [""])[0]
             eng = get_engine()
-            result = eng.scan_import_target(DATA_DIR, target)
+            result = eng.scan_import_target(get_active_data_dir(), target)
             self._send_json(result)
             return
 
@@ -122,14 +202,14 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             params = urllib.parse.parse_qs(parsed.query)
             filename = params.get("filename", params.get("slug", [""]))[0]
             eng = get_engine()
-            result = eng.check_site_exists(DATA_DIR, filename)
+            result = eng.check_site_exists(get_active_data_dir(), filename)
             self._send_json({"success": True, **result})
             return
         elif parsed.path in ("/api/get-site-detail", "/api/get-archive-detail"):
             params = urllib.parse.parse_qs(parsed.query)
             slug = params.get("slug", params.get("siteSlug", params.get("archiveSlug", [""])))[0]
             eng = get_engine()
-            result = eng.get_site_detail(DATA_DIR, slug)
+            result = eng.get_site_detail(get_active_data_dir(), slug)
             self._send_json(result)
             return
 
@@ -177,7 +257,71 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/publish/test-connection":
+        if parsed.path == "/api/workspace/set":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+                ws = get_workspace()
+                if not ws:
+                    self._send_json({"success": False, "error": "Workspace manager unavailable"}, status=500)
+                    return
+                summary = ws.update(
+                    workspace_root=data.get("workspace_root"),
+                    import_dir=data.get("import_dir"),
+                    events_dir=data.get("events_dir"),
+                    sites_dir=data.get("sites_dir"),
+                    talks_dir=data.get("talks_dir")
+                )
+                self._send_json(summary)
+            except Exception as e:
+                self._send_json({"success": False, "error": f"Failed to update workspace: {str(e)}"}, status=400)
+            return
+
+        elif parsed.path == "/api/workspace/browse":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+                ws = get_workspace()
+                if not ws:
+                    self._send_json({"success": False, "error": "Workspace manager unavailable"}, status=500)
+                    return
+                target_type = data.get("target", "workspace")
+                if target_type == "import":
+                    initial = ws.get_import_dir()
+                elif target_type == "events":
+                    initial = ws.get_events_dir()
+                elif target_type == "sites":
+                    initial = ws.get_sites_dir()
+                elif target_type == "talks":
+                    initial = ws.get_talks_dir()
+                else:
+                    initial = data.get("initialDir") or ws.workspace_root
+                result = ws.browse_native_dialog(initial)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"success": False, "error": f"Failed to open native dialog: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/workspace/open-folder":
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+                ws = get_workspace()
+                if not ws:
+                    self._send_json({"success": False, "error": "Workspace manager unavailable"}, status=500)
+                    return
+                target_type = data.get("target", "workspace")
+                custom_path = data.get("custom_path")
+                result = ws.open_folder(target_type=target_type, custom_path=custom_path)
+                self._send_json(result)
+            except Exception as e:
+                self._send_json({"success": False, "error": f"Failed to open folder: {str(e)}"}, status=500)
+            return
+
+        elif parsed.path == "/api/publish/test-connection":
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:
@@ -210,7 +354,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 except ModuleNotFoundError:
                     import sftp_publisher as publisher
                 result = publisher.start_sync_job(
-                    base_dir=DATA_DIR,
+                    base_dir=get_active_data_dir(),
                     archive_slug=data.get("archiveSlug", ""),
                     host=data.get("host", ""),
                     port=data.get("port", 22),
@@ -250,7 +394,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                     import scripts.language_detector as detector
                 except ModuleNotFoundError:
                     import language_detector as detector
-                result = detector.start_batch_detection_job(DATA_DIR, data)
+                result = detector.start_batch_detection_job(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to start detection: {str(e)}"}, status=500)
@@ -294,7 +438,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 data = json.loads(body.decode("utf-8"))
                 filename = data.get("fileName", data.get("siteSlug", data.get("slug", data.get("archiveSlug", ""))))
                 eng = get_engine()
-                result = eng.check_site_exists(DATA_DIR, filename)
+                result = eng.check_site_exists(get_active_data_dir(), filename)
                 self._send_json({"success": True, **result})
             except Exception as e:
                 self._send_json({"error": f"Invalid payload: {str(e)}"}, status=400)
@@ -307,7 +451,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 data = json.loads(body.decode("utf-8"))
                 slug = data.get("slug", data.get("siteSlug", data.get("archiveSlug", "")))
                 eng = get_engine()
-                result = eng.get_site_detail(DATA_DIR, slug)
+                result = eng.get_site_detail(get_active_data_dir(), slug)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Invalid payload: {str(e)}"}, status=400)
@@ -319,7 +463,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 eng = get_engine()
-                result = eng.save_site_data(DATA_DIR, data)
+                result = eng.save_site_data(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to save site: {str(e)}"}, status=500)
@@ -331,7 +475,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 eng = get_engine()
-                result = eng.save_event_data(DATA_DIR, data)
+                result = eng.save_event_data(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to save event: {str(e)}"}, status=500)
@@ -344,7 +488,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 data = json.loads(body.decode("utf-8"))
                 target = data.get("target", "")
                 eng = get_engine()
-                result = eng.scan_import_target(DATA_DIR, target)
+                result = eng.scan_import_target(get_active_data_dir(), target)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Invalid JSON payload: {str(e)}"}, status=400)
@@ -367,7 +511,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
 
                     if action == "publish-sync":
                         result = publisher.start_sync_job(
-                            base_dir=DATA_DIR,
+                            base_dir=get_active_data_dir(),
                             archive_slug=data.get("siteSlug", data.get("archiveSlug", data.get("slug", ""))),
                             host=data.get("host", ""),
                             port=data.get("port", 22),
@@ -401,14 +545,14 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                         return
                     elif action == "publish-sanity-check":
                         result = publisher.run_publish_sanity_check(
-                            base_dir=DATA_DIR,
+                            base_dir=get_active_data_dir(),
                             archive_slug=data.get("siteSlug", data.get("archiveSlug", data.get("slug", "")))
                         )
                         self._send_json(result)
                         return
 
                 eng = get_engine()
-                result = eng.create_standalone_site(DATA_DIR, data)
+                result = eng.create_standalone_site(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to process request: {str(e)}"}, status=500)
@@ -420,7 +564,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 eng = get_engine()
-                result = eng.save_talk_data(DATA_DIR, data)
+                result = eng.save_talk_data(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to save talk: {str(e)}"}, status=500)
@@ -443,7 +587,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
 
                     if action == "publish-sync":
                         result = publisher.start_sync_job(
-                            base_dir=DATA_DIR,
+                            base_dir=get_active_data_dir(),
                             archive_slug=data.get("talkSlug", data.get("slug", "")),
                             host=data.get("host", ""),
                             port=data.get("port", 22),
@@ -477,14 +621,14 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                         return
                     elif action == "publish-sanity-check":
                         result = publisher.run_publish_sanity_check(
-                            base_dir=DATA_DIR,
+                            base_dir=get_active_data_dir(),
                             archive_slug=data.get("talkSlug", data.get("slug", ""))
                         )
                         self._send_json(result)
                         return
 
                 eng = get_engine()
-                result = eng.create_standalone_talk(DATA_DIR, data)
+                result = eng.create_standalone_talk(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to process talk request: {str(e)}"}, status=500)
@@ -496,7 +640,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
             try:
                 data = json.loads(body.decode("utf-8"))
                 eng = get_engine()
-                result = eng.upload_talk_media(DATA_DIR, data)
+                result = eng.upload_talk_media(get_active_data_dir(), data)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to upload talk media: {str(e)}"}, status=500)
@@ -509,7 +653,7 @@ class FullServerHTTPRequestHandler(SimpleHTTPRequestHandler):
                 data = json.loads(body.decode("utf-8"))
                 slug = data.get("slug", data.get("talkSlug", ""))
                 eng = get_engine()
-                result = eng.delete_talk_site(DATA_DIR, slug)
+                result = eng.delete_talk_site(get_active_data_dir(), slug)
                 self._send_json(result)
             except Exception as e:
                 self._send_json({"error": f"Failed to delete talk: {str(e)}"}, status=500)

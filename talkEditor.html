@@ -15,6 +15,8 @@
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
   <!-- Universal Tools Suite Styling Controller -->
   <script src="js/tools-styling.js?v=106"></script>
+  <!-- Universal Workspace & Content Directory Controller -->
+  <script src="js/workspace-modal.js?v=127"></script>
 
   <script>
     (function() {
@@ -293,11 +295,16 @@
         <div style="font-size: 48px; margin-bottom: 16px;">🎙️</div>
         <h3>No Single Talk Sites Found</h3>
         <p style="color: var(--text-secondary); max-width: 460px; margin: 8px auto 24px;">
-          Create a standalone single-talk micro-site or add slide images &amp; audio to get started.
+          Create a standalone single-talk micro-site or switch to your existing talks directory.
         </p>
-        <button type="button" id="btn-empty-create-talk" class="btn btn-primary">
-          <span>+ Create Talk Site</span>
-        </button>
+        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" data-action="open-workspace">
+            <span>📁 Change Workspace / Talks Folder...</span>
+          </button>
+          <button type="button" id="btn-empty-create-talk" class="btn btn-primary">
+            <span>+ Create Talk Site</span>
+          </button>
+        </div>
       </div>
 
     </section>

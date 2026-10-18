@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="css/styles.css?v=126">
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
   <script src="js/tools-styling.js?v=106"></script>
+  <!-- Universal Workspace & Content Directory Controller -->
+  <script src="js/workspace-modal.js?v=127"></script>
 
   <script>
     (function() {
@@ -505,23 +507,41 @@
 
     <!-- VIEW 1: SELECT FOLDER -->
     <section id="view-select-folder">
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px;">
-        <h2 style="margin: 0;">Select an Import Folder</h2>
-        <button id="btn-refresh-folders" class="btn btn-secondary btn-sm" title="Re-scan import/ folder on disk">
-          <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <polyline points="1 20 1 14 7 14"></polyline>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-          </svg>
-          <span>Refresh Folders</span>
-        </button>
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; background: var(--bg-surface-raised, rgba(255,255,255,0.04)); border: 1px solid var(--border-subtle, rgba(255,255,255,0.08)); border-radius: var(--radius-md, 8px); padding: 16px 20px;">
+        <div style="flex: 1; min-width: 280px;">
+          <h2 style="margin: 0 0 6px 0; font-size: 20px;">Select an Import Folder</h2>
+          <div style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span>Source Directory:</span>
+            <code id="display-import-dir" style="background: var(--bg-surface, rgba(0,0,0,0.3)); border: 1px solid var(--border-subtle, rgba(255,255,255,0.1)); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-family: var(--font-mono, monospace); word-break: break-all;">Loading import directory...</code>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button id="btn-browse-external-folder" type="button" class="btn btn-primary btn-sm" title="Choose any presentation folder or external drive on disk">
+            <span>📁 Browse Any Folder...</span>
+          </button>
+          <button id="btn-reveal-import-dir" type="button" class="btn btn-ghost btn-sm" title="Open import directory in Finder / Explorer">
+            <span>📂 Reveal</span>
+          </button>
+          <button id="btn-refresh-folders" type="button" class="btn btn-secondary btn-sm" title="Re-scan import folder on disk">
+            <svg class="icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+            <span>Refresh</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="open-workspace" title="Configure workspace &amp; content directories">
+            <span>⚙️ Workspace</span>
+          </button>
+        </div>
       </div>
-      <p class="hero-desc">Choose an entire collection or pick a single event from the <code>import/</code> directory:</p>
+
+      <p class="hero-desc">Choose a collection or single event below, or click <strong>Browse Any Folder...</strong> to select presentation files from any location or external USB drive:</p>
       
       <div class="folder-grid" id="folder-list-container">
         <!-- Dynamically rendered folder cards -->
         <div class="folder-card">
-          <p>Scanning <code>import/</code> directory...</p>
+          <p>Scanning import directory...</p>
         </div>
       </div>
     </section>

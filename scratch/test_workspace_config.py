@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""
+Unit tests for 20×20 Suite Workspace & Content Directory Configuration.
+Tests WorkspaceConfig, dynamic path translation, REST API endpoints,
+and external folder scanning in importer_engine.
+"""
+
+import os
+import sys
+import json
+import shutil
+import tempfile
+import unittest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+SCRIPTS_DIR = os.path.join(REPO_ROOT, "scripts")
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+import scripts.workspace_config as ws_cfg
+import scripts.importer_engine as importer_engine
+import scripts.serve as serve
+
+
+class TestWorkspaceConfig(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="20x20_test_workspace_")
+        self.config_file = os.path.join(self.temp_dir, "test_settings.json")
+        self.ws_root = os.path.join(self.temp_dir, "master_ws")
+        os.makedirs(self.ws_root, exist_ok=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_init_and_persistence(self):
+        """Verify WorkspaceConfig loads, saves, and persists settings correctly."""
+        ws = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        ws.update(workspace_root=self.ws_root)
+
+        self.assertEqual(ws.workspace_root, self.ws_root)
+        self.assertEqual(ws.get_import_dir(), os.path.join(self.ws_root, "import"))
+        self.assertEqual(ws.get_events_dir(), os.path.join(self.ws_root, "events"))
+        self.assertEqual(ws.get_sites_dir(), os.path.join(self.ws_root, "sites"))
+        self.assertEqual(ws.get_talks_dir(), os.path.join(self.ws_root, "talks"))
+
+        # Verify settings file was created
+        self.assertTrue(os.path.isfile(self.config_file))
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+        self.assertEqual(saved.get("workspace_root"), self.ws_root)
+
+        # Verify reload from disk
+        ws2 = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        self.assertEqual(ws2.workspace_root, self.ws_root)
+
+    def test_individual_folder_overrides(self):
+        """Verify individual folder overrides work and can be reset."""
+        custom_import = os.path.join(self.temp_dir, "custom_import_external")
+        custom_sites = os.path.join(self.temp_dir, "custom_sites_external")
+
+        ws = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        ws.update(workspace_root=self.ws_root, import_dir=custom_import, sites_dir=custom_sites)
+
+        self.assertEqual(ws.get_import_dir(), custom_import)
+        self.assertEqual(ws.get_sites_dir(), custom_sites)
+        self.assertEqual(ws.get_events_dir(), os.path.join(self.ws_root, "events"))
+
+        # Reset overrides back to inherit from master
+        ws.update(import_dir="", sites_dir="")
+        self.assertEqual(ws.get_import_dir(), os.path.join(self.ws_root, "import"))
+        self.assertEqual(ws.get_sites_dir(), os.path.join(self.ws_root, "sites"))
+
+    def test_summary_and_stats(self):
+        """Verify summary stats correctly detect site, event, and import folders."""
+        ws = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        ws.update(workspace_root=self.ws_root)
+
+        # Create dummy site folder
+        os.makedirs(os.path.join(ws.get_sites_dir(), "site_alpha"), exist_ok=True)
+        os.makedirs(os.path.join(ws.get_sites_dir(), "site_beta"), exist_ok=True)
+
+        # Create dummy event folder
+        os.makedirs(os.path.join(ws.get_events_dir(), "event_01"), exist_ok=True)
+
+        summary = ws.get_summary()
+        self.assertTrue(summary["success"])
+        self.assertEqual(summary["stats"]["sites_count"], 2)
+        self.assertEqual(summary["stats"]["events_count"], 1)
+
+
+class TestDynamicPathTranslation(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="20x20_test_translate_")
+        self.config_file = os.path.join(self.temp_dir, "test_settings.json")
+        self.ws_root = os.path.join(self.temp_dir, "ws_root")
+        self.custom_sites = os.path.join(self.temp_dir, "custom_sites")
+        os.makedirs(self.ws_root, exist_ok=True)
+        os.makedirs(self.custom_sites, exist_ok=True)
+
+        # Set singleton workspace
+        self.orig_singleton = ws_cfg._WORKSPACE_INSTANCE
+        ws_cfg._WORKSPACE_INSTANCE = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        ws_cfg._WORKSPACE_INSTANCE.update(workspace_root=self.ws_root, sites_dir=self.custom_sites)
+
+    def tearDown(self):
+        ws_cfg._WORKSPACE_INSTANCE = self.orig_singleton
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_translate_path_routing(self):
+        """Verify serve.FullServerHTTPRequestHandler translates paths to active workspace folders."""
+        # Create a mock request handler without binding socket
+        class MockHandler(serve.FullServerHTTPRequestHandler):
+            def __init__(self):
+                self.directory = serve.BASE_DIR
+
+        handler = MockHandler()
+
+        # /sites/my-archive/index.html -> custom_sites/my-archive/index.html
+        res_site = handler.translate_path("/sites/my-archive/index.html")
+        expected_site = os.path.join(self.custom_sites, "my-archive", "index.html")
+        self.assertEqual(os.path.abspath(res_site), os.path.abspath(expected_site))
+
+        # /events/my-event/media/01.jpg -> ws_root/events/my-event/media/01.jpg
+        res_event = handler.translate_path("/events/my-event/media/01.jpg")
+        expected_event = os.path.join(self.ws_root, "events", "my-event", "media", "01.jpg")
+        self.assertEqual(os.path.abspath(res_event), os.path.abspath(expected_event))
+
+        # /index.html -> BASE_DIR/index.html (app asset)
+        res_hub = handler.translate_path("/index.html")
+        expected_hub = os.path.join(serve.BASE_DIR, "index.html")
+        self.assertEqual(os.path.abspath(res_hub), os.path.abspath(expected_hub))
+
+
+class TestImporterExternalPaths(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="20x20_test_importer_")
+        self.external_drive = os.path.join(self.temp_dir, "external_usb_folder")
+        os.makedirs(self.external_drive, exist_ok=True)
+
+        # Build dummy PechaKucha event inside external drive
+        self.event_dir = os.path.join(self.external_drive, "PK_Berlin_12")
+        os.makedirs(self.event_dir, exist_ok=True)
+        # Talk slot 01 with 20 dummy slide images
+        slot_dir = os.path.join(self.event_dir, "01")
+        os.makedirs(slot_dir, exist_ok=True)
+        with open(os.path.join(slot_dir, "_config.txt"), "w") as f:
+            f.write("&speaker=Alice Wonder&topic=Future of Design&delay_in=0&lang=English&\n")
+        for i in range(1, 21):
+            with open(os.path.join(slot_dir, f"{i:02d}.jpg"), "wb") as f:
+                f.write(b"\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x01\x00H\x00H\x00\x00\xFF\xDB")
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def test_list_custom_import_directory(self):
+        """Verify list_import_directories scans an arbitrary external folder."""
+        folders = importer_engine.list_import_directories(custom_path=self.external_drive)
+        self.assertEqual(len(folders), 1)
+        self.assertEqual(folders[0]["name"], "PK_Berlin_12")
+
+    def test_scan_absolute_external_path(self):
+        """Verify scan_import_target correctly scans an absolute path anywhere on disk."""
+        result = importer_engine.scan_import_target(base_dir=None, selected_rel_path=self.event_dir)
+        self.assertTrue(result.get("success"))
+        self.assertEqual(result.get("eventCount"), 1)
+        self.assertEqual(result.get("totalTalks"), 1)
+        event = result["events"][0]
+        self.assertEqual(len(event["talks"]), 1)
+        talk = event["talks"][0]
+        self.assertEqual(talk["speaker"], "Alice Wonder")
+        self.assertEqual(talk["title"], "Future of Design")
+        self.assertEqual(talk["slideCount"], 20)
+        # Verify talkPath points to the absolute directory
+        self.assertTrue(os.path.isabs(talk["talkPath"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

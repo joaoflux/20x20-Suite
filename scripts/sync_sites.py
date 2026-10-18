@@ -13,10 +13,14 @@ import html
 import re
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SITES_DIR = os.path.join(BASE_DIR, "sites")
-# Fallback if sites/ does not exist but archives/ does
-if not os.path.exists(SITES_DIR) and os.path.exists(os.path.join(BASE_DIR, "archives")):
-    SITES_DIR = os.path.join(BASE_DIR, "archives")
+try:
+    import scripts.workspace_config as ws_cfg
+    WORKSPACE = ws_cfg.get_workspace()
+    SITES_DIR = WORKSPACE.get_sites_dir()
+except Exception:
+    SITES_DIR = os.path.join(BASE_DIR, "sites")
+    if not os.path.exists(SITES_DIR) and os.path.exists(os.path.join(BASE_DIR, "archives")):
+        SITES_DIR = os.path.join(BASE_DIR, "archives")
 
 TEMPLATE_PATH = os.path.join(BASE_DIR, "templates", "site_template.html")
 if not os.path.exists(TEMPLATE_PATH):

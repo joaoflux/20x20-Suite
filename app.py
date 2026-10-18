@@ -65,6 +65,21 @@ def start_server_thread(port):
 
 
 def main():
+    # Check for CLI workspace argument
+    if "--workspace" in sys.argv:
+        try:
+            idx = sys.argv.index("--workspace")
+            if idx + 1 < len(sys.argv):
+                ws_path = sys.argv[idx + 1]
+                try:
+                    import scripts.workspace_config as ws_cfg
+                    ws_cfg.get_workspace().update(workspace_root=ws_path)
+                    print(f"Workspace root set via CLI to: {ws_path}")
+                except Exception as e:
+                    print(f"Warning: Failed to set workspace CLI arg: {e}")
+        except Exception:
+            pass
+
     port = find_free_port(8000)
     server_url = f"http://127.0.0.1:{port}/index.html"
 
@@ -102,6 +117,11 @@ def main():
 
         def on_closed():
             try:
+                import scripts.workspace_config as ws_cfg
+                ws_cfg.set_webview_window(None)
+            except Exception:
+                pass
+            try:
                 httpd.shutdown()
             except Exception:
                 pass
@@ -116,6 +136,12 @@ def main():
             text_select=True,
             confirm_close=False
         )
+        try:
+            import scripts.workspace_config as ws_cfg
+            ws_cfg.set_webview_window(window)
+        except Exception:
+            pass
+
         window.events.closed += on_closed
 
         # Start GUI loop (WebKit on macOS, Edge Chromium on Windows, WebKitGTK on Linux)

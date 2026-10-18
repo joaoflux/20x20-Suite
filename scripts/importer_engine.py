@@ -21,6 +21,68 @@ AUDIO_EXTENSIONS = (".mp3", ".ogg", ".m4a", ".wav", ".aac")
 SLIDE_EXTENSIONS = IMAGE_EXTENSIONS + VIDEO_EXTENSIONS + AUDIO_EXTENSIONS
 
 
+try:
+    import scripts.workspace_config as ws_cfg
+except ModuleNotFoundError:
+    try:
+        import workspace_config as ws_cfg
+    except ModuleNotFoundError:
+        ws_cfg = None
+
+
+def get_workspace_instance():
+    """Returns the WorkspaceConfig instance if available."""
+    if ws_cfg:
+        return ws_cfg.get_workspace()
+    return None
+
+
+def get_import_dir(base_dir=None):
+    """Returns active import directory managed by WorkspaceConfig, or base_dir/import."""
+    ws = get_workspace_instance()
+    if base_dir and ws and os.path.abspath(base_dir) != os.path.abspath(ws.workspace_root):
+        return os.path.join(base_dir, "import")
+    if ws:
+        return ws.get_import_dir()
+    return os.path.join(base_dir or "", "import")
+
+
+def get_events_dir(base_dir=None):
+    """Returns active events directory managed by WorkspaceConfig, or base_dir/events."""
+    ws = get_workspace_instance()
+    if base_dir and ws and os.path.abspath(base_dir) != os.path.abspath(ws.workspace_root):
+        return os.path.join(base_dir, "events")
+    if ws:
+        return ws.get_events_dir()
+    return os.path.join(base_dir or "", "events")
+
+
+def get_sites_dir(base_dir=None):
+    """Returns active sites directory managed by WorkspaceConfig, or base_dir/sites with fallback to archives."""
+    ws = get_workspace_instance()
+    if base_dir and ws and os.path.abspath(base_dir) != os.path.abspath(ws.workspace_root):
+        sites_dir = os.path.join(base_dir, "sites")
+        if not os.path.exists(sites_dir) and os.path.exists(os.path.join(base_dir, "archives")):
+            return os.path.join(base_dir, "archives")
+        return sites_dir
+    if ws:
+        return ws.get_sites_dir()
+    sites_dir = os.path.join(base_dir or "", "sites")
+    if not os.path.exists(sites_dir) and os.path.exists(os.path.join(base_dir or "", "archives")):
+        return os.path.join(base_dir or "", "archives")
+    return sites_dir
+
+
+def get_talks_dir(base_dir=None):
+    """Returns active talks directory managed by WorkspaceConfig, or base_dir/talks."""
+    ws = get_workspace_instance()
+    if base_dir and ws and os.path.abspath(base_dir) != os.path.abspath(ws.workspace_root):
+        return os.path.join(base_dir, "talks")
+    if ws:
+        return ws.get_talks_dir()
+    return os.path.join(base_dir or "", "talks")
+
+
 def get_app_dir(base_dir=None):
     """Returns the directory containing static app templates, css, and js assets."""
     if base_dir and os.path.exists(os.path.join(base_dir, "templates")):
@@ -368,16 +430,23 @@ def scan_event_dir(event_path, rel_event_path):
 
 
 def scan_import_target(base_dir, selected_rel_path):
-    """Scans a selected directory inside import/."""
-    selected_rel_path = (selected_rel_path or "").strip().strip("/\\")
-    import_dir = os.path.join(base_dir, "import")
-    target_abs_path = os.path.join(import_dir, selected_rel_path)
+    """Scans a selected directory inside import/, or an absolute path anywhere on disk."""
+    raw_path = (selected_rel_path or "").strip()
+    if os.path.isabs(raw_path) and os.path.exists(raw_path) and os.path.isdir(raw_path):
+        target_abs_path = os.path.abspath(raw_path)
+        rel_label = target_abs_path
+    else:
+        import_dir = get_import_dir(base_dir)
+        clean_rel = raw_path.strip("/\\")
+        target_abs_path = os.path.join(import_dir, clean_rel) if clean_rel else import_dir
+        rel_label = clean_rel or os.path.basename(import_dir)
+
     if not os.path.exists(target_abs_path) or not os.path.isdir(target_abs_path):
         return {"error": f"Path not found: {selected_rel_path}"}
 
     events = []
     if is_event_dir(target_abs_path):
-        single_event = scan_event_dir(target_abs_path, selected_rel_path)
+        single_event = scan_event_dir(target_abs_path, rel_label)
         if single_event and len(single_event["talks"]) > 0:
             events.append(single_event)
     else:
@@ -385,7 +454,7 @@ def scan_import_target(base_dir, selected_rel_path):
             for item in sorted(os.listdir(target_abs_path)):
                 item_full = os.path.join(target_abs_path, item)
                 if is_event_dir(item_full):
-                    item_rel = os.path.join(selected_rel_path, item)
+                    item_rel = item_full if os.path.isabs(raw_path) else os.path.join(rel_label, item)
                     ev = scan_event_dir(item_full, item_rel)
                     if ev and len(ev["talks"]) > 0:
                         events.append(ev)
@@ -396,36 +465,63 @@ def scan_import_target(base_dir, selected_rel_path):
     return {
         "success": True,
         "targetPath": selected_rel_path,
+        "absolutePath": target_abs_path,
         "eventCount": len(events),
         "totalTalks": total_talks,
         "events": events
     }
 
 
-def list_import_directories(base_dir):
-    """Lists folders and sub-events inside the import/ directory."""
-    import_dir = os.path.join(base_dir, "import")
+def list_import_directories(base_dir=None, custom_path=None):
+    """Lists folders and sub-events inside the active import/ directory, or custom_path."""
+    if custom_path and os.path.isdir(custom_path):
+        import_dir = os.path.abspath(custom_path)
+    else:
+        import_dir = get_import_dir(base_dir)
+
     if not os.path.exists(import_dir):
-        os.makedirs(import_dir, exist_ok=True)
+        try:
+            os.makedirs(import_dir, exist_ok=True)
+        except Exception:
+            pass
         return []
 
     result = []
     try:
+        # Check if import_dir itself is an event directory
+        if is_event_dir(import_dir):
+            return [{
+                "name": os.path.basename(import_dir) or "Selected Event",
+                "relPath": import_dir if (custom_path or os.path.isabs(import_dir)) else "",
+                "isDirectEvent": True,
+                "eventCount": 1,
+                "events": [{
+                    "name": os.path.basename(import_dir),
+                    "relPath": import_dir if (custom_path or os.path.isabs(import_dir)) else ""
+                }]
+            }]
+
         for top in sorted(os.listdir(import_dir)):
             top_path = os.path.join(import_dir, top)
             if os.path.isdir(top_path) and not top.startswith("."):
                 sub_events = []
-                for sub in sorted(os.listdir(top_path)):
-                    sub_path = os.path.join(top_path, sub)
-                    if os.path.isdir(sub_path) and not sub.startswith(".") and is_event_dir(sub_path):
-                        sub_events.append({
-                            "name": sub,
-                            "relPath": os.path.join(top, sub)
-                        })
+                if is_event_dir(top_path):
+                    sub_events.append({
+                        "name": top,
+                        "relPath": top_path if custom_path else top
+                    })
+                else:
+                    for sub in sorted(os.listdir(top_path)):
+                        sub_path = os.path.join(top_path, sub)
+                        if os.path.isdir(sub_path) and not sub.startswith(".") and is_event_dir(sub_path):
+                            sub_events.append({
+                                "name": sub,
+                                "relPath": sub_path if custom_path else os.path.join(top, sub)
+                            })
 
                 result.append({
                     "name": top,
-                    "relPath": top,
+                    "relPath": top_path if custom_path else top,
                     "eventCount": len(sub_events),
                     "events": sub_events
                 })
@@ -435,9 +531,9 @@ def list_import_directories(base_dir):
     return result
 
 
-def list_available_events(base_dir):
+def list_available_events(base_dir=None):
     """Lists all individual live events stored in the events/ directory."""
-    events_dir = os.path.join(base_dir, "events")
+    events_dir = get_events_dir(base_dir)
     if not os.path.exists(events_dir):
         return []
 
@@ -487,7 +583,7 @@ def list_available_events(base_dir):
 def get_event_detail(base_dir, event_id):
     """Loads full archive.json for a single event in events/<event_id>/."""
     ev_clean = (event_id or "").strip()
-    events_dir = os.path.join(base_dir, "events")
+    events_dir = get_events_dir(base_dir)
     event_path = os.path.join(events_dir, ev_clean)
     json_path = os.path.join(event_path, "data", "archive.json")
 
@@ -500,14 +596,6 @@ def get_event_detail(base_dir, event_id):
         return {"success": True, "event": data, "eventDir": f"events/{ev_clean}"}
     except Exception as e:
         return {"success": False, "error": f"Failed to load event '{ev_clean}': {str(e)}"}
-
-
-def get_sites_dir(base_dir):
-    """Returns path to sites/ directory with fallback to archives/ if sites/ does not exist."""
-    sites_dir = os.path.join(base_dir, "sites")
-    if not os.path.exists(sites_dir) and os.path.exists(os.path.join(base_dir, "archives")):
-        return os.path.join(base_dir, "archives")
-    return sites_dir
 
 
 def list_existing_sites(base_dir):
@@ -1184,7 +1272,7 @@ def create_standalone_site(base_dir, payload):
         }
 
     sites_dir = get_sites_dir(base_dir)
-    import_dir = os.path.join(base_dir, "import")
+    import_dir = get_import_dir(base_dir)
 
     site_name = payload.get("siteName", "").strip() or payload.get("archiveTitle", "PechaKucha Site").strip()
     archive_title = payload.get("archiveTitle", "").strip() or payload.get("siteTitle", "").strip() or "PechaKucha Presentation Site"
@@ -1391,9 +1479,11 @@ def create_standalone_site(base_dir, payload):
             title = talk.get("title", "")
             date_val = talk.get("date", ev_date)
             delay_ms = int(talk.get("delayMs", 0))
-            link_val = talk.get("link", "")
             orig_rel_path = talk.get("talkPath", "")
-            orig_abs_path = os.path.join(import_dir, orig_rel_path)
+            if os.path.isabs(orig_rel_path):
+                orig_abs_path = orig_rel_path
+            else:
+                orig_abs_path = os.path.join(import_dir, orig_rel_path)
 
             dest_talk_rel = os.path.join("media", ev_id, slot)
             dest_talk_abs = os.path.join(target_archive_dir, dest_talk_rel)
@@ -1597,7 +1687,7 @@ def regenerate_events_bundle(base_dir):
     Scans events/ directory, reads each event's data/archive.json,
     and updates events/events.json and events/events-data.js.
     """
-    events_dir = os.path.join(base_dir, "events")
+    events_dir = get_events_dir(base_dir)
     if not os.path.exists(events_dir):
         return
 
@@ -1664,7 +1754,7 @@ def save_event_data(base_dir, payload):
     if not event_id:
         return {"success": False, "error": "Missing event ID."}
 
-    events_dir = os.path.join(base_dir, "events")
+    events_dir = get_events_dir(base_dir)
     event_dir = os.path.join(events_dir, event_id)
     json_path = os.path.join(event_dir, "data", "archive.json")
 
@@ -1810,7 +1900,7 @@ def compile_standalone_event(base_dir, event_id, payload=None):
     Copies css/styles.css, js/event-player.js, js/i18n.js, and js/tools-styling.js.
     Renders events/<event_id>/index.html with pre-configured theme attributes and event title.
     """
-    events_dir = os.path.join(base_dir, "events")
+    events_dir = get_events_dir(base_dir)
     event_dir = os.path.join(events_dir, event_id)
     json_path = os.path.join(event_dir, "data", "archive.json")
 
@@ -1884,7 +1974,7 @@ def compile_all_events(base_dir):
     """
     Compiles all standalone event players inside events/<id>/index.html.
     """
-    events_dir = os.path.join(base_dir, "events")
+    events_dir = get_events_dir(base_dir)
     if not os.path.exists(events_dir):
         return {"success": False, "error": "events/ directory not found."}
 
@@ -1906,12 +1996,6 @@ def compile_all_events(base_dir):
 # ==============================================================================
 # SINGLE TALK PLAYER ENGINE (Standalone micro-sites inside talks/)
 # ==============================================================================
-
-def get_talks_dir(base_dir):
-    """Returns path to talks/ directory, creating it if needed."""
-    talks_dir = os.path.join(base_dir, "talks")
-    os.makedirs(talks_dir, exist_ok=True)
-    return talks_dir
 
 
 def list_existing_talks(base_dir):
@@ -2336,7 +2420,7 @@ def create_standalone_talk(base_dir, payload):
     media_dir = os.path.join(talk_dir, "media", slug_clean, "01")
 
     # If sample starter is requested, copy sample media from events/SAMPLE_TALK if available
-    sample_src_media = os.path.join(base_dir, "events", "SAMPLE_TALK", "media", "SAMPLE_TALK", "01")
+    sample_src_media = os.path.join(get_events_dir(base_dir), "SAMPLE_TALK", "media", "SAMPLE_TALK", "01")
     if not os.path.exists(sample_src_media):
         sample_src_media = os.path.join(get_app_dir(base_dir), "events", "SAMPLE_TALK", "media", "SAMPLE_TALK", "01")
     has_audio = False

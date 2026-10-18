@@ -15,6 +15,8 @@
   <link rel="icon" href="assets/favicon.ico" type="image/x-icon">
   <!-- Universal Tools Suite Styling Controller -->
   <script src="js/tools-styling.js?v=106"></script>
+  <!-- Universal Workspace & Content Directory Controller -->
+  <script src="js/workspace-modal.js?v=127"></script>
 
   <script>
     (function() {
@@ -375,9 +377,12 @@
       <!-- Empty State -->
       <div id="archives-empty-state" class="empty-state hidden">
         <div class="empty-icon">📦</div>
-        <h3>No standalone sites found</h3>
-        <p>You can create new standalone sites using the Legacy Archive Importer tool.</p>
-        <button id="btn-empty-create" class="btn btn-primary">Open Legacy Archive Importer</button>
+        <h3>No Standalone Sites Found</h3>
+        <p>No compiled sites were found in the active workspace. If your existing sites are in another directory, select your library directory or create a new site using the Importer.</p>
+        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 16px;">
+          <button type="button" class="btn btn-secondary" data-action="open-workspace">📁 Change Workspace / Sites Folder...</button>
+          <button type="button" id="btn-empty-create" class="btn btn-primary">📥 Open Legacy Importer</button>
+        </div>
       </div>
 
     </section>

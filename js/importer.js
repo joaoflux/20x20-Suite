@@ -213,12 +213,37 @@ class PKImporterApp {
       });
     }
 
+    // Browse External Folder & Reveal Import Directory
+    const btnBrowseExt = document.getElementById('btn-browse-external-folder');
+    if (btnBrowseExt) {
+      btnBrowseExt.addEventListener('click', async () => {
+        if (window.Suite20x20Workspace) {
+          const selected = await window.Suite20x20Workspace.browseFolder('import', 'ws-override-import');
+          if (selected) {
+            this.scanTargetFolder(selected);
+          }
+        }
+      });
+    }
+
+    const btnRevealImp = document.getElementById('btn-reveal-import-dir');
+    if (btnRevealImp) {
+      btnRevealImp.addEventListener('click', async () => {
+        if (window.Suite20x20Workspace) {
+          window.Suite20x20Workspace.openFolderInOS('import');
+        }
+      });
+    }
+
     // Import Another
-    document.getElementById('btn-import-another').addEventListener('click', () => {
-      this.goToStep(1);
-      this.loadImportFolders();
-      this.loadExistingArchives();
-    });
+    const btnImportAnother = document.getElementById('btn-import-another');
+    if (btnImportAnother) {
+      btnImportAnother.addEventListener('click', () => {
+        this.goToStep(1);
+        this.loadImportFolders();
+        this.loadExistingArchives();
+      });
+    }
   }
 
   async loadExistingArchives() {
@@ -362,18 +387,64 @@ class PKImporterApp {
   }
 
   /**
-   * Fetches available folders inside import/.
+   * Fetches available folders inside import/ or custom path.
    */
-  async loadImportFolders() {
+  async loadImportFolders(customPath = null) {
     try {
-      const response = await fetch(`/api/list-import-folders?t=${Date.now()}`, {
+      const url = customPath
+        ? `/api/list-import-folders?customPath=${encodeURIComponent(customPath)}&t=${Date.now()}`
+        : `/api/list-import-folders?t=${Date.now()}`;
+
+      const response = await fetch(url, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
       const data = await response.json();
 
-      if (!data.success || !data.folders) {
-        this.folderListContainer.innerHTML = `<p class="notes-empty">No folders found inside the <code>import/</code> directory.</p>`;
+      const displayImportDir = document.getElementById('display-import-dir');
+      if (displayImportDir && data.importDir) {
+        displayImportDir.textContent = data.importDir;
+        displayImportDir.title = data.importDir;
+      }
+
+      if (!data.success || !data.folders || data.folders.length === 0) {
+        const dirLabel = data.importDir || 'import/';
+        this.folderListContainer.innerHTML = `
+          <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: 48px 24px; background: var(--bg-surface); border: 1px dashed var(--border-medium); border-radius: var(--radius-lg);">
+            <div style="font-size: 40px; margin-bottom: 12px;">📥</div>
+            <h3 style="margin-bottom: 8px;">No Presentation Folders Found</h3>
+            <p style="color: var(--text-secondary); max-width: 520px; margin: 0 auto 20px; font-size: 13px; line-height: 1.5;">
+              No importable presentations were detected in <code style="word-break: break-all;">${this._escapeHtml(dirLabel)}</code>.<br>
+              Click below to browse any folder on your computer / external USB drive, or reveal the folder to paste your media.
+            </p>
+            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+              <button type="button" class="btn btn-primary" id="btn-empty-browse-any">
+                <span>📁 Browse Any Folder to Import...</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-empty-reveal-import">
+                <span>📂 Open Folder in Finder / Explorer</span>
+              </button>
+              <button type="button" class="btn btn-ghost" data-action="open-workspace">
+                <span>⚙️ Configure Workspace Locations</span>
+              </button>
+            </div>
+          </div>
+        `;
+
+        const emptyBrowse = document.getElementById('btn-empty-browse-any');
+        if (emptyBrowse) {
+          emptyBrowse.addEventListener('click', () => {
+            const btn = document.getElementById('btn-browse-external-folder');
+            if (btn) btn.click();
+          });
+        }
+        const emptyReveal = document.getElementById('btn-empty-reveal-import');
+        if (emptyReveal) {
+          emptyReveal.addEventListener('click', () => {
+            const btn = document.getElementById('btn-reveal-import-dir');
+            if (btn) btn.click();
+          });
+        }
         return;
       }
 
@@ -399,39 +470,43 @@ class PKImporterApp {
       card.className = 'folder-card';
 
       let subOptionsHtml = '';
-      if (f.events && f.events.length > 0) {
+      if (!f.isDirectEvent && f.events && f.events.length > 0) {
         subOptionsHtml = `
           <div style="margin-top: 12px;">
             <label style="font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">OR SCAN SPECIFIC EVENT:</label>
-            <select class="subevent-select" id="select-event-${f.name}">
+            <select class="subevent-select" id="select-event-${this._escapeHtml(f.name)}">
               <option value="">-- Choose individual event --</option>
-              ${f.events.map(ev => `<option value="${ev.relPath}">${ev.name}</option>`).join('')}
+              ${f.events.map(ev => `<option value="${this._escapeHtml(ev.relPath)}">${this._escapeHtml(ev.name)}</option>`).join('')}
             </select>
           </div>
         `;
       }
 
+      const scanBtnText = f.isDirectEvent
+        ? `Scan This Event (${f.name})`
+        : `Scan Entire Collection (${f.eventCount} event${f.eventCount === 1 ? '' : 's'})`;
+
       card.innerHTML = `
         <div>
-          <div class="folder-icon">📁</div>
-          <div class="folder-name">${f.name}</div>
-          <div class="folder-meta">${f.eventCount} detected event folders</div>
+          <div class="folder-icon">${f.isDirectEvent ? '🎤' : '📁'}</div>
+          <div class="folder-name">${this._escapeHtml(f.name)}</div>
+          <div class="folder-meta">${f.isDirectEvent ? 'Single presentation event folder' : `${f.eventCount} detected event folders`}</div>
           ${subOptionsHtml}
         </div>
         <div class="folder-actions" style="margin-top: 20px;">
-          <button class="btn btn-primary btn-scan-full" data-path="${f.relPath}">
-            <span>Scan Entire Collection (${f.eventCount} events)</span>
+          <button class="btn btn-primary btn-scan-full" data-path="${this._escapeHtml(f.relPath)}">
+            <span>${scanBtnText}</span>
           </button>
         </div>
       `;
 
-      // Button: Scan entire collection
+      // Button: Scan collection / event
       card.querySelector('.btn-scan-full').addEventListener('click', () => {
         this.scanTargetFolder(f.relPath);
       });
 
       // Dropdown: Scan single event
-      const subSelect = card.querySelector(`#select-event-${f.name}`);
+      const subSelect = card.querySelector(`select.subevent-select`);
       if (subSelect) {
         subSelect.addEventListener('change', (e) => {
           if (e.target.value) {
@@ -445,8 +520,11 @@ class PKImporterApp {
   }
 
   _formatDefaultArchiveTitle(relPath) {
-    const parts = relPath.split(/[\/\\]/);
-    let baseName = parts[0];
+    const parts = String(relPath || '').split(/[\/\\]/).filter(Boolean);
+    let baseName = parts.length > 0 ? parts[parts.length - 1] : 'Collection';
+    if (/^\d+$/.test(baseName) && parts.length > 1) {
+      baseName = parts[parts.length - 2];
+    }
     if (/^pk/i.test(baseName)) {
       baseName = baseName.replace(/^pk[-_]?/i, '');
     }
@@ -465,7 +543,7 @@ class PKImporterApp {
         <div class="folder-card" style="grid-column: 1 / -1; text-align: center; padding: 40px;">
           <div style="font-size: 32px; margin-bottom: 16px;">⏳</div>
           <h3 style="color: #fff; margin-bottom: 8px;">Scanning and parsing metadata...</h3>
-          <p style="color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px;">${relPath}</p>
+          <p style="color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px; word-break: break-all;">${this._escapeHtml(relPath)}</p>
         </div>
       `;
 
@@ -485,15 +563,18 @@ class PKImporterApp {
 
       this.scanData = result;
 
-      // Check if this is a sub-event of a collection (e.g. pkBerlin/PK_15)
-      // Default to the collection archive folder slug (e.g. pkberlin-archive) so merging into collection is effortless
-      const parts = relPath.split(/[\/\\]/);
-      const collectionName = parts[0];
-      const defaultArchiveSlug = `${collectionName.toLowerCase()}-archive`;
+      // Determine default site title and archive slug
+      const parts = String(relPath || '').split(/[\/\\]/).filter(Boolean);
+      let collectionName = parts.length > 0 ? parts[parts.length - 1] : 'imported';
+      if (/^\d+$/.test(collectionName) && parts.length > 1) {
+        collectionName = parts[parts.length - 2];
+      }
+      const cleanSlug = collectionName.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^-+|-+$/g, '') || 'pk-site';
+      const defaultArchiveSlug = `${cleanSlug}-site`;
 
-      const defaultSiteName = this._formatDefaultArchiveTitle(relPath);
+      const defaultSiteName = this._formatDefaultArchiveTitle(collectionName);
       if (this.inputSiteName) this.inputSiteName.value = defaultSiteName;
-      if (this.inputArchiveTitle) this.inputArchiveTitle.value = 'PechaKucha Presentation Archive';
+      if (this.inputArchiveTitle) this.inputArchiveTitle.value = defaultSiteName;
       if (this.inputArchiveDesc) this.inputArchiveDesc.value = '20 images × 20 seconds. Explore and listen to recorded talks from the PechaKucha archive.';
       this.inputArchiveFilename.value = defaultArchiveSlug;
 
