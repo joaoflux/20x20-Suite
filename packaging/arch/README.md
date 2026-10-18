@@ -11,7 +11,7 @@ Every release on GitHub automatically includes a native Arch package:
 
 ### Install directly via pacman:
 ```bash
-sudo pacman -U https://github.com/joaoflux/20x20-Suite/releases/latest/download/20x20-suite-1.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/joaoflux/20x20-Suite/releases/latest/download/20x20-suite-1.1.1-1-x86_64.pkg.tar.zst
 ```
 *(Or download the `.pkg.tar.zst` file from the Releases page and run `sudo pacman -U 20x20-suite-*.pkg.tar.zst`)*
 
