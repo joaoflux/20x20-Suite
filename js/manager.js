@@ -8,6 +8,8 @@ class PKArchiveManagerApp {
     this.archivesList = [];
     this.currentArchive = null;
     this.searchQuery = '';
+    this.talksSearchQuery = '';
+    this.talksFilter = 'all';
     this.isSaving = false;
 
     this.cacheDom();
@@ -52,6 +54,9 @@ class PKArchiveManagerApp {
     this.editorSizeSummary = document.getElementById('editor-size-summary');
     this.editorStatsHeading = document.getElementById('editor-stats-heading');
     this.editorTotalBadge = document.getElementById('editor-total-badge');
+    this.editorSearchMatchBadge = document.getElementById('editor-search-match-badge');
+    this.inputSearchTalks = document.getElementById('input-search-talks');
+    this.btnClearTalksSearch = document.getElementById('btn-clear-talks-search');
     this.editorSaveStatus = document.getElementById('editor-save-status');
     this.editorEventsContainer = document.getElementById('editor-events-container');
 
@@ -213,6 +218,30 @@ class PKArchiveManagerApp {
         this.searchQuery = '';
         this.searchClearBtn.classList.add('hidden');
         this.renderArchivesList();
+      });
+    }
+
+    // Editor Talk Search (Speaker & Title)
+    if (this.inputSearchTalks) {
+      this.inputSearchTalks.addEventListener('input', (e) => {
+        this.talksSearchQuery = e.target.value.trim();
+        if (this.btnClearTalksSearch) {
+          this.btnClearTalksSearch.classList.toggle('hidden', !this.talksSearchQuery);
+        }
+        this.renderEditorTalks();
+      });
+      this.inputSearchTalks.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.talksSearchQuery) {
+          e.preventDefault();
+          this.clearTalksSearch();
+        }
+      });
+    }
+
+    if (this.btnClearTalksSearch) {
+      this.btnClearTalksSearch.addEventListener('click', () => {
+        this.clearTalksSearch();
+        if (this.inputSearchTalks) this.inputSearchTalks.focus();
       });
     }
 
@@ -1568,6 +1597,9 @@ class PKArchiveManagerApp {
 
       this.currentArchive = siteObj;
       this.talksFilter = 'all';
+      this.talksSearchQuery = '';
+      if (this.inputSearchTalks) this.inputSearchTalks.value = '';
+      if (this.btnClearTalksSearch) this.btnClearTalksSearch.classList.add('hidden');
       document.querySelectorAll('.editor-filter-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-filter') === 'all');
       });
@@ -1584,7 +1616,23 @@ class PKArchiveManagerApp {
     document.querySelectorAll('.editor-filter-btn').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-filter') === this.talksFilter);
     });
-    this.renderEditor();
+    this.renderEditorTalks();
+  }
+
+  clearTalksSearch() {
+    this.talksSearchQuery = '';
+    if (this.inputSearchTalks) this.inputSearchTalks.value = '';
+    if (this.btnClearTalksSearch) this.btnClearTalksSearch.classList.add('hidden');
+    this.renderEditorTalks();
+  }
+
+  _matchesTalkSearch(talk, query) {
+    const q = (query || '').trim().toLowerCase();
+    if (!q) return true;
+    const speaker = (talk && typeof talk.speaker === 'string' ? talk.speaker : '').toLowerCase();
+    const title = (talk && typeof talk.title === 'string' ? talk.title : '').toLowerCase();
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return tokens.every(tok => speaker.includes(tok) || title.includes(tok));
   }
 
   _populateFeaturedTalkDropdown(selectedId) {
@@ -1961,6 +2009,17 @@ class PKArchiveManagerApp {
       this.editorStatsHeading.textContent = `Site: "${arc.siteName || arc.archiveTitle || currentSlug}"`;
     }
 
+    this.renderEditorTalks();
+  }
+
+  renderEditorTalks() {
+    if (!this.currentArchive) return;
+
+    const arc = this.currentArchive;
+    const events = arc.events || [];
+    const searchQuery = (this.talksSearchQuery || '').trim();
+    const hasSearch = searchQuery.length > 0;
+
     // Calculate Global Filter Statistics
     let totalTalksCount = 0;
     let totalIncompleteCount = 0;
@@ -2002,6 +2061,7 @@ class PKArchiveManagerApp {
     this.editorEventsContainer.innerHTML = '';
 
     if (events.length === 0) {
+      if (this.editorSearchMatchBadge) this.editorSearchMatchBadge.classList.add('hidden');
       this.editorEventsContainer.innerHTML = `
         <div class="empty-state">
           <p>No events found in this archive.</p>
@@ -2011,6 +2071,7 @@ class PKArchiveManagerApp {
     }
 
     let renderedEventsCount = 0;
+    let matchedTalksCount = 0;
 
     events.forEach((ev, evIdx) => {
       const isEventHidden = (ev.hidden === true || ev.included === false);
@@ -2018,7 +2079,7 @@ class PKArchiveManagerApp {
       const visibleTalksCount = (ev.talks || []).filter(t => !t.hidden && t.included !== false).length;
       const missingMediaTalks = (ev.talks || []).filter(t => !t.hasAudio || (t.slideCount < 20)).length;
 
-      // Filter talks for this event based on active filter
+      // Filter talks for this event based on active filter pill and search query
       let filteredTalksWithIndices = (ev.talks || []).map((talk, talkIdx) => ({ talk, talkIdx }));
 
       if (this.talksFilter === 'incomplete') {
@@ -2034,16 +2095,21 @@ class PKArchiveManagerApp {
         });
       }
 
-      // If filtering is active and no talks in this event match, skip this event
-      if (this.talksFilter !== 'all' && filteredTalksWithIndices.length === 0) {
+      if (hasSearch) {
+        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => this._matchesTalkSearch(talk, searchQuery));
+      }
+
+      // If filtering or searching is active and no talks in this event match, skip this event
+      if ((this.talksFilter !== 'all' || hasSearch) && filteredTalksWithIndices.length === 0) {
         return;
       }
 
       renderedEventsCount++;
+      matchedTalksCount += filteredTalksWithIndices.length;
 
       const eventCard = document.createElement('div');
-      // When a specific filter is active, auto-expand so user can see & edit matching items immediately
-      const isCollapsed = (this.talksFilter === 'all');
+      // When a specific filter or search is active, auto-expand so user can see & edit matching items immediately
+      const isCollapsed = (this.talksFilter === 'all' && !hasSearch);
       eventCard.className = `review-event-card ${isCollapsed ? 'collapsed' : ''} ${isEventHidden ? 'event-hidden' : ''}`;
 
       const mediaBadgeHtml = (missingMediaTalks === 0)
@@ -2056,7 +2122,7 @@ class PKArchiveManagerApp {
           ? `<span class="badge-media" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3);">${visibleTalksCount}/${totalTalks} Active</span>`
           : '';
 
-      const countBadgeLabel = (this.talksFilter !== 'all')
+      const countBadgeLabel = (this.talksFilter !== 'all' || hasSearch)
         ? `${filteredTalksWithIndices.length} / ${totalTalks} Talks`
         : `${totalTalks} Talks`;
 
@@ -2347,8 +2413,30 @@ class PKArchiveManagerApp {
       this.editorEventsContainer.appendChild(eventCard);
     });
 
+    if (this.editorSearchMatchBadge) {
+      if (hasSearch) {
+        this.editorSearchMatchBadge.textContent = `${matchedTalksCount} ${matchedTalksCount === 1 ? 'Match' : 'Matches'}`;
+        this.editorSearchMatchBadge.classList.remove('hidden');
+      } else {
+        this.editorSearchMatchBadge.classList.add('hidden');
+      }
+    }
+
     if (renderedEventsCount === 0) {
-      if (this.talksFilter === 'incomplete') {
+      if (hasSearch) {
+        const filterNote = this.talksFilter !== 'all' ? ' within the active filter' : '';
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">🔍</div>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">No Matching Talks Found</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">No talks matched "${this._escapeHtml(searchQuery)}" in speaker name or title${filterNote}.</p>
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.clearTalksSearch()">Clear Search</button>
+              ${this.talksFilter !== 'all' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>` : ''}
+            </div>
+          </div>
+        `;
+      } else if (this.talksFilter === 'incomplete') {
         this.editorEventsContainer.innerHTML = `
           <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
             <div style="font-size: 36px; margin-bottom: 12px;">🎉</div>
