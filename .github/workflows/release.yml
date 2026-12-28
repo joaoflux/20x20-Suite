@@ -144,7 +144,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 20x20-Suite-Arch-Linux
-          path: 20x20-suite-*-x86_64.pkg.tar.zst
+          path: |
+            20x20-suite-*-x86_64.pkg.tar.zst
+            20x20-suite.db
+            20x20-suite.files
           if-no-files-found: error
 
   publish:

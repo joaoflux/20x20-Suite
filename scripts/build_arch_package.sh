@@ -37,7 +37,7 @@ else
             su builder -c \"/workspace/scripts/package_arch_internal.sh '${PKGVER}'\"
             
             echo '==> Ensuring output artifacts are readable by host runner...'
-            chmod -R a+rwX /workspace/20x20-suite-*-x86_64.pkg.tar.zst 2>/dev/null || true
+            chmod -R a+rwX /workspace/20x20-suite-*-x86_64.pkg.tar.zst /workspace/20x20-suite.db /workspace/20x20-suite.files 2>/dev/null || true
             chmod -R a+rwX /workspace/packaging/arch 2>/dev/null || true
         "
 fi

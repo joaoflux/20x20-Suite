@@ -72,4 +72,7 @@ dist/
 *.deb
 *.rpm
 *.AppImage
+*.pkg.tar.zst
+20x20-suite.db
+20x20-suite.files
 

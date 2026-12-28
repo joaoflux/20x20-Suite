@@ -4,16 +4,34 @@ This directory contains the packaging configuration for Arch Linux and Arch-base
 
 ---
 
-## 1. Installation from Pre-built GitHub Release Package
+## 1. Installation from GitHub Releases
 
-Every release on GitHub automatically includes a native Arch package:
-`20x20-suite-<version>-1-x86_64.pkg.tar.zst`
+Every release on GitHub automatically includes a native Arch package and Pacman repository database:
+- `20x20-suite-<version>-1-x86_64.pkg.tar.zst`
+- `20x20-suite.db`
+- `20x20-suite.files`
 
-### Install directly via pacman:
-```bash
-sudo pacman -U https://github.com/joaoflux/20x20-Suite/releases/latest/download/20x20-suite-1.1.1-1-x86_64.pkg.tar.zst
+### Option A: Custom Pacman Repository (Recommended — Automatic `pacman -Syu` Updates)
+
+Add the following section to `/etc/pacman.conf` *(requires the GitHub repository to be public)*:
+
+```ini
+[20x20-suite]
+SigLevel = Optional TrustAll
+Server = https://github.com/joaoflux/20x20-Suite/releases/latest/download
 ```
-*(Or download the `.pkg.tar.zst` file from the Releases page and run `sudo pacman -U 20x20-suite-*.pkg.tar.zst`)*
+
+Then install (and later update alongside your system):
+```bash
+sudo pacman -Syu 20x20-suite
+```
+
+### Option B: Direct Package Install via `pacman -U`
+
+Download the `.pkg.tar.zst` file from the Releases page (works for both public and private repos) and install:
+```bash
+sudo pacman -U ~/Downloads/20x20-suite-*-x86_64.pkg.tar.zst
+```
 
 ---
 
