@@ -131,6 +131,7 @@ class PKArchiveManagerApp {
     this.publishIncApp = document.getElementById('publish-inc-app');
     this.publishIncData = document.getElementById('publish-inc-data');
     this.publishIncMedia = document.getElementById('publish-inc-media');
+    this.publishRemoveHidden = document.getElementById('publish-remove-hidden');
     this.publishSanityNotice = document.getElementById('publish-sanity-notice');
     this.publishSanityNoticeText = document.getElementById('publish-sanity-notice-text');
     this.publishOptDryRun = document.getElementById('publish-opt-dryrun');
@@ -326,6 +327,7 @@ class PKArchiveManagerApp {
       this.publishModeIncremental, this.publishModeReplace,
       this.publishMirrorNo, this.publishMirrorYes,
       this.publishIncApp, this.publishIncData, this.publishIncMedia,
+      this.publishRemoveHidden,
       this.publishOptDryRun,
       this.publishEnablePassword, this.publishPassword, this.publishPasswordHint
     ];
@@ -3828,6 +3830,9 @@ class PKArchiveManagerApp {
       if (this.publishRemotePath) {
         this.publishRemotePath.value = `/var/www/html/sites/${slug}/`;
       }
+      if (this.publishRemoveHidden) {
+        this.publishRemoveHidden.checked = true;
+      }
       this._updatePublishSanityNotice();
       return;
     }
@@ -3856,6 +3861,11 @@ class PKArchiveManagerApp {
       if (this.publishIncApp && typeof cfg.includeApp === 'boolean') this.publishIncApp.checked = cfg.includeApp;
       if (this.publishIncData && typeof cfg.includeData === 'boolean') this.publishIncData.checked = cfg.includeData;
       if (this.publishIncMedia && typeof cfg.includeMedia === 'boolean') this.publishIncMedia.checked = cfg.includeMedia;
+
+      // 3b. Remove Hidden Talks & Files from Server (default: true)
+      if (this.publishRemoveHidden) {
+        this.publishRemoveHidden.checked = (cfg.removeHiddenFromServer !== false);
+      }
 
       // 4. Dry Run Mode
       if (this.publishOptDryRun && typeof cfg.dryRun === 'boolean') this.publishOptDryRun.checked = cfg.dryRun;
@@ -3915,6 +3925,7 @@ class PKArchiveManagerApp {
       includeApp: this.publishIncApp ? this.publishIncApp.checked : true,
       includeData: this.publishIncData ? this.publishIncData.checked : true,
       includeMedia: this.publishIncMedia ? this.publishIncMedia.checked : true,
+      removeHiddenFromServer: this.publishRemoveHidden ? this.publishRemoveHidden.checked : true,
       dryRun: this.publishOptDryRun ? this.publishOptDryRun.checked : false,
       enablePassword: this.publishEnablePassword ? this.publishEnablePassword.checked : false,
       password: this.publishPassword ? this.publishPassword.value : '',
@@ -3946,6 +3957,7 @@ class PKArchiveManagerApp {
     const incApp = this.publishIncApp ? this.publishIncApp.checked : true;
     const incData = this.publishIncData ? this.publishIncData.checked : true;
     const incMedia = this.publishIncMedia ? this.publishIncMedia.checked : true;
+    const removeHidden = this.publishRemoveHidden ? this.publishRemoveHidden.checked : true;
     const isDryRun = this.publishOptDryRun ? this.publishOptDryRun.checked : false;
 
     // Update Dry Run button text
@@ -4004,7 +4016,8 @@ class PKArchiveManagerApp {
     this.publishSanityNotice.style.background = 'rgba(59, 130, 246, 0.1)';
     this.publishSanityNotice.style.borderColor = 'rgba(59, 130, 246, 0.25)';
     this.publishSanityNotice.style.color = '#93c5fd';
-    this.publishSanityNoticeText.innerHTML = `<strong>${isDryRun ? 'Dry Run Simulation:' : 'Full Synchronization:'}</strong> Application, Data, and Media are included with ${isIncremental ? 'Incremental transfer' : 'Full Overwrite'}${isCleanMirror ? ' and Clean Mirror pruning' : ''}.`;
+    const hiddenNote = removeHidden ? ' Hidden talks & their remote media will be removed from the server.' : ' Hidden talks & media files will remain on the server.';
+    this.publishSanityNoticeText.innerHTML = `<strong>${isDryRun ? 'Dry Run Simulation:' : 'Full Synchronization:'}</strong> Application, Data, and Media are included with ${isIncremental ? 'Incremental transfer' : 'Full Overwrite'}${isCleanMirror ? ' and Clean Mirror pruning' : ''}.${hiddenNote}`;
   }
 
   async runPublishSanityCheck() {
@@ -4172,6 +4185,7 @@ class PKArchiveManagerApp {
     const modeReplEl = document.getElementById('publish-mode-replace') || this.publishModeReplace;
     const modeIncrEl = document.getElementById('publish-mode-incremental') || this.publishModeIncremental;
     const mirrorYesEl = document.getElementById('publish-mirror-yes') || this.publishMirrorYes;
+    const removeHiddenEl = document.getElementById('publish-remove-hidden') || this.publishRemoveHidden;
     const dryRunEl = document.getElementById('publish-opt-dryrun') || this.publishOptDryRun;
 
     const incApp = incAppEl ? !!incAppEl.checked : true;
@@ -4180,9 +4194,10 @@ class PKArchiveManagerApp {
     const syncMode = (modeReplEl && modeReplEl.checked) ? 'replace_all' : 'incremental';
     const isIncremental = (syncMode === 'incremental');
     const cleanMirror = mirrorYesEl ? !!mirrorYesEl.checked : false;
+    const removeHiddenFromServer = removeHiddenEl ? !!removeHiddenEl.checked : true;
     const isDryRun = dryRunEl ? !!dryRunEl.checked : false;
 
-    console.log(`[PK Publish] Starting sync for '${targetSlug}': App=${incApp}, Data=${incData}, Media=${incMedia}, Mode=${syncMode}, DryRun=${isDryRun}`);
+    console.log(`[PK Publish] Starting sync for '${targetSlug}': App=${incApp}, Data=${incData}, Media=${incMedia}, Mode=${syncMode}, RemoveHidden=${removeHiddenFromServer}, DryRun=${isDryRun}`);
 
     try {
       const resp = await fetch('/api/create-archive', {
@@ -4206,6 +4221,7 @@ class PKArchiveManagerApp {
             includeApp: incApp,
             includeData: incData,
             includeMedia: incMedia,
+            removeHiddenFromServer,
             dryRun: isDryRun
           }
         })

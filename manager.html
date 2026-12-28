@@ -1792,6 +1792,19 @@
 
               </div>
 
+              <!-- 4. Hidden Content Removal (Copyright / Privacy) -->
+              <div style="margin-top: 16px; background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); padding: 14px 16px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                  <input type="checkbox" id="publish-remove-hidden" checked style="margin-top: 2px; accent-color: var(--primary); width: 16px; height: 16px; flex-shrink: 0;">
+                  <div>
+                    <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">Remove hidden talks &amp; files from server</span>
+                    <p style="font-size: 11.5px; color: var(--text-muted); margin: 3px 0 0 0;">
+                      Excludes talks &amp; events marked invisible from the published <code>data/archive.json</code>, skips uploading their media, and deletes any previously uploaded slide &amp; audio files for hidden talks from the remote server. Local files remain intact.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
               <!-- Real-time Sanity & Compatibility Notice Box -->
               <div id="publish-sanity-notice" style="margin-top: 16px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 12px; background: var(--primary-glow); border: 1px solid var(--border-medium); color: var(--text-primary); display: flex; align-items: flex-start; gap: 8px;">
                 <span>ℹ️</span>

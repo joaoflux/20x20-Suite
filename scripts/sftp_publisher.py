@@ -22,6 +22,9 @@ import threading
 import subprocess
 import shutil
 import re
+import json
+import copy
+import tempfile
 
 # Global sync job tracker (stored on sys to persist across module hot-reloads)
 if not hasattr(sys, "_PK_PUBLISH_JOBS"):
@@ -311,6 +314,178 @@ def classify_archive_file(rel_path, referenced_media_set=None):
     return "media"
 
 
+def _normalize_rel_media_path(raw_path):
+    """
+    Normalizes a relative media path from archive.json (e.g. 'media/PK_27/05/01.jpg').
+    Returns None for empty values, external URLs, data URIs, or unsafe traversal paths.
+    """
+    if not isinstance(raw_path, str):
+        return None
+    p = raw_path.strip().replace("\\", "/")
+    if not p:
+        return None
+    p_low = p.lower()
+    if p_low.startswith(("http://", "https://", "data:", "blob:", "//")):
+        return None
+    while p.startswith("./"):
+        p = p[2:]
+    p = p.strip("/")
+    if not p:
+        return None
+    parts = [seg for seg in p.split("/") if seg]
+    if not parts or any(seg in (".", "..") for seg in parts):
+        return None
+    return "/".join(parts)
+
+
+def _extract_talk_media_paths(talk):
+    """Extracts all normalized relative media file paths referenced by a single talk object."""
+    paths = set()
+    if not isinstance(talk, dict):
+        return paths
+
+    slides = talk.get("slides")
+    if isinstance(slides, list):
+        for s in slides:
+            norm = _normalize_rel_media_path(s)
+            if norm:
+                paths.add(norm)
+
+    for key in ("thumbnail", "audio", "audioFile", "poster", "video"):
+        val = talk.get(key)
+        norm = _normalize_rel_media_path(val)
+        if norm:
+            paths.add(norm)
+
+    return paths
+
+
+def analyze_hidden_content(local_dir):
+    """
+    Inspects data/archive.json inside local_dir to identify hidden events and talks,
+    collect media files exclusively belonging to hidden talks (never touching files
+    still referenced by visible talks), collect exclusive emptyable talk/event media
+    directories, and construct a sanitized copy of archive.json with all hidden
+    events and talks stripped out.
+    """
+    result = {
+        "has_archive_json": False,
+        "hidden_events_count": 0,
+        "hidden_talks_count": 0,
+        "hidden_media_files": [],
+        "hidden_media_dirs": [],
+        "sanitized_archive_data": None,
+        "referenced_media": set(),
+    }
+
+    data_json_path = os.path.join(local_dir, "data", "archive.json")
+    if not os.path.exists(data_json_path):
+        return result
+
+    try:
+        with open(data_json_path, "r", encoding="utf-8") as f:
+            archive_data = json.load(f)
+    except Exception:
+        return result
+
+    if not isinstance(archive_data, dict):
+        return result
+
+    result["has_archive_json"] = True
+
+    visible_files = set()
+    raw_hidden_files = set()
+    hidden_talk_ids = set()
+    sanitized_events = []
+    hidden_events_count = 0
+    hidden_talks_count = 0
+
+    for ev in archive_data.get("events", []):
+        if not isinstance(ev, dict):
+            continue
+        is_ev_hidden = (ev.get("hidden") is True) or (ev.get("included", True) is False)
+        if is_ev_hidden:
+            hidden_events_count += 1
+
+        visible_talks = []
+        for talk in ev.get("talks", []):
+            if not isinstance(talk, dict):
+                continue
+            is_talk_hidden = is_ev_hidden or (talk.get("hidden") is True) or (talk.get("included", True) is False)
+            talk_media = _extract_talk_media_paths(talk)
+            if is_talk_hidden:
+                hidden_talks_count += 1
+                raw_hidden_files.update(talk_media)
+                if talk.get("id") is not None:
+                    hidden_talk_ids.add(talk.get("id"))
+            else:
+                visible_files.update(talk_media)
+                visible_talks.append(copy.deepcopy(talk))
+
+        if not is_ev_hidden and visible_talks:
+            ev_copy = copy.deepcopy(ev)
+            ev_copy["talks"] = visible_talks
+            ev_copy["talkCount"] = len(visible_talks)
+            sanitized_events.append(ev_copy)
+
+    # Safety guard: never exclude or delete any file still referenced by a visible talk
+    hidden_files = set(raw_hidden_files - visible_files)
+
+    # Identify exclusive talk-level media directories (e.g. media/<event>/<slot>)
+    # and also check if an entire event-level media directory (media/<event>) is now exclusive
+    exclusive_talk_dirs = set()
+    candidate_event_dirs = set()
+    for rel_p in list(hidden_files):
+        parent_dir = os.path.dirname(rel_p).replace("\\", "/").strip("/")
+        parts = parent_dir.split("/") if parent_dir else []
+        # Talk directory is typically media/<event>/<slot> (depth >= 3 under root)
+        if len(parts) >= 3 and parts[0].lower() == "media":
+            prefix = parent_dir + "/"
+            if not any(vf.startswith(prefix) for vf in visible_files):
+                exclusive_talk_dirs.add(parent_dir)
+                # Also collect any unreferenced local files sitting inside that exclusive talk dir
+                local_talk_dir = os.path.join(local_dir, parent_dir)
+                if os.path.isdir(local_talk_dir):
+                    for walk_root, _, walk_files in os.walk(local_talk_dir):
+                        for wf in walk_files:
+                            wf_full = os.path.join(walk_root, wf)
+                            if not os.path.islink(wf_full):
+                                wf_rel = os.path.relpath(wf_full, local_dir).replace("\\", "/")
+                                if wf_rel not in visible_files:
+                                    hidden_files.add(wf_rel)
+                # Track parent event dir (media/<event>) in case all talks in that event are hidden
+                event_dir = "/".join(parts[:2])
+                candidate_event_dirs.add(event_dir)
+
+    hidden_dirs = set(exclusive_talk_dirs)
+    for ev_dir in candidate_event_dirs:
+        ev_prefix = ev_dir + "/"
+        if not any(vf.startswith(ev_prefix) for vf in visible_files):
+            hidden_dirs.add(ev_dir)
+
+    # Construct sanitized archive.json payload
+    sanitized = copy.deepcopy(archive_data)
+    sanitized["events"] = sanitized_events
+    sanitized["totalEvents"] = len(sanitized_events)
+    sanitized["totalTalks"] = sum(len(e.get("talks", [])) for e in sanitized_events)
+    sanitized["totalSlides"] = sum(
+        sum(t.get("slideCount", len(t.get("slides", []))) for t in e.get("talks", []))
+        for e in sanitized_events
+    )
+    if isinstance(sanitized.get("startPage"), dict):
+        if sanitized["startPage"].get("featuredTalkId") in hidden_talk_ids:
+            sanitized["startPage"]["featuredTalkId"] = None
+
+    result["hidden_events_count"] = hidden_events_count
+    result["hidden_talks_count"] = hidden_talks_count
+    result["hidden_media_files"] = sorted(hidden_files)
+    # Sort deepest directories first so child talk folders are removed before parent event folders
+    result["hidden_media_dirs"] = sorted(hidden_dirs, key=lambda d: (d.count("/"), d), reverse=True)
+    result["sanitized_archive_data"] = sanitized
+    result["referenced_media"] = visible_files | raw_hidden_files
+    return result
+
+
 def run_publish_sanity_check(base_dir, archive_slug):
     """
     Performs a pre-flight sanity check on a local archive before publishing.
@@ -345,6 +520,8 @@ def run_publish_sanity_check(base_dir, archive_slug):
     # Verify referenced media
     events = archive_data.get("events", [])
     total_talks = 0
+    hidden_events_count = 0
+    hidden_talks_count = 0
     missing_slides = []
     missing_audio = []
     referenced_slide_count = 0
@@ -352,7 +529,13 @@ def run_publish_sanity_check(base_dir, archive_slug):
     referenced_media = set()
 
     for ev in events:
+        is_ev_hidden = (ev.get("hidden") is True) or (ev.get("included", True) is False)
+        if is_ev_hidden:
+            hidden_events_count += 1
         for talk in ev.get("talks", []):
+            is_talk_hidden = is_ev_hidden or (talk.get("hidden") is True) or (talk.get("included", True) is False)
+            if is_talk_hidden:
+                hidden_talks_count += 1
             total_talks += 1
             slides = talk.get("slides", [])
             referenced_slide_count += len(slides)
@@ -360,7 +543,7 @@ def run_publish_sanity_check(base_dir, archive_slug):
                 s_clean = s.replace("\\", "/").strip("/")
                 referenced_media.add(s_clean)
                 slide_full = os.path.join(local_dir, s)
-                if not os.path.exists(slide_full):
+                if not is_talk_hidden and not os.path.exists(slide_full):
                     missing_slides.append(s)
 
             audio = talk.get("audio") or talk.get("audioFile")
@@ -369,7 +552,7 @@ def run_publish_sanity_check(base_dir, archive_slug):
                 a_clean = audio.replace("\\", "/").strip("/")
                 referenced_media.add(a_clean)
                 audio_full = os.path.join(local_dir, audio)
-                if not os.path.exists(audio_full):
+                if not is_talk_hidden and not os.path.exists(audio_full):
                     missing_audio.append(audio)
 
     # Tally files and sizes by category using unified classifier
@@ -424,6 +607,12 @@ def run_publish_sanity_check(base_dir, archive_slug):
         f"- Data: {len(data_files)} files ({data_bytes / 1024:.1f} KB)\n"
         f"- Media: {len(media_files)} files ({media_bytes / (1024*1024):.1f} MB)\n"
     )
+    if hidden_talks_count > 0 or hidden_events_count > 0:
+        summary += (
+            f"\n🔒 Hidden Content:\n"
+            f"- {hidden_talks_count} hidden talk(s) / {hidden_events_count} hidden event(s) detected.\n"
+            f"  When 'Remove hidden talks & files from server' is checked, these will be stripped from published archive.json and their media removed from the server.\n"
+        )
 
     if issues:
         summary += "\n⚠️ Sanity Warnings:\n" + "\n".join(f"- {iss}" for iss in issues)
@@ -1046,6 +1235,124 @@ class FTPConnectionManager:
                     self.log(f"❌ Failed to upload '{filename}' after {max_file_retries} attempts: {net_err}")
                     raise net_err
 
+    def _remote_dir_for_rel(self, rel_subdir):
+        remote_clean = self.remote_clean or "."
+        clean_sub = (rel_subdir or "").replace("\\", "/").strip("/")
+        if remote_clean not in (".", "/"):
+            return f"/{remote_clean.strip('/')}/{clean_sub}".rstrip("/")
+        return f"/{clean_sub}".rstrip("/") if clean_sub else "/"
+
+    def delete_remote_hidden_files(self, hidden_files, hidden_dirs=None):
+        """
+        Deletes remote media files belonging to hidden talks (and removes any
+        now-empty exclusive hidden talk/event directories). Silently skips files
+        or directories that are already absent on the remote server.
+        """
+        hidden_files = hidden_files or []
+        hidden_dirs = hidden_dirs or []
+        if not hidden_files and not hidden_dirs:
+            return 0
+
+        self.log(f"🔒 Hidden Content Removal: Checking {len(hidden_files)} hidden talk media file(s) on remote server...")
+
+        # Group hidden files by their remote parent directory
+        files_by_dir = {}
+        for rel in hidden_files:
+            rel_norm = rel.replace("\\", "/").strip("/")
+            rel_subdir = os.path.dirname(rel_norm).replace("\\", "/")
+            fname = os.path.basename(rel_norm)
+            dst_dir = self._remote_dir_for_rel(rel_subdir)
+            files_by_dir.setdefault(dst_dir, []).append((rel_norm, fname))
+
+        deleted_count = 0
+        for dst_dir, file_entries in files_by_dir.items():
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(self.job_id)
+                if job and job.get("cancelRequested"):
+                    return deleted_count
+
+            # Check whether the remote directory exists
+            dir_exists = False
+            for attempt in range(1, 4):
+                try:
+                    self.ensure_connected()
+                    self.ftp.cwd(dst_dir)
+                    dir_exists = True
+                    break
+                except ftplib.error_perm:
+                    dir_exists = False
+                    break
+                except (OSError, ssl.SSLError, EOFError, *ftplib.all_errors):
+                    self.close()
+                    if attempt < 3:
+                        time.sleep(attempt * 1.5)
+
+            if not dir_exists:
+                continue
+
+            remote_sizes = self.get_remote_file_sizes(dst_dir)
+            for rel_norm, fname in file_entries:
+                with _PUBLISH_LOCK:
+                    job = _PUBLISH_JOBS.get(self.job_id)
+                    if job and job.get("cancelRequested"):
+                        return deleted_count
+
+                # If directory listing succeeded and the file isn't listed, skip DELE round-trip
+                if remote_sizes and fname not in remote_sizes:
+                    continue
+
+                for attempt in range(1, 4):
+                    try:
+                        self.ensure_connected()
+                        self.ftp.cwd(dst_dir)
+                        self.ftp.delete(fname)
+                        deleted_count += 1
+                        if dst_dir in self.dir_cache:
+                            self.dir_cache[dst_dir].pop(fname, None)
+                        self.log(f"🗑️ Removed hidden talk file from server: {rel_norm}")
+                        break
+                    except ftplib.error_perm:
+                        # Already absent or not deletable
+                        break
+                    except (OSError, ssl.SSLError, EOFError, *ftplib.all_errors) as net_err:
+                        self.close()
+                        if attempt < 3:
+                            self.log(f"⚠️ Connection dropped while deleting '{rel_norm}' ({net_err}). Retrying...")
+                            time.sleep(attempt * 1.5)
+                        else:
+                            self.log(f"⚠️ Could not delete hidden file '{rel_norm}': {net_err}")
+
+        # Attempt to remove empty exclusive hidden talk/event directories (deepest first)
+        removed_dirs = 0
+        for rel_dir in hidden_dirs:
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(self.job_id)
+                if job and job.get("cancelRequested"):
+                    return deleted_count
+            dst_dir = self._remote_dir_for_rel(rel_dir)
+            parent_dir = os.path.dirname(dst_dir).replace("\\", "/") or "/"
+            try:
+                self.ensure_connected()
+                try:
+                    self.ftp.cwd(parent_dir)
+                except Exception:
+                    pass
+                self.ftp.rmd(dst_dir)
+                removed_dirs += 1
+                self.dir_cache.pop(dst_dir, None)
+                self.created_dirs.discard(dst_dir)
+                self.log(f"🗑️ Removed empty hidden talk directory: {rel_dir}")
+            except Exception:
+                # Directory either didn't exist or is not empty — safe to ignore
+                pass
+
+        if deleted_count > 0 or removed_dirs > 0:
+            self.log(f"✓ Hidden Content Removal: Deleted {deleted_count} file(s) and {removed_dirs} empty directory(ies) from server.")
+        else:
+            self.log("✓ Hidden Content Removal: No hidden talk media files were present on server.")
+
+        return deleted_count
+
 
 def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, key_path, remote_path, protocol, options):
     """Worker function executed inside a daemon thread."""
@@ -1057,8 +1364,16 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 if len(job["logs"]) > 400:
                     job["logs"] = job["logs"][-400:]
 
+    sanitized_tmp_path = None
     try:
         log(f"Starting {protocol.upper()} deployment of '{slug}' to {username}@{host}:{port} -> {remote_path}...")
+
+        # Analyze hidden talks/events before scanning/filtering files
+        remove_hidden = _is_truthy(options.get("removeHiddenFromServer"), default=True)
+        hidden_info = analyze_hidden_content(local_dir)
+        referenced_media = hidden_info.get("referenced_media", set())
+        has_hidden_content = (hidden_info["hidden_talks_count"] > 0) or (hidden_info["hidden_events_count"] > 0)
+        hidden_files_set = set(hidden_info["hidden_media_files"]) if remove_hidden else set()
 
         # Scan local directory to collect files
         local_files = []
@@ -1092,24 +1407,6 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
 
         local_files.sort(key=_file_priority)
 
-        # Collect referenced media from archive.json if available
-        referenced_media = set()
-        data_json_path = os.path.join(local_dir, "data", "archive.json")
-        if os.path.exists(data_json_path):
-            try:
-                import json
-                with open(data_json_path, "r", encoding="utf-8") as f:
-                    aj = json.load(f)
-                    for ev in aj.get("events", []):
-                        for talk in ev.get("talks", []):
-                            for s in talk.get("slides", []):
-                                referenced_media.add(s.replace("\\", "/").strip("/"))
-                            aud = talk.get("audio") or talk.get("audioFile")
-                            if aud:
-                                referenced_media.add(aud.replace("\\", "/").strip("/"))
-            except Exception:
-                pass
-
         is_dry_run = _is_truthy(options.get("dryRun"), default=False)
         sync_mode = str(options.get("syncMode", "incremental")).lower().strip()
         is_incremental = (sync_mode == "incremental") and _is_truthy(options.get("incremental"), default=True)
@@ -1129,16 +1426,45 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
             include_data = True
             include_media = True
 
+        # Prepare sanitized temporary data/archive.json if hidden content removal is active
+        if remove_hidden and include_data and hidden_info["has_archive_json"] and has_hidden_content:
+            tmp_fd, sanitized_tmp_path = tempfile.mkstemp(prefix="pk_sanitized_archive_", suffix=".json")
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as tmp_f:
+                json.dump(hidden_info["sanitized_archive_data"], tmp_f, indent=2, ensure_ascii=False)
+            sanitized_size = os.path.getsize(sanitized_tmp_path)
+            for item in local_files:
+                if item["rel"].replace("\\", "/").lower() == "data/archive.json":
+                    item["full"] = sanitized_tmp_path
+                    item["size"] = sanitized_size
+                    item["alwaysUpload"] = True
+                    item["sanitized"] = True
+                    break
+        elif remove_hidden and include_data and hidden_info["has_archive_json"]:
+            # Always re-upload archive.json when remove_hidden is enabled so visibility toggles
+            # (e.g. unhiding a previously hidden talk) never risk an accidental size-match skip
+            for item in local_files:
+                if item["rel"].replace("\\", "/").lower() == "data/archive.json":
+                    item["alwaysUpload"] = True
+                    break
+
         filtered_files = []
+        skipped_hidden_upload_count = 0
         for item in local_files:
+            rel_norm = item["rel"].replace("\\", "/").strip("/")
             cat = classify_archive_file(item["rel"], referenced_media)
             item["category"] = cat
+            if cat == "media" and remove_hidden and rel_norm in hidden_files_set:
+                skipped_hidden_upload_count += 1
+                continue
             if cat == "data" and include_data:
                 filtered_files.append(item)
             elif cat == "media" and include_media:
                 filtered_files.append(item)
             elif cat == "app" and include_app:
                 filtered_files.append(item)
+
+        hidden_files_to_delete = list(hidden_info["hidden_media_files"]) if (remove_hidden and (include_data or include_media)) else []
+        hidden_dirs_to_remove = list(hidden_info["hidden_media_dirs"]) if (remove_hidden and (include_data or include_media)) else []
 
         total_bytes = sum(f["size"] for f in filtered_files)
         local_files = filtered_files
@@ -1155,12 +1481,36 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
 
         log(f"Components: [Application: {'✓' if include_app else '✗'}, Data: {'✓' if include_data else '✗'}, Media: {'✓' if include_media else '✗'}]")
         log(f"Sync Mode: {'Incremental Sync (skips unchanged files)' if is_incremental else 'Always Replace Remote'} | Clean Mirror: {'Enabled (prunes orphaned remote files)' if clean_mirror else 'Disabled (Safe Mode)'}")
+        if remove_hidden:
+            if has_hidden_content:
+                log(
+                    f"🔒 Remove Hidden Talks & Files: Enabled "
+                    f"({hidden_info['hidden_talks_count']} hidden talk(s), {hidden_info['hidden_events_count']} hidden event(s) stripped from published archive.json; "
+                    f"{skipped_hidden_upload_count} hidden file(s) excluded from upload; "
+                    f"{len(hidden_files_to_delete)} file(s) queued for remote removal)."
+                )
+            else:
+                log("🔒 Remove Hidden Talks & Files: Enabled (no hidden talks or events found).")
+        else:
+            log("🔓 Remove Hidden Talks & Files: Disabled (hidden talks & media files will remain on server).")
         log(f"Found {len(local_files)} file(s) to synchronize ({total_bytes / (1024*1024):.1f} MB total).")
 
         if protocol in ("ftp", "ftps"):
-            _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, protocol == "ftps", is_incremental, clean_mirror, include_app, include_data, include_media, is_dry_run, log)
+            _sync_with_ftplib(
+                job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path,
+                protocol == "ftps", is_incremental, clean_mirror, include_app, include_data, include_media,
+                is_dry_run, log,
+                hidden_files_to_delete=hidden_files_to_delete,
+                hidden_dirs_to_remove=hidden_dirs_to_remove
+            )
         else:
-            _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, is_incremental, clean_mirror, include_app, include_data, include_media, is_dry_run, log)
+            _sync_with_pty_sftp(
+                job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path,
+                is_incremental, clean_mirror, include_app, include_data, include_media,
+                is_dry_run, log,
+                hidden_files_to_delete=hidden_files_to_delete,
+                hidden_dirs_to_remove=hidden_dirs_to_remove
+            )
 
         with _PUBLISH_LOCK:
             job = _PUBLISH_JOBS.get(job_id)
@@ -1189,13 +1539,23 @@ def _run_sync_worker(job_id, local_dir, slug, host, port, username, password, ke
                 job["error"] = str(e)
                 job["completed"] = True
                 job["endTime"] = time.time()
+    finally:
+        if sanitized_tmp_path and os.path.exists(sanitized_tmp_path):
+            try:
+                os.remove(sanitized_tmp_path)
+            except Exception:
+                pass
 
 
-def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
+def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, username, password, remote_path, use_tls, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log, hidden_files_to_delete=None, hidden_dirs_to_remove=None):
     """
     Executes FTP/FTPS transfer using the resilient connection manager with TCP keep-alives,
-    auto-reconnect on socket disconnects, multi-layer remote size discovery, and clean mirror pruning.
+    auto-reconnect on socket disconnects, multi-layer remote size discovery, hidden-content
+    remote deletion, and clean mirror pruning.
     """
+    hidden_files_to_delete = hidden_files_to_delete or []
+    hidden_dirs_to_remove = hidden_dirs_to_remove or []
+
     if dry_run:
         simulated_files = 0
         simulated_bytes = 0
@@ -1208,7 +1568,8 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 if job:
                     job["currentFile"] = item["rel"]
             cat_name = item.get("category", "file").capitalize()
-            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB)")
+            sanitized_tag = " [sanitized: hidden talks stripped]" if item.get("sanitized") else ""
+            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB){sanitized_tag}")
             simulated_files += 1
             simulated_bytes += item["size"]
             with _PUBLISH_LOCK:
@@ -1217,9 +1578,13 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                     job["filesTransferred"] = simulated_files
                     job["bytesTransferred"] = simulated_bytes
                     if total_bytes > 0:
-                        job["percent"] = min(99, int((simulated_files / len(local_files)) * 100))
+                        job["percent"] = min(99, int((simulated_files / max(1, len(local_files))) * 100))
             time.sleep(0.02)
-        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
+        for hidden_rel in hidden_files_to_delete:
+            log(f"[DRY-RUN] Would delete remote hidden media file: {hidden_rel}")
+        for hidden_dir in hidden_dirs_to_remove:
+            log(f"[DRY-RUN] Would remove empty remote hidden directory: {hidden_dir}")
+        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated, {len(hidden_files_to_delete)} hidden media file(s) scheduled for remote deletion.")
         return
 
     mgr = FTPConnectionManager(job_id, host, port, username, password, remote_path, use_tls, log)
@@ -1240,6 +1605,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
 
         transfer_start_time = time.time()
         last_progress_update = time.time()
+        hidden_cleanup_done = not (hidden_files_to_delete or hidden_dirs_to_remove)
 
         for item in local_files:
             with _PUBLISH_LOCK:
@@ -1247,6 +1613,12 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                 if job and job.get("cancelRequested"):
                     log("Job cancelled by user.")
                     return
+
+            # Perform hidden talk media removal immediately after essential app/data files
+            # and before potentially long media uploads so takedowns take effect in seconds
+            if not hidden_cleanup_done and item.get("category") == "media":
+                mgr.delete_remote_hidden_files(hidden_files_to_delete, hidden_dirs_to_remove)
+                hidden_cleanup_done = True
 
             rel = item["rel"].replace("\\", "/")
             src = item["full"]
@@ -1267,7 +1639,7 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                     job["currentFile"] = rel
 
             should_upload = True
-            if incremental:
+            if incremental and not item.get("alwaysUpload"):
                 cached_sizes = mgr.get_remote_file_sizes(dst_dir)
                 if filename in cached_sizes and cached_sizes[filename] == sz:
                     should_upload = False
@@ -1298,7 +1670,8 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
 
             # Upload file with auto-recovery
             cat_name = item.get("category", "file").capitalize()
-            log(f"Uploading ({cat_name}) {rel} ({sz / 1024:.1f} KB)...")
+            sanitized_tag = " [sanitized]" if item.get("sanitized") else ""
+            log(f"Uploading ({cat_name}) {rel} ({sz / 1024:.1f} KB){sanitized_tag}...")
             mgr.upload_file_with_retry(src, dst_dir, filename, sz, max_file_retries=5)
 
             uploaded_files += 1
@@ -1313,6 +1686,11 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
                     job["bytesTransferred"] = transferred_total
                     if total_bytes > 0:
                         job["percent"] = min(99, int((transferred_total / total_bytes) * 100))
+
+        # Run hidden media removal if it didn't trigger before media items (e.g. App+Data sync)
+        if not hidden_cleanup_done:
+            mgr.delete_remote_hidden_files(hidden_files_to_delete, hidden_dirs_to_remove)
+            hidden_cleanup_done = True
 
         # Clean Mirror Pruning
         if clean_mirror and mgr.dir_cache:
@@ -1354,11 +1732,14 @@ def _sync_with_ftplib(job_id, local_dir, local_files, total_bytes, host, port, u
         mgr.close()
 
 
-def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log):
+def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port, username, password, key_path, remote_path, incremental, clean_mirror, include_app, include_data, include_media, dry_run, log, hidden_files_to_delete=None, hidden_dirs_to_remove=None):
     """
     Executes SFTP synchronization using a PTY interactive pseudo-terminal with SSH keep-alives,
-    automatic reconnection, and incremental resume support.
+    automatic reconnection, hidden-content remote deletion, and incremental resume support.
     """
+    hidden_files_to_delete = hidden_files_to_delete or []
+    hidden_dirs_to_remove = hidden_dirs_to_remove or []
+
     sftp_bin = shutil.which("sftp")
     if not sftp_bin:
         raise RuntimeError("No 'sftp' binary found on host system.")
@@ -1380,7 +1761,8 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                 if job:
                     job["currentFile"] = item["rel"]
             cat_name = item.get("category", "file").capitalize()
-            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB)")
+            sanitized_tag = " [sanitized: hidden talks stripped]" if item.get("sanitized") else ""
+            log(f"[DRY-RUN] Would upload ({cat_name}): {item['rel']} ({item['size']/1024:.1f} KB){sanitized_tag}")
             simulated_files += 1
             simulated_bytes += item["size"]
             with _PUBLISH_LOCK:
@@ -1389,9 +1771,13 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                     job["filesTransferred"] = simulated_files
                     job["bytesTransferred"] = simulated_bytes
                     if total_bytes > 0:
-                        job["percent"] = min(99, int((simulated_files / len(local_files)) * 100))
+                        job["percent"] = min(99, int((simulated_files / max(1, len(local_files))) * 100))
             time.sleep(0.02)
-        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated.")
+        for hidden_rel in hidden_files_to_delete:
+            log(f"[DRY-RUN] Would delete remote hidden media file: {hidden_rel}")
+        for hidden_dir in hidden_dirs_to_remove:
+            log(f"[DRY-RUN] Would remove empty remote hidden directory: {hidden_dir}")
+        log(f"✓ DRY RUN complete: {simulated_files} file(s) verified & simulated, {len(hidden_files_to_delete)} hidden media file(s) scheduled for remote deletion.")
         return
 
     # Build directory structure
@@ -1413,6 +1799,8 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
     max_sftp_retries = 5
     files_uploaded = 0
     uploaded_bytes = 0
+    hidden_removed_count = 0
+    hidden_cleanup_done = not (hidden_files_to_delete or hidden_dirs_to_remove)
     file_map = {os.path.basename(item["rel"]): item for item in local_files}
 
     for session_attempt in range(1, max_sftp_retries + 1):
@@ -1422,7 +1810,7 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                 log("Job cancelled by user.")
                 return
 
-        if current_file_idx >= len(local_files):
+        if current_file_idx >= len(local_files) and hidden_cleanup_done:
             break
 
         remaining_files = local_files[current_file_idx:]
@@ -1436,16 +1824,43 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                 full_rem_dir = f"{remote_clean}/{d}" if remote_clean not in (".", "/") else d
                 commands_queue.append(f'-mkdir "{full_rem_dir}"\n')
 
+        cleanup_end_queue_idx = None
+        cleanup_inserted = hidden_cleanup_done
+
+        def _append_hidden_cleanup_commands():
+            nonlocal cleanup_end_queue_idx, cleanup_inserted
+            if cleanup_inserted:
+                return
+            for h_rel in hidden_files_to_delete:
+                h_dst = f"{remote_clean}/{h_rel}".replace("\\", "/") if remote_clean not in (".", "/") else h_rel.replace("\\", "/")
+                commands_queue.append(f'-rm "{h_dst}"\n')
+            for h_dir in hidden_dirs_to_remove:
+                h_dir_dst = f"{remote_clean}/{h_dir}".replace("\\", "/") if remote_clean not in (".", "/") else h_dir.replace("\\", "/")
+                commands_queue.append(f'-rmdir "{h_dir_dst}"\n')
+            cleanup_end_queue_idx = len(commands_queue)
+            cleanup_inserted = True
+
         for item in remaining_files:
+            # Remove hidden talk media immediately after app/data files and before media uploads
+            if not cleanup_inserted and item.get("category") == "media":
+                _append_hidden_cleanup_commands()
             src = item["full"]
             dst = f"{remote_clean}/{item['rel']}".replace("\\", "/") if remote_clean not in (".", "/") else item["rel"].replace("\\", "/")
             commands_queue.append(f'put "{src}" "{dst}"\n')
+
+        if not cleanup_inserted:
+            _append_hidden_cleanup_commands()
 
         commands_queue.append("quit\n")
 
         if not pty:
             log("❌ Error: Interactive SFTP (pty) is not supported on Windows.")
-            _update_job(job_id, {"status": "error", "error": "Interactive SFTP (pty) is not supported on Windows."})
+            with _PUBLISH_LOCK:
+                job = _PUBLISH_JOBS.get(job_id)
+                if job:
+                    job["status"] = "failed"
+                    job["error"] = "Interactive SFTP (pty) is not supported on Windows."
+                    job["completed"] = True
             return
 
         master_fd, slave_fd = pty.openpty()
@@ -1510,16 +1925,7 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                         password_sent = True
                         continue
 
-                    # Feed next command when prompt ready
-                    if "sftp>" in chunk:
-                        if queue_idx < len(commands_queue):
-                            next_cmd = commands_queue[queue_idx]
-                            queue_idx += 1
-                            os.write(master_fd, next_cmd.encode("utf-8"))
-                        else:
-                            session_succeeded = True
-
-                    # Parse upload progress lines
+                    # Parse upload and removal progress lines before advancing prompt queue
                     for raw_line in chunk.splitlines():
                         line_str = raw_line.strip()
                         if not line_str or line_str.startswith("sftp>"):
@@ -1543,10 +1949,31 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
                                         job["percent"] = min(99, int((uploaded_bytes / total_bytes) * 100))
 
                             log(line_str)
+                        elif line_str.startswith("Removing "):
+                            hidden_removed_count += 1
+                            log(f"🗑️ {line_str}")
+                        elif "No such file" in line_str or "Couldn't remove directory" in line_str or "Couldn't delete file" in line_str:
+                            # Expected when hidden files or directories are already absent on server
+                            continue
                         elif "Permission denied" in line_str or "Failure" in line_str:
                             log(f"⚠️ {line_str}")
                         else:
                             log(line_str)
+
+                    # Feed next command when prompt ready
+                    if "sftp>" in chunk:
+                        if cleanup_end_queue_idx is not None and queue_idx >= cleanup_end_queue_idx and not hidden_cleanup_done:
+                            hidden_cleanup_done = True
+                            if hidden_removed_count > 0:
+                                log(f"✓ Hidden Content Removal: Deleted {hidden_removed_count} remote hidden file(s)/directory(ies).")
+                            else:
+                                log("✓ Hidden Content Removal: No hidden talk media files were present on server.")
+                        if queue_idx < len(commands_queue):
+                            next_cmd = commands_queue[queue_idx]
+                            queue_idx += 1
+                            os.write(master_fd, next_cmd.encode("utf-8"))
+                        else:
+                            session_succeeded = True
 
                 except OSError:
                     break
@@ -1567,7 +1994,7 @@ def _sync_with_pty_sftp(job_id, local_dir, local_files, total_bytes, host, port,
         os.close(master_fd)
         _unregister_active_handle(job_id)
 
-        if current_file_idx >= len(local_files):
+        if current_file_idx >= len(local_files) and hidden_cleanup_done:
             break
 
         if session_attempt < max_sftp_retries:
