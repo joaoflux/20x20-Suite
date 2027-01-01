@@ -155,8 +155,26 @@ def main():
 
         window.events.closed += on_closed
 
+        # Use persistent WebView storage so localStorage works reliably on WebKitGTK (Linux), macOS, and Windows
+        storage_path = None
+        try:
+            import scripts.workspace_config as ws_cfg
+            storage_path = ws_cfg.get_webview_storage_dir()
+        except Exception:
+            pass
+
+        start_kwargs = {
+            "debug": ("--debug" in sys.argv),
+            "private_mode": False,
+        }
+        if storage_path:
+            start_kwargs["storage_path"] = storage_path
+
         # Start GUI loop (WebKit on macOS, Edge Chromium on Windows, WebKitGTK on Linux)
-        webview.start(debug=("--debug" in sys.argv))
+        try:
+            webview.start(**start_kwargs)
+        except TypeError:
+            webview.start(debug=("--debug" in sys.argv))
 
     except ImportError:
         print("Note: 'pywebview' is not installed in this environment. Falling back to default web browser.")

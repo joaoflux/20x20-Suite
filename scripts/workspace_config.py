@@ -22,6 +22,26 @@ APP_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspa
 # Global reference to active pywebview window for native dialogs
 _WEBVIEW_WINDOW = None
 _WINDOW_LOCK = threading.Lock()
+_DIALOG_LOCK = threading.Lock()
+
+
+def _is_single_site_dir(path):
+    """Returns True if `path` itself is a single compiled site folder (contains data/archive.json)."""
+    return bool(path and os.path.isdir(path) and os.path.isfile(os.path.join(path, "data", "archive.json")))
+
+
+def _dir_directly_contains_sites(path):
+    """Returns True if `path` directly contains compiled site subfolders (<slug>/data/archive.json)."""
+    if not path or not os.path.isdir(path):
+        return False
+    try:
+        for item in os.listdir(path):
+            item_path = os.path.join(path, item)
+            if os.path.isdir(item_path) and os.path.isfile(os.path.join(item_path, "data", "archive.json")):
+                return True
+    except Exception:
+        pass
+    return False
 
 
 def set_webview_window(window):
@@ -54,6 +74,14 @@ def get_settings_file_path():
 
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "settings.json")
+
+
+def get_webview_storage_dir():
+    """Returns a persistent writable directory for WebView localStorage and IndexedDB."""
+    settings_dir = os.path.dirname(get_settings_file_path())
+    storage_dir = os.path.join(settings_dir, "webview_storage")
+    os.makedirs(storage_dir, exist_ok=True)
+    return storage_dir
 
 
 def get_default_workspace_root():
@@ -143,10 +171,7 @@ class WorkspaceConfig:
 
     def update(self, workspace_root=None, import_dir=None, events_dir=None, sites_dir=None, talks_dir=None):
         """Updates workspace paths and saves changes."""
-        if workspace_root:
-            clean_root = os.path.abspath(os.path.expanduser(workspace_root.strip()))
-            os.makedirs(clean_root, exist_ok=True)
-            self.workspace_root = clean_root
+        notice = None
 
         def _clean_override(path):
             if path is None:
@@ -158,18 +183,51 @@ class WorkspaceConfig:
             os.makedirs(p, exist_ok=True)
             return p
 
+        has_explicit_sites = isinstance(sites_dir, str) and bool(sites_dir.strip())
+
+        if workspace_root:
+            clean_root = os.path.abspath(os.path.expanduser(workspace_root.strip()))
+            if not has_explicit_sites and _is_single_site_dir(clean_root):
+                # User picked a single site directory as Master Workspace -> map its parent as Sites Directory
+                parent_sites = os.path.dirname(clean_root)
+                self.custom_sites_dir = parent_sites
+                sites_dir = None  # prevent blank sites_dir from clearing the auto-detected override
+                notice = f"Detected a single site folder — automatically set Sites Directory to {parent_sites}."
+            elif (
+                not has_explicit_sites
+                and _dir_directly_contains_sites(clean_root)
+                and not _dir_directly_contains_sites(os.path.join(clean_root, "sites"))
+            ):
+                # User picked a sites/ collection folder as Master Workspace -> map directly as Sites Directory
+                # without creating empty sites/, events/, talks/, import/ subfolders inside it
+                self.custom_sites_dir = clean_root
+                sites_dir = None  # prevent blank sites_dir from clearing the auto-detected override
+                notice = f"Detected compiled sites directly inside {clean_root} — automatically set as Sites Directory."
+            else:
+                os.makedirs(clean_root, exist_ok=True)
+                self.workspace_root = clean_root
+
         if import_dir is not None:
             self.custom_import_dir = _clean_override(import_dir)
         if events_dir is not None:
             self.custom_events_dir = _clean_override(events_dir)
         if sites_dir is not None:
-            self.custom_sites_dir = _clean_override(sites_dir)
+            cleaned_sites = _clean_override(sites_dir)
+            if cleaned_sites and _is_single_site_dir(cleaned_sites):
+                parent_sites = os.path.dirname(cleaned_sites)
+                self.custom_sites_dir = parent_sites
+                notice = f"Detected a single site folder — automatically set Sites Directory to {parent_sites}."
+            else:
+                self.custom_sites_dir = cleaned_sites
         if talks_dir is not None:
             self.custom_talks_dir = _clean_override(talks_dir)
 
         self.ensure_directories()
         self.save()
-        return self.get_summary()
+        summary = self.get_summary()
+        if notice:
+            summary["notice"] = notice
+        return summary
 
     def get_import_dir(self):
         return self.custom_import_dir or os.path.join(self.workspace_root, "import")
@@ -277,127 +335,242 @@ class WorkspaceConfig:
         except Exception as e:
             return {"success": False, "error": f"Failed to open folder: {str(e)}", "path": path}
 
-    def browse_native_dialog(self, initial_dir=None, prompt=None):
-        """Triggers native OS folder dialog via pywebview if available, or OS fallback (osascript, PowerShell, zenity)."""
-        start_dir = initial_dir or self.workspace_root
-        if not os.path.isdir(start_dir):
-            start_dir = os.path.expanduser("~")
-
-        dialog_title = prompt or "Select 20×20 Suite Content Directory"
-
-        # 1. Desktop mode (pywebview window)
-        window = get_webview_window()
-        if window:
-            try:
-                import webview
-                selected = window.create_file_dialog(
-                    dialog_type=webview.FOLDER_DIALOG,
-                    directory=start_dir,
-                    allow_multiple=False
+    def _browse_linux_portal_dialog(self, start_dir, dialog_title, is_desktop=False):
+        """
+        Opens a Linux folder chooser that works reliably under Wayland/Hyprland (Omarchy)
+        without spawning hidden GTK3 modal dialogs that lock the main window.
+        Order: zenity -> kdialog -> Gtk.FileChooserNative (xdg-desktop-portal on GTK main loop).
+        """
+        # 1. Subprocess portal dialogs (never block or freeze pywebview's GTK main loop)
+        try:
+            if subprocess.run(["which", "zenity"], capture_output=True).returncode == 0:
+                res = subprocess.run(
+                    ["zenity", "--file-selection", "--directory", f"--title={dialog_title}", f"--filename={start_dir}/"],
+                    capture_output=True, text=True, timeout=180, check=False
                 )
-                if selected:
-                    if isinstance(selected, (list, tuple)) and len(selected) > 0:
-                        chosen = selected[0]
-                    elif isinstance(selected, str):
-                        chosen = selected
-                    else:
-                        chosen = None
-                    if chosen and os.path.isdir(chosen):
-                        return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": True}
-                return {"success": False, "cancelled": True, "is_desktop": True}
-            except Exception as e:
-                print(f"pywebview folder dialog error: {e}")
-
-        # 2. Local OS native folder dialog fallback (when running in web browser against local server)
-        try:
-            if sys.platform == "darwin":
-                # macOS osascript folder chooser
-                safe_start = start_dir.replace('"', '\\"')
-                safe_title = dialog_title.replace('"', '\\"')
-                script = f'''
-                try
-                    set defLoc to POSIX file "{safe_start}"
-                    set chosen to POSIX path of (choose folder with prompt "{safe_title}" default location defLoc)
-                    return chosen
-                on error number -128
-                    return "__CANCELLED__"
-                end try
-                '''
-                res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=180, check=False)
                 out = res.stdout.strip()
-                if out == "__CANCELLED__":
-                    return {"success": False, "cancelled": True, "is_desktop": False}
-                elif out and os.path.isdir(out):
-                    return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": False}
-            elif sys.platform.startswith("win"):
-                # Windows PowerShell FolderBrowserDialog
-                safe_title = dialog_title.replace("'", "''")
-                safe_start = start_dir.replace("'", "''")
-                ps_script = f"""
-                [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null
-                $f = New-Object System.Windows.Forms.FolderBrowserDialog
-                $f.SelectedPath = '{safe_start}'
-                $f.Description = '{safe_title}'
-                if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
-                    Write-Output $f.SelectedPath
-                }} else {{
-                    Write-Output '__CANCELLED__'
-                }}
-                """
-                res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=180, check=False)
+                if res.returncode == 0 and out and os.path.isdir(out):
+                    return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": is_desktop}
+                elif res.returncode == 1:
+                    return {"success": False, "cancelled": True, "is_desktop": is_desktop}
+            elif subprocess.run(["which", "kdialog"], capture_output=True).returncode == 0:
+                res = subprocess.run(
+                    ["kdialog", "--getexistingdirectory", start_dir, "--title", dialog_title],
+                    capture_output=True, text=True, timeout=180, check=False
+                )
                 out = res.stdout.strip()
-                if out == "__CANCELLED__":
-                    return {"success": False, "cancelled": True, "is_desktop": False}
-                elif out and os.path.isdir(out):
-                    return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": False}
-            else:
-                # Linux zenity or kdialog
-                if subprocess.run(["which", "zenity"], capture_output=True).returncode == 0:
-                    res = subprocess.run(
-                        ["zenity", "--file-selection", "--directory", f"--title={dialog_title}", f"--filename={start_dir}/"],
-                        capture_output=True, text=True, timeout=180, check=False
-                    )
-                    if res.returncode == 0 and res.stdout.strip() and os.path.isdir(res.stdout.strip()):
-                        return {"success": True, "selected_path": os.path.abspath(res.stdout.strip()), "is_desktop": False}
-                    elif res.returncode == 1:
-                        return {"success": False, "cancelled": True, "is_desktop": False}
-                elif subprocess.run(["which", "kdialog"], capture_output=True).returncode == 0:
-                    res = subprocess.run(
-                        ["kdialog", "--getexistingdirectory", start_dir, "--title", dialog_title],
-                        capture_output=True, text=True, timeout=180, check=False
-                    )
-                    if res.returncode == 0 and res.stdout.strip() and os.path.isdir(res.stdout.strip()):
-                        return {"success": True, "selected_path": os.path.abspath(res.stdout.strip()), "is_desktop": False}
-                    elif res.returncode == 1:
-                        return {"success": False, "cancelled": True, "is_desktop": False}
+                if res.returncode == 0 and out and os.path.isdir(out):
+                    return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": is_desktop}
+                elif res.returncode == 1:
+                    return {"success": False, "cancelled": True, "is_desktop": is_desktop}
         except subprocess.TimeoutExpired:
-            return {"success": False, "cancelled": True, "is_desktop": False, "error": "Dialog timed out"}
+            return {"success": False, "cancelled": True, "is_desktop": is_desktop, "error": "Dialog timed out"}
         except Exception as e:
-            print(f"Native OS dialog fallback failed: {e}")
+            print(f"Linux subprocess folder dialog failed: {e}")
 
-        # 3. Tkinter fallback if available
+        # 2. Gtk.FileChooserNative via GLib.idle_add (delegates to xdg-desktop-portal on Wayland/Hyprland)
+        if is_desktop:
+            try:
+                import gi
+                gi.require_version("Gtk", "3.0")
+                from gi.repository import Gtk, GLib
+
+                done = threading.Event()
+                holder = {"path": None, "cancelled": False, "error": None, "dialog": None}
+
+                def _open_native():
+                    try:
+                        parent = None
+                        toplevels = Gtk.Window.list_toplevels()
+                        for w in toplevels:
+                            if w.get_visible():
+                                parent = w
+                                break
+                        if parent:
+                            try:
+                                parent.present()
+                            except Exception:
+                                pass
+
+                        dialog = Gtk.FileChooserNative.new(
+                            dialog_title,
+                            parent,
+                            Gtk.FileChooserAction.SELECT_FOLDER,
+                            "Select",
+                            "Cancel",
+                        )
+                        dialog.set_modal(True)
+                        if os.path.isdir(start_dir):
+                            dialog.set_current_folder(start_dir)
+                        holder["dialog"] = dialog
+
+                        def _on_response(dlg, response_id):
+                            try:
+                                if response_id == Gtk.ResponseType.ACCEPT:
+                                    chosen = dlg.get_filename()
+                                    if chosen and os.path.isdir(chosen):
+                                        holder["path"] = os.path.abspath(chosen)
+                                else:
+                                    holder["cancelled"] = True
+                            finally:
+                                try:
+                                    dlg.destroy()
+                                except Exception:
+                                    pass
+                                done.set()
+
+                        dialog.connect("response", _on_response)
+                        dialog.show()
+                    except Exception as err:
+                        holder["error"] = str(err)
+                        done.set()
+                    return False
+
+                GLib.idle_add(_open_native)
+                finished = done.wait(timeout=180)
+                if not finished:
+                    # Cleanly close timed-out dialog on GTK main thread so the window never stays locked
+                    def _cleanup():
+                        dlg = holder.get("dialog")
+                        if dlg:
+                            try:
+                                dlg.hide()
+                                dlg.destroy()
+                            except Exception:
+                                pass
+                        return False
+                    GLib.idle_add(_cleanup)
+                    return {"success": False, "cancelled": True, "is_desktop": True, "error": "Dialog timed out"}
+
+                if holder["path"]:
+                    return {"success": True, "selected_path": holder["path"], "is_desktop": True}
+                if holder["cancelled"]:
+                    return {"success": False, "cancelled": True, "is_desktop": True}
+            except Exception as e:
+                print(f"Gtk.FileChooserNative dialog failed: {e}")
+
+        return None
+
+    def browse_native_dialog(self, initial_dir=None, prompt=None):
+        """Triggers native OS folder dialog via pywebview if available, or OS fallback (osascript, PowerShell, portal/zenity)."""
+        if not _DIALOG_LOCK.acquire(blocking=False):
+            return {
+                "success": False,
+                "busy": True,
+                "is_desktop": get_webview_window() is not None,
+                "error": "A folder dialog is already open. Check behind the window or enter the path manually."
+            }
+
         try:
-            import tkinter as tk
-            from tkinter import filedialog
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes("-topmost", True)
-            chosen = filedialog.askdirectory(initialdir=start_dir, title=dialog_title)
-            root.destroy()
-            if chosen and os.path.isdir(chosen):
-                return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": False}
-            elif chosen == "":
-                return {"success": False, "cancelled": True, "is_desktop": False}
-        except Exception:
-            pass
+            start_dir = initial_dir or self.workspace_root
+            if not os.path.isdir(start_dir):
+                start_dir = os.path.expanduser("~")
 
-        return {
-            "success": False,
-            "is_desktop": False,
-            "requires_prompt": True,
-            "error": "No native GUI dialog available; enter path manually.",
-            "current_dir": start_dir
-        }
+            dialog_title = prompt or "Select 20×20 Suite Content Directory"
+            window = get_webview_window()
+            is_desktop = window is not None
+
+            # On Linux (especially Wayland / Hyprland / Omarchy), prefer portal-backed dialogs
+            # over pywebview's raw Gtk.FileChooserDialog which can spawn hidden and lock input.
+            if sys.platform.startswith("linux"):
+                linux_res = self._browse_linux_portal_dialog(start_dir, dialog_title, is_desktop=is_desktop)
+                if linux_res is not None:
+                    return linux_res
+
+            # 1. Desktop mode (pywebview window: macOS Cocoa, Windows WinForms, or Linux fallback)
+            if window:
+                try:
+                    import webview
+                    selected = window.create_file_dialog(
+                        dialog_type=webview.FOLDER_DIALOG,
+                        directory=start_dir,
+                        allow_multiple=False
+                    )
+                    if selected:
+                        if isinstance(selected, (list, tuple)) and len(selected) > 0:
+                            chosen = selected[0]
+                        elif isinstance(selected, str):
+                            chosen = selected
+                        else:
+                            chosen = None
+                        if chosen and os.path.isdir(chosen):
+                            return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": True}
+                    return {"success": False, "cancelled": True, "is_desktop": True}
+                except Exception as e:
+                    print(f"pywebview folder dialog error: {e}")
+
+            # 2. Local OS native folder dialog fallback (when running in web browser against local server)
+            try:
+                if sys.platform == "darwin":
+                    # macOS osascript folder chooser
+                    safe_start = start_dir.replace('"', '\\"')
+                    safe_title = dialog_title.replace('"', '\\"')
+                    script = f'''
+                    try
+                        set defLoc to POSIX file "{safe_start}"
+                        set chosen to POSIX path of (choose folder with prompt "{safe_title}" default location defLoc)
+                        return chosen
+                    on error number -128
+                        return "__CANCELLED__"
+                    end try
+                    '''
+                    res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=180, check=False)
+                    out = res.stdout.strip()
+                    if out == "__CANCELLED__":
+                        return {"success": False, "cancelled": True, "is_desktop": False}
+                    elif out and os.path.isdir(out):
+                        return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": False}
+                elif sys.platform.startswith("win"):
+                    # Windows PowerShell FolderBrowserDialog
+                    safe_title = dialog_title.replace("'", "''")
+                    safe_start = start_dir.replace("'", "''")
+                    ps_script = f"""
+                    [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null
+                    $f = New-Object System.Windows.Forms.FolderBrowserDialog
+                    $f.SelectedPath = '{safe_start}'
+                    $f.Description = '{safe_title}'
+                    if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+                        Write-Output $f.SelectedPath
+                    }} else {{
+                        Write-Output '__CANCELLED__'
+                    }}
+                    """
+                    res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=180, check=False)
+                    out = res.stdout.strip()
+                    if out == "__CANCELLED__":
+                        return {"success": False, "cancelled": True, "is_desktop": False}
+                    elif out and os.path.isdir(out):
+                        return {"success": True, "selected_path": os.path.abspath(out), "is_desktop": False}
+            except subprocess.TimeoutExpired:
+                return {"success": False, "cancelled": True, "is_desktop": False, "error": "Dialog timed out"}
+            except Exception as e:
+                print(f"Native OS dialog fallback failed: {e}")
+
+            # 3. Tkinter fallback if available
+            try:
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                root.attributes("-topmost", True)
+                chosen = filedialog.askdirectory(initialdir=start_dir, title=dialog_title)
+                root.destroy()
+                if chosen and os.path.isdir(chosen):
+                    return {"success": True, "selected_path": os.path.abspath(chosen), "is_desktop": False}
+                elif chosen == "":
+                    return {"success": False, "cancelled": True, "is_desktop": False}
+            except Exception:
+                pass
+
+            return {
+                "success": False,
+                "is_desktop": is_desktop,
+                "requires_prompt": True,
+                "error": "No native GUI dialog available; enter path manually.",
+                "current_dir": start_dir
+            }
+        finally:
+            _DIALOG_LOCK.release()
 
 
 # Global singleton instance

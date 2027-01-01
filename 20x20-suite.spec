@@ -41,6 +41,7 @@ if os.path.exists('events/SAMPLE_TALK'):
 hiddenimports = [
     'scripts',
     'scripts.serve',
+    'scripts.workspace_config',
     'scripts.importer_engine',
     'scripts.language_detector',
     'scripts.sftp_publisher',

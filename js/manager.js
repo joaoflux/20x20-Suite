@@ -3913,7 +3913,14 @@ class PKArchiveManagerApp {
 
   _loadPublishConfig(slug) {
     if (!slug) return;
-    const raw = localStorage.getItem(`pk_pub_cfg_${slug}`) || localStorage.getItem('pk_pub_cfg_default');
+    let raw = null;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        raw = localStorage.getItem(`pk_pub_cfg_${slug}`) || localStorage.getItem('pk_pub_cfg_default');
+      }
+    } catch (e) {
+      console.warn('localStorage unavailable when loading publish config:', e);
+    }
     if (!raw) {
       if (this.publishRemotePath) {
         this.publishRemotePath.value = `/var/www/html/sites/${slug}/`;

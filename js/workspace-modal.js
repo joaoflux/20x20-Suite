@@ -26,6 +26,7 @@
       this.isDesktop = false;
       this._initialized = false;
       this._modal = null;
+      this._browsing = false;
     }
 
     /**
@@ -192,6 +193,10 @@
       const label = document.getElementById('workspace-nav-label');
       if (label && this.currentData) {
         label.textContent = this.currentData.workspace_name || 'Workspace';
+      }
+      const emptySitesHint = document.getElementById('empty-sites-dir-hint');
+      if (emptySitesHint && this.currentData && this.currentData.sites_dir) {
+        emptySitesHint.textContent = `Currently scanning: ${this.currentData.sites_dir}`;
       }
     }
 
@@ -501,8 +506,16 @@
      */
     async browseFolder(targetType, inputId = null, initialDir = null) {
       const status = document.getElementById('ws-modal-status');
+      if (this._browsing) {
+        const busyMsg = 'A folder picker is already open — check behind the window or type/paste the path directly.';
+        if (status) status.textContent = busyMsg;
+        else this.showToast(`⚠️ ${busyMsg}`);
+        return null;
+      }
+
+      this._browsing = true;
       if (status) {
-        status.textContent = 'Opening native folder browser...';
+        status.textContent = 'Opening native folder browser... (you can also paste a path directly)';
       } else {
         this.showToast('Opening native folder browser...');
       }
@@ -529,6 +542,11 @@
             this.showToast(`Selected: ${result.selected_path}`);
           }
           return result.selected_path;
+        } else if (result.busy) {
+          const busyMsg = result.error || 'A folder picker is already open.';
+          if (status) status.textContent = `⚠️ ${busyMsg}`;
+          else this.showToast(`⚠️ ${busyMsg}`);
+          return null;
         } else if (result.cancelled) {
           if (status) status.textContent = 'Folder selection cancelled.';
           return null;
@@ -562,6 +580,8 @@
         const errMsg = `Browse error: ${err.message}`;
         if (status) status.textContent = errMsg;
         else this.showToast(`⚠️ ${errMsg}`);
+      } finally {
+        this._browsing = false;
       }
       return null;
     }
@@ -624,8 +644,13 @@
         if (summary.success) {
           this.currentData = summary;
           this._updateNavbarLabel();
+          this._populateModalValues();
           this.closeModal();
-          this.showToast(`✓ Switched workspace to: ${summary.workspace_name}`);
+          if (summary.notice) {
+            this.showToast(`✓ ${summary.notice}`);
+          } else {
+            this.showToast(`✓ Switched workspace to: ${summary.workspace_name}`);
+          }
 
           // Dispatch event so any tool can react
           window.dispatchEvent(new CustomEvent('pk-workspace-changed', { detail: summary }));

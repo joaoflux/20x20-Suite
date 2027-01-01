@@ -4,6 +4,50 @@
  * across all tools (Manager, Importer, Tools Hub, Event Player).
  */
 
+(function ensureSafeLocalStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    const testKey = '__pk_ls_probe__';
+    window.localStorage.setItem(testKey, '1');
+    window.localStorage.removeItem(testKey);
+    return;
+  } catch (e) {
+    // localStorage unavailable or disabled (e.g. WebKitGTK ephemeral/private mode)
+  }
+  try {
+    const mem = Object.create(null);
+    const fallback = {
+      getItem(k) {
+        const key = String(k);
+        return Object.prototype.hasOwnProperty.call(mem, key) ? mem[key] : null;
+      },
+      setItem(k, v) {
+        mem[String(k)] = String(v);
+      },
+      removeItem(k) {
+        delete mem[String(k)];
+      },
+      clear() {
+        Object.keys(mem).forEach((k) => delete mem[k]);
+      },
+      key(i) {
+        const keys = Object.keys(mem);
+        return (i >= 0 && i < keys.length) ? keys[i] : null;
+      },
+      get length() {
+        return Object.keys(mem).length;
+      }
+    };
+    Object.defineProperty(window, 'localStorage', {
+      value: fallback,
+      configurable: true,
+      writable: true
+    });
+  } catch (e) {
+    // Ignore if window.localStorage cannot be redefined
+  }
+})();
+
 (function(root, factory) {
   const instance = factory();
   if (typeof define === 'function' && define.amd) {

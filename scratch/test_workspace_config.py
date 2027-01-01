@@ -89,6 +89,63 @@ class TestWorkspaceConfig(unittest.TestCase):
         self.assertEqual(summary["stats"]["sites_count"], 2)
         self.assertEqual(summary["stats"]["events_count"], 1)
 
+    def test_smart_sites_folder_detection(self):
+        """Verify selecting a sites/ folder as workspace_root auto-maps it to sites_dir without polluting it."""
+        ext_sites = os.path.join(self.temp_dir, "external_drive", "sites")
+        site_dir = os.path.join(ext_sites, "pkberlin", "data")
+        os.makedirs(site_dir, exist_ok=True)
+        with open(os.path.join(site_dir, "archive.json"), "w", encoding="utf-8") as f:
+            json.dump({"siteName": "PK Berlin", "events": []}, f)
+
+        ws = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        ws.update(workspace_root=self.ws_root)
+
+        summary = ws.update(workspace_root=ext_sites, sites_dir="")
+        self.assertEqual(ws.get_sites_dir(), ext_sites)
+        self.assertEqual(ws.workspace_root, self.ws_root)
+        self.assertIn("notice", summary)
+        # Ensure we did NOT create empty nested sites/ or events/ inside the external sites folder
+        self.assertFalse(os.path.exists(os.path.join(ext_sites, "sites")))
+        self.assertFalse(os.path.exists(os.path.join(ext_sites, "events")))
+
+    def test_smart_single_site_folder_detection(self):
+        """Verify selecting a single site folder maps its parent directory as sites_dir."""
+        ext_sites = os.path.join(self.temp_dir, "ext_sites")
+        single_site = os.path.join(ext_sites, "pkcologne")
+        os.makedirs(os.path.join(single_site, "data"), exist_ok=True)
+        with open(os.path.join(single_site, "data", "archive.json"), "w", encoding="utf-8") as f:
+            json.dump({"siteName": "PK Cologne", "events": []}, f)
+
+        ws = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        ws.update(workspace_root=self.ws_root)
+
+        summary = ws.update(sites_dir=single_site)
+        self.assertEqual(ws.get_sites_dir(), ext_sites)
+        self.assertIn("notice", summary)
+
+    def test_webview_storage_dir_and_dialog_lock(self):
+        """Verify persistent webview storage dir and non-blocking dialog lock guard."""
+        orig_env = os.environ.get("SUITE_20X20_CONFIG_FILE")
+        try:
+            os.environ["SUITE_20X20_CONFIG_FILE"] = self.config_file
+            storage_dir = ws_cfg.get_webview_storage_dir()
+            self.assertTrue(os.path.isdir(storage_dir))
+            self.assertEqual(storage_dir, os.path.join(self.temp_dir, "webview_storage"))
+        finally:
+            if orig_env is None:
+                os.environ.pop("SUITE_20X20_CONFIG_FILE", None)
+            else:
+                os.environ["SUITE_20X20_CONFIG_FILE"] = orig_env
+
+        ws = ws_cfg.WorkspaceConfig(config_path=self.config_file)
+        self.assertTrue(ws_cfg._DIALOG_LOCK.acquire(blocking=False))
+        try:
+            res = ws.browse_native_dialog()
+            self.assertFalse(res.get("success"))
+            self.assertTrue(res.get("busy"))
+        finally:
+            ws_cfg._DIALOG_LOCK.release()
+
 
 class TestDynamicPathTranslation(unittest.TestCase):
     def setUp(self):
