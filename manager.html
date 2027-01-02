@@ -439,6 +439,12 @@
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
+          <button type="button" class="settings-tab-btn" data-tab="tab-settings-enrichment" aria-expanded="false" title="Switch to Enrichment section and expand">
+            <span>Enrichment</span>
+            <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
           <button type="button" class="settings-tab-btn" data-tab="tab-settings-partners" aria-expanded="false" title="Switch to Partner Sites section and expand">
             <span>Partner Sites</span>
             <svg class="tab-indicator-icon indicator-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1038,6 +1044,36 @@
               </div>
             </div>
 
+          </div>
+
+          <!-- Tab Pane: Enrichment (Automated Content & Metadata Tools) -->
+          <div id="tab-settings-enrichment" class="settings-tab-pane hidden">
+            <div style="margin-bottom: 18px;">
+              <h3 style="font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0 0 4px 0;">✨ Content &amp; Metadata Enrichment</h3>
+              <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">Automated tools for enriching talks in this site using audio recordings and presentation assets.</p>
+            </div>
+
+            <div id="enrichment-tools-list" style="display: flex; flex-direction: column; gap: 16px;">
+              <!-- Tool 1: Auto-Detect Spoken Languages -->
+              <div class="page-editor-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 240px;">
+                  <div style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
+                    <span>🪄 Auto-Detect Spoken Languages</span>
+                  </div>
+                  <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 8px 0; line-height: 1.5;">
+                    Analyzes talk audio recordings locally to detect spoken languages and populate missing or unknown language fields across your archive.
+                  </p>
+                  <div id="enrichment-lang-summary" style="font-size: 12px; color: var(--text-muted);">
+                    0 talks with unknown language • 0 inconclusive
+                  </div>
+                </div>
+                <div style="flex-shrink: 0;">
+                  <button type="button" class="btn btn-primary" id="btn-detect-languages" title="Auto-detect spoken languages directly from audio recordings">
+                    <span>🪄 Auto-Detect Languages</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Tab Pane: Partner Sites (Related Sites) -->
@@ -1931,9 +1967,6 @@
           </button>
           <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-inconclusive" data-filter="language-inconclusive" title="Filter talks where automatic language detection was inconclusive (< 75% confidence)">
             ❓ Inconclusive <span class="filter-pill-count" id="count-filter-inconclusive">(0)</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-detect-languages" style="margin-left: 4px;" title="Auto-detect spoken languages directly from audio recordings">
-            <span>🪄 Auto-Detect Languages</span>
           </button>
         </div>
 

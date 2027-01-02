@@ -2124,6 +2124,12 @@ class PKArchiveManagerApp {
     setCount('count-filter-lang-unknown', totalUnknownLangCount);
     setCount('count-filter-inconclusive', totalInconclusiveCount);
 
+    const enrichmentLangSummary = document.getElementById('enrichment-lang-summary');
+    if (enrichmentLangSummary) {
+      const unkLabel = totalUnknownLangCount === 1 ? 'talk' : 'talks';
+      enrichmentLangSummary.textContent = `${totalUnknownLangCount} ${unkLabel} with unknown language • ${totalInconclusiveCount} inconclusive`;
+    }
+
     return {
       totalTalksCount,
       totalVisibleCount,
