@@ -69,12 +69,23 @@ except ModuleNotFoundError:
     import importer_engine as engine
 
 PORT = 8000
+_ENGINE_MTIME = None
 
 
 def get_engine():
-    """Reloads importer_engine module dynamically to ensure live updates."""
+    """Returns importer_engine, reloading in dev mode only when the source file changes."""
+    global _ENGINE_MTIME
+    if getattr(sys, "frozen", False):
+        return engine
     try:
-        importlib.reload(engine)
+        eng_file = getattr(engine, "__file__", None)
+        if eng_file and os.path.isfile(eng_file):
+            mtime = os.path.getmtime(eng_file)
+            if _ENGINE_MTIME is None:
+                _ENGINE_MTIME = mtime
+            elif mtime != _ENGINE_MTIME:
+                importlib.reload(engine)
+                _ENGINE_MTIME = mtime
     except Exception as e:
         print(f"Engine reload error: {e}")
     return engine

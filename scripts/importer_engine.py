@@ -684,22 +684,129 @@ def check_site_exists(base_dir, file_name_or_slug):
 check_archive_exists = check_site_exists
 
 
-def get_directory_size_bytes(path):
-    """Calculates total size on disk in bytes and file count for a directory."""
+def _walk_dir_size_scandir(root_path):
+    """Iteratively computes (total_size_bytes, file_count) using a single os.scandir() pass."""
     total_size = 0
     file_count = 0
-    if not os.path.exists(path):
+    stack = [root_path]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    try:
+                        if entry.is_file(follow_symlinks=False):
+                            total_size += entry.stat(follow_symlinks=False).st_size
+                            file_count += 1
+                        elif entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return total_size, file_count
+
+
+def get_directory_size_bytes(path):
+    """Calculates total size on disk in bytes and file count for a directory."""
+    if not os.path.isdir(path):
         return 0, 0
-    for root, _, files in os.walk(path):
-        for f in files:
-            fp = os.path.join(root, f)
-            if not os.path.islink(fp):
+    return _walk_dir_size_scandir(path)
+
+
+def _scan_event_media_dir(ev_id, ev_path):
+    """Scans one event media directory (media/<ev_id>/) and all its talk slots in a single scandir pass."""
+    ev_size = 0
+    ev_files = 0
+    slot_entries = {}
+    try:
+        with os.scandir(ev_path) as ev_it:
+            for slot_entry in ev_it:
                 try:
-                    total_size += os.path.getsize(fp)
-                    file_count += 1
+                    if slot_entry.is_dir(follow_symlinks=False):
+                        slot = slot_entry.name
+                        files_list = []
+                        try:
+                            with os.scandir(slot_entry.path) as slot_it:
+                                for f_entry in slot_it:
+                                    try:
+                                        if f_entry.is_file(follow_symlinks=False):
+                                            sz = f_entry.stat(follow_symlinks=False).st_size
+                                            ev_size += sz
+                                            ev_files += 1
+                                            files_list.append((f_entry.name, sz))
+                                        elif f_entry.is_symlink():
+                                            # Match legacy os.listdir + os.path.getsize semantics for symlinks
+                                            try:
+                                                sym_size = os.stat(f_entry.path).st_size
+                                            except OSError:
+                                                sym_size = 0
+                                            files_list.append((f_entry.name, sym_size))
+                                        elif f_entry.is_dir(follow_symlinks=False):
+                                            sub_sz, sub_fc = _walk_dir_size_scandir(f_entry.path)
+                                            ev_size += sub_sz
+                                            ev_files += sub_fc
+                                    except OSError:
+                                        pass
+                        except OSError:
+                            pass
+                        slot_entries[(ev_id, slot)] = files_list
+                    elif slot_entry.is_file(follow_symlinks=False):
+                        ev_size += slot_entry.stat(follow_symlinks=False).st_size
+                        ev_files += 1
                 except OSError:
                     pass
-    return total_size, file_count
+    except OSError:
+        pass
+    return ev_size, ev_files, slot_entries
+
+
+def _scan_site_directory_single_pass(target_dir):
+    """
+    Performs a single os.scandir() traversal of a site directory.
+    Returns (disk_size_bytes, file_count, media_index) where:
+      media_index[(ev_id, slot)] = list of (filename, file_size_bytes)
+    Avoids duplicate directory walks (media inspection + size calculation) and cuts syscalls dramatically.
+    """
+    total_size = 0
+    total_files = 0
+    media_index = {}
+
+    try:
+        with os.scandir(target_dir) as root_it:
+            for entry in root_it:
+                try:
+                    if entry.is_file(follow_symlinks=False):
+                        total_size += entry.stat(follow_symlinks=False).st_size
+                        total_files += 1
+                    elif entry.is_dir(follow_symlinks=False):
+                        if entry.name == "media":
+                            try:
+                                with os.scandir(entry.path) as media_it:
+                                    for ev_entry in media_it:
+                                        try:
+                                            if ev_entry.is_dir(follow_symlinks=False):
+                                                ev_sz, ev_fc, slot_entries = _scan_event_media_dir(ev_entry.name, ev_entry.path)
+                                                total_size += ev_sz
+                                                total_files += ev_fc
+                                                media_index.update(slot_entries)
+                                            elif ev_entry.is_file(follow_symlinks=False):
+                                                total_size += ev_entry.stat(follow_symlinks=False).st_size
+                                                total_files += 1
+                                        except OSError:
+                                            pass
+                            except OSError:
+                                pass
+                        else:
+                            sz, fc = _walk_dir_size_scandir(entry.path)
+                            total_size += sz
+                            total_files += fc
+                except OSError:
+                    pass
+    except OSError:
+        return 0, 0, {}
+
+    return total_size, total_files, media_index
 
 
 def format_bytes_human(size_bytes):
@@ -724,12 +831,15 @@ def get_site_detail(base_dir, slug):
     target_dir = os.path.join(sites_dir, slug_clean)
     json_path = os.path.join(target_dir, "data", "archive.json")
 
-    if not os.path.exists(target_dir) or not os.path.exists(json_path):
+    if not os.path.isfile(json_path):
         return {"success": False, "error": f"Site '{slug_clean}' not found."}
 
     try:
         with open(json_path, "r", encoding="utf-8") as f:
             data = json.load(f)
+
+        # Single parallel pass over disk: computes disk size, file count, and all talk media listings
+        disk_size_bytes, file_count, media_index = _scan_site_directory_single_pass(target_dir)
 
         events = data.get("events", [])
         total_slides = 0
@@ -741,49 +851,66 @@ def get_site_detail(base_dir, slug):
             for talk in talks:
                 total_talks += 1
                 slot = talk.get("slot", "")
-                
-                # Check media on disk inside sites/<slug>/media/<event_id>/<slot>/
-                talk_media_dir = os.path.join(target_dir, "media", ev_id, slot)
-                
-                # Verify slide files
+
+                # Lookup already-scanned entries for sites/<slug>/media/<ev_id>/<slot>/
+                entries = media_index.get((ev_id, slot))
                 actual_slides = []
-                if os.path.exists(talk_media_dir):
-                    actual_slides = [
-                        f for f in sorted(os.listdir(talk_media_dir))
-                        if any(f.lower().endswith(ext) for ext in SLIDE_EXTENSIONS)
-                        and not f.lower().startswith("recording.") and not f.lower().startswith("audio.")
-                    ]
+                detected_audio = None
+                entry_sizes = None
+
+                if entries:
+                    sorted_entries = sorted(entries, key=lambda item: item[0])
+                    entry_sizes = {}
+                    fallback_audio = None
+                    for fname, fsize in sorted_entries:
+                        entry_sizes[fname] = fsize
+                        lower_f = fname.lower()
+                        is_rec_or_audio = lower_f.startswith(("recording.", "audio."))
+                        if not is_rec_or_audio and lower_f.endswith(SLIDE_EXTENSIONS):
+                            actual_slides.append(fname)
+                        if detected_audio is None:
+                            if is_rec_or_audio:
+                                detected_audio = fname
+                            elif fallback_audio is None and lower_f.endswith(AUDIO_EXTENSIONS):
+                                base_f = os.path.splitext(fname)[0]
+                                if not base_f.isdigit() and not (base_f.startswith("slide_") and base_f[6:].isdigit()):
+                                    fallback_audio = fname
+                    if detected_audio is None:
+                        detected_audio = fallback_audio
 
                 if actual_slides:
+                    prefix = f"media/{ev_id}/{slot}/"
                     talk["slideCount"] = len(actual_slides)
-                    talk["slides"] = [f"media/{ev_id}/{slot}/{s}" for s in actual_slides]
-                    talk["thumbnail"] = f"media/{ev_id}/{slot}/{actual_slides[0]}"
+                    talk["slides"] = [prefix + s for s in actual_slides]
+                    talk["thumbnail"] = prefix + actual_slides[0]
                 else:
                     talk["slideCount"] = len(talk.get("slides", []))
 
                 total_slides += talk["slideCount"]
 
-                # Verify audio recording
+                # Verify audio recording on disk
                 has_audio_on_disk = False
                 audio_file = talk.get("audio")
                 if audio_file:
-                    audio_path = os.path.join(target_dir, audio_file)
-                    if os.path.exists(audio_path) and os.path.getsize(audio_path) > 0:
-                        has_audio_on_disk = True
-                else:
-                    if os.path.exists(talk_media_dir):
-                        for f in os.listdir(talk_media_dir):
-                            lower_f = f.lower()
-                            if lower_f.startswith("recording.") or lower_f.startswith("audio."):
-                                has_audio_on_disk = True
-                                talk["audio"] = f"media/{ev_id}/{slot}/{f}"
-                                break
-                            elif any(lower_f.endswith(ext) for ext in AUDIO_EXTENSIONS):
-                                base_f = os.path.splitext(f)[0]
-                                if not base_f.isdigit() and not (base_f.startswith("slide_") and base_f[6:].isdigit()):
-                                    has_audio_on_disk = True
-                                    talk["audio"] = f"media/{ev_id}/{slot}/{f}"
-                                    break
+                    norm_audio = audio_file.replace("\\", "/").lstrip("./")
+                    expected_prefix = f"media/{ev_id}/{slot}/"
+                    if entry_sizes is not None and norm_audio.startswith(expected_prefix):
+                        audio_name = norm_audio[len(expected_prefix):]
+                        if "/" not in audio_name:
+                            has_audio_on_disk = entry_sizes.get(audio_name, 0) > 0
+                        else:
+                            try:
+                                has_audio_on_disk = os.stat(os.path.join(target_dir, audio_file)).st_size > 0
+                            except OSError:
+                                has_audio_on_disk = False
+                    else:
+                        try:
+                            has_audio_on_disk = os.stat(os.path.join(target_dir, audio_file)).st_size > 0
+                        except OSError:
+                            has_audio_on_disk = False
+                elif detected_audio:
+                    has_audio_on_disk = True
+                    talk["audio"] = f"media/{ev_id}/{slot}/{detected_audio}"
 
                 talk["hasAudio"] = has_audio_on_disk
                 talk["language"] = normalize_language(talk.get("language", ""))
@@ -846,7 +973,6 @@ def get_site_detail(base_dir, slug):
             "openInNewTab": True,
             "items": []
         })
-        disk_size_bytes, file_count = get_directory_size_bytes(target_dir)
         data["totalEvents"] = len(events)
         data["totalTalks"] = total_talks
         data["totalSlides"] = total_slides

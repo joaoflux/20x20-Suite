@@ -232,6 +232,72 @@ class TestImporterExternalPaths(unittest.TestCase):
         # Verify talkPath points to the absolute directory
         self.assertTrue(os.path.isabs(talk["talkPath"]))
 
+    def test_get_site_detail_single_pass_media_verification(self):
+        """Verify optimized single-pass get_site_detail checks slides, audio, and exact disk stats."""
+        sites_dir = os.path.join(self.temp_dir, "sites")
+        site_dir = os.path.join(sites_dir, "perf-site")
+        os.makedirs(os.path.join(site_dir, "data"), exist_ok=True)
+        os.makedirs(os.path.join(site_dir, "media", "EV1", "01"), exist_ok=True)
+        os.makedirs(os.path.join(site_dir, "media", "EV1", "02"), exist_ok=True)
+        os.makedirs(os.path.join(site_dir, "media", "EV1", "03"), exist_ok=True)
+
+        # Talk 01: 2 slides + valid explicit audio
+        with open(os.path.join(site_dir, "media", "EV1", "01", "02.jpg"), "wb") as f:
+            f.write(b"slide2")
+        with open(os.path.join(site_dir, "media", "EV1", "01", "01.jpg"), "wb") as f:
+            f.write(b"slide1")
+        with open(os.path.join(site_dir, "media", "EV1", "01", "recording.mp3"), "wb") as f:
+            f.write(b"mp3data")
+
+        # Talk 02: 1 slide + empty 0-byte explicit audio -> hasAudio must be False
+        with open(os.path.join(site_dir, "media", "EV1", "02", "01.png"), "wb") as f:
+            f.write(b"png1")
+        with open(os.path.join(site_dir, "media", "EV1", "02", "recording.mp3"), "wb") as f:
+            pass
+
+        # Talk 03: 1 slide + fallback audio not listed in archive.json -> auto-detected
+        with open(os.path.join(site_dir, "media", "EV1", "03", "01.jpg"), "wb") as f:
+            f.write(b"s1")
+        with open(os.path.join(site_dir, "media", "EV1", "03", "audio.mp3"), "wb") as f:
+            f.write(b"aud3")
+
+        archive_data = {
+            "siteName": "Perf Site",
+            "events": [{
+                "id": "EV1",
+                "title": "Event 1",
+                "talks": [
+                    {"slot": "01", "speaker": "A", "title": "T1", "audio": "media/EV1/01/recording.mp3"},
+                    {"slot": "02", "speaker": "B", "title": "T2", "audio": "media/EV1/02/recording.mp3"},
+                    {"slot": "03", "speaker": "C", "title": "T3"},
+                ]
+            }]
+        }
+        with open(os.path.join(site_dir, "data", "archive.json"), "w", encoding="utf-8") as f:
+            json.dump(archive_data, f)
+
+        res = importer_engine.get_site_detail(self.temp_dir, "perf-site")
+        self.assertTrue(res.get("success"))
+        site = res["site"]
+        talks = site["events"][0]["talks"]
+
+        self.assertEqual(talks[0]["slides"], ["media/EV1/01/01.jpg", "media/EV1/01/02.jpg"])
+        self.assertEqual(talks[0]["thumbnail"], "media/EV1/01/01.jpg")
+        self.assertTrue(talks[0]["hasAudio"])
+
+        self.assertEqual(talks[1]["slideCount"], 1)
+        self.assertFalse(talks[1]["hasAudio"])
+
+        self.assertEqual(talks[2]["slideCount"], 1)
+        self.assertTrue(talks[2]["hasAudio"])
+        self.assertEqual(talks[2]["audio"], "media/EV1/03/audio.mp3")
+
+        expected_size, expected_count = importer_engine.get_directory_size_bytes(site_dir)
+        self.assertEqual(site["diskSizeBytes"], expected_size)
+        self.assertEqual(site["fileCount"], expected_count)
+        self.assertEqual(site["totalSlides"], 4)
+        self.assertEqual(site["totalTalks"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
