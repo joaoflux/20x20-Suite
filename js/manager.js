@@ -563,6 +563,7 @@ class PKArchiveManagerApp {
             if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = '';
           }
         }
+        this._updateFilterCounts();
         this._setDirtyState();
       });
     });
@@ -619,6 +620,7 @@ class PKArchiveManagerApp {
             r.checked = (r.value === talkId);
           });
         }
+        this._updateFilterCounts();
         this._setDirtyState();
       });
     }
@@ -2012,16 +2014,71 @@ class PKArchiveManagerApp {
     this.renderEditorTalks();
   }
 
-  renderEditorTalks() {
-    if (!this.currentArchive) return;
+  _getVisibilityIconSvg(isVisible, size = 16) {
+    if (isVisible) {
+      return `
+        <svg class="visibility-eye-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      `;
+    }
+    return `
+      <svg class="visibility-eye-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+      </svg>
+    `;
+  }
 
+  _isEventHidden(ev) {
+    return Boolean(ev && (ev.hidden === true || ev.included === false));
+  }
+
+  _isTalkHidden(ev, talk) {
+    return this._isEventHidden(ev) || Boolean(talk && (talk.hidden === true || talk.included === false));
+  }
+
+  _isTalkFeatured(talk, archive) {
+    const arc = archive || this.currentArchive;
+    return Boolean(
+      (talk && talk.featured === true) ||
+      (arc && arc.startPage && arc.startPage.featuredTalkId && talk && arc.startPage.featuredTalkId === talk.id)
+    );
+  }
+
+  _isTalkStartPage(talk) {
+    return Boolean(talk && (talk.selectedForStartPage === true || talk.startPageSelected === true));
+  }
+
+  _matchesTalkFilter(ev, talk, filter, archive) {
+    const f = filter || 'all';
+    if (f === 'all') return true;
+    if (f === 'hidden') return this._isTalkHidden(ev, talk);
+    if (f === 'visible') return !this._isTalkHidden(ev, talk);
+    if (f === 'featured') return this._isTalkFeatured(talk, archive);
+    if (f === 'start-page') return this._isTalkStartPage(talk);
+    if (f === 'incomplete') return !talk.hasAudio || (talk.slideCount < 20);
+    if (f === 'language-unknown') {
+      const lang = (talk.language || '').trim().toLowerCase();
+      return !lang || lang === 'unknown' || lang === 'unspecified';
+    }
+    if (f === 'language-inconclusive') {
+      return talk.languageInconclusive === true || (typeof talk.languageConfidence === 'number' && talk.languageConfidence > 0 && talk.languageConfidence < 0.75);
+    }
+    return true;
+  }
+
+  _updateFilterCounts() {
+    if (!this.currentArchive) return null;
     const arc = this.currentArchive;
     const events = arc.events || [];
-    const searchQuery = (this.talksSearchQuery || '').trim();
-    const hasSearch = searchQuery.length > 0;
 
-    // Calculate Global Filter Statistics
     let totalTalksCount = 0;
+    let totalVisibleCount = 0;
+    let totalHiddenCount = 0;
+    let totalFeaturedCount = 0;
+    let totalStartPageCount = 0;
     let totalIncompleteCount = 0;
     let totalUnknownLangCount = 0;
     let totalInconclusiveCount = 0;
@@ -2029,6 +2086,17 @@ class PKArchiveManagerApp {
     events.forEach(ev => {
       (ev.talks || []).forEach(t => {
         totalTalksCount++;
+        if (this._isTalkHidden(ev, t)) {
+          totalHiddenCount++;
+        } else {
+          totalVisibleCount++;
+        }
+        if (this._isTalkFeatured(t, arc)) {
+          totalFeaturedCount++;
+        }
+        if (this._isTalkStartPage(t)) {
+          totalStartPageCount++;
+        }
         if (!t.hasAudio || (t.slideCount < 20)) {
           totalIncompleteCount++;
         }
@@ -2042,21 +2110,47 @@ class PKArchiveManagerApp {
       });
     });
 
+    const setCount = (id, count) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = `(${count})`;
+    };
+
+    setCount('count-filter-all', totalTalksCount);
+    setCount('count-filter-visible', totalVisibleCount);
+    setCount('count-filter-hidden', totalHiddenCount);
+    setCount('count-filter-featured', totalFeaturedCount);
+    setCount('count-filter-start-page', totalStartPageCount);
+    setCount('count-filter-incomplete', totalIncompleteCount);
+    setCount('count-filter-lang-unknown', totalUnknownLangCount);
+    setCount('count-filter-inconclusive', totalInconclusiveCount);
+
+    return {
+      totalTalksCount,
+      totalVisibleCount,
+      totalHiddenCount,
+      totalFeaturedCount,
+      totalStartPageCount,
+      totalIncompleteCount,
+      totalUnknownLangCount,
+      totalInconclusiveCount
+    };
+  }
+
+  renderEditorTalks() {
+    if (!this.currentArchive) return;
+
+    const arc = this.currentArchive;
+    const events = arc.events || [];
+    const searchQuery = (this.talksSearchQuery || '').trim();
+    const hasSearch = searchQuery.length > 0;
+
+    // Calculate & render Global Filter Statistics
+    const counts = this._updateFilterCounts();
+    const totalTalksCount = counts ? counts.totalTalksCount : 0;
+
     if (this.editorTotalBadge) {
       this.editorTotalBadge.textContent = `${totalTalksCount} Talks in ${events.length} Events`;
     }
-
-    const countAllEl = document.getElementById('count-filter-all');
-    if (countAllEl) countAllEl.textContent = `(${totalTalksCount})`;
-
-    const countIncEl = document.getElementById('count-filter-incomplete');
-    if (countIncEl) countIncEl.textContent = `(${totalIncompleteCount})`;
-
-    const countLangEl = document.getElementById('count-filter-lang-unknown');
-    if (countLangEl) countLangEl.textContent = `(${totalUnknownLangCount})`;
-
-    const countInconcEl = document.getElementById('count-filter-inconclusive');
-    if (countInconcEl) countInconcEl.textContent = `(${totalInconclusiveCount})`;
 
     this.editorEventsContainer.innerHTML = '';
 
@@ -2074,25 +2168,18 @@ class PKArchiveManagerApp {
     let matchedTalksCount = 0;
 
     events.forEach((ev, evIdx) => {
-      const isEventHidden = (ev.hidden === true || ev.included === false);
+      const isEventHidden = this._isEventHidden(ev);
       const totalTalks = (ev.talks || []).length;
-      const visibleTalksCount = (ev.talks || []).filter(t => !t.hidden && t.included !== false).length;
+      const visibleTalksCount = (ev.talks || []).filter(t => !this._isTalkHidden(ev, t)).length;
       const missingMediaTalks = (ev.talks || []).filter(t => !t.hasAudio || (t.slideCount < 20)).length;
 
       // Filter talks for this event based on active filter pill and search query
       let filteredTalksWithIndices = (ev.talks || []).map((talk, talkIdx) => ({ talk, talkIdx }));
 
-      if (this.talksFilter === 'incomplete') {
-        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => !talk.hasAudio || (talk.slideCount < 20));
-      } else if (this.talksFilter === 'language-unknown') {
-        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => {
-          const lang = (talk.language || '').trim().toLowerCase();
-          return !lang || lang === 'unknown' || lang === 'unspecified';
-        });
-      } else if (this.talksFilter === 'language-inconclusive') {
-        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) => {
-          return talk.languageInconclusive === true || (typeof talk.languageConfidence === 'number' && talk.languageConfidence > 0 && talk.languageConfidence < 0.75);
-        });
+      if (this.talksFilter !== 'all') {
+        filteredTalksWithIndices = filteredTalksWithIndices.filter(({ talk }) =>
+          this._matchesTalkFilter(ev, talk, this.talksFilter, arc)
+        );
       }
 
       if (hasSearch) {
@@ -2154,7 +2241,7 @@ class PKArchiveManagerApp {
           <table class="review-table">
             <thead>
               <tr>
-                <th style="width: 36px; text-align: center;" title="Visible in Standalone Archive">Vis</th>
+                <th style="width: 58px; text-align: center;" title="Visible in Standalone Archive"><span class="th-icon-label">${this._getVisibilityIconSvg(true, 14)} Vis</span></th>
                 <th style="width: 44px; text-align: center;" title="Spotlight Featured Talk (Only 1 talk across entire archive can be featured)">⭐ Feat.</th>
                 <th style="width: 44px; text-align: center;" title="Handpicked for Start Page (Multiple talks can be selected)">📌 Start</th>
                 <th style="width: 44px; text-align: center;">Slot</th>
@@ -2201,7 +2288,8 @@ class PKArchiveManagerApp {
         });
 
         this._setDirtyState();
-        this.renderEditor();
+        this._updateEditorStatsSummary();
+        this.renderEditorTalks();
       });
 
       // Event Delete Action
@@ -2236,13 +2324,13 @@ class PKArchiveManagerApp {
       const tbody = eventCard.querySelector(`#editor-talks-tbody-${evIdx}`);
       filteredTalksWithIndices.forEach(({ talk, talkIdx }) => {
         const tr = document.createElement('tr');
-        const isTalkHidden = (isEventHidden || talk.hidden === true || talk.included === false);
+        const isTalkHidden = this._isTalkHidden(ev, talk);
         if (isTalkHidden) {
           tr.className = 'talk-row-hidden';
         }
 
-        const isFeatured = (talk.featured === true) || (this.currentArchive && this.currentArchive.startPage && this.currentArchive.startPage.featuredTalkId === talk.id);
-        const isStartPageSelected = (talk.selectedForStartPage === true || talk.startPageSelected === true);
+        const isFeatured = this._isTalkFeatured(talk, arc);
+        const isStartPageSelected = this._isTalkStartPage(talk);
 
         const slidesBadge = (talk.slideCount >= 20)
           ? `<span class="badge-media ok">✓ ${talk.slideCount} slides</span>`
@@ -2264,7 +2352,9 @@ class PKArchiveManagerApp {
 
         tr.innerHTML = `
           <td style="text-align: center;">
-            <input type="checkbox" class="talk-visible-check" title="Toggle visibility of this talk in the archive" ${!isTalkHidden ? 'checked' : ''}>
+            <button type="button" class="talk-visibility-btn ${isTalkHidden ? 'is-hidden' : 'is-visible'}" data-visible="${!isTalkHidden}" aria-pressed="${!isTalkHidden}" aria-label="${isTalkHidden ? 'Hidden — click to make talk visible' : 'Visible — click to hide talk'}" title="${isTalkHidden ? 'Hidden — click to make talk visible' : 'Visible — click to hide talk'}">
+              ${this._getVisibilityIconSvg(!isTalkHidden, 16)}
+            </button>
           </td>
           <td style="text-align: center;">
             <input type="radio" name="editor-featured-talk-radio" class="talk-featured-radio" title="Set as Spotlight Featured Talk (Only one)" value="${talk.id}" ${isFeatured ? 'checked' : ''} style="cursor: pointer; accent-color: #fbbf24; width: 16px; height: 16px;">
@@ -2307,15 +2397,36 @@ class PKArchiveManagerApp {
           </td>
         `;
 
-        // Talk Visibility Toggle
-        const talkCheck = tr.querySelector('.talk-visible-check');
-        talkCheck.addEventListener('change', (e) => {
-          const isChecked = e.target.checked;
-          talk.hidden = !isChecked;
-          talk.included = isChecked;
-          tr.classList.toggle('talk-row-hidden', !isChecked);
+        // Talk Visibility Toggle (Eye / Crossed-out Eye Button)
+        const visBtn = tr.querySelector('.talk-visibility-btn');
+        visBtn.addEventListener('click', () => {
+          const currentlyHidden = this._isTalkHidden(ev, talk);
+          const makeVisible = currentlyHidden;
+          talk.hidden = !makeVisible;
+          talk.included = makeVisible;
+
+          // If unhiding a talk inside a hidden event, unhide the parent event while keeping other talks hidden
+          if (makeVisible && this._isEventHidden(ev)) {
+            ev.hidden = false;
+            ev.included = true;
+            const masterCheck = eventCard.querySelector('.event-master-check');
+            if (masterCheck) masterCheck.checked = true;
+            eventCard.classList.remove('event-hidden');
+          }
+
+          visBtn.classList.toggle('is-visible', makeVisible);
+          visBtn.classList.toggle('is-hidden', !makeVisible);
+          visBtn.setAttribute('data-visible', String(makeVisible));
+          visBtn.setAttribute('aria-pressed', String(makeVisible));
+          const label = makeVisible ? 'Visible — click to hide talk' : 'Hidden — click to make talk visible';
+          visBtn.setAttribute('aria-label', label);
+          visBtn.setAttribute('title', label);
+          visBtn.innerHTML = this._getVisibilityIconSvg(makeVisible, 16);
+
+          tr.classList.toggle('talk-row-hidden', !makeVisible);
           this._setDirtyState();
           this._updateEditorStatsSummary();
+          this._updateFilterCounts();
         });
 
         // Featured Radio Toggle
@@ -2341,6 +2452,7 @@ class PKArchiveManagerApp {
             if (this.editorStartFeaturedSelect) this.editorStartFeaturedSelect.value = talk.id;
 
             this._setDirtyState();
+            this._updateFilterCounts();
           }
         });
 
@@ -2350,6 +2462,7 @@ class PKArchiveManagerApp {
           talk.selectedForStartPage = e.target.checked;
           talk.startPageSelected = e.target.checked;
           this._setDirtyState();
+          this._updateFilterCounts();
         });
 
         // Talk Delete Action
@@ -2434,6 +2547,42 @@ class PKArchiveManagerApp {
               <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.clearTalksSearch()">Clear Search</button>
               ${this.talksFilter !== 'all' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>` : ''}
             </div>
+          </div>
+        `;
+      } else if (this.talksFilter === 'hidden') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">👁️</div>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">No Hidden Talks</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">All talks in this archive are currently visible.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
+          </div>
+        `;
+      } else if (this.talksFilter === 'visible') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">🙈</div>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">No Visible Talks</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">All talks in this archive are currently hidden.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
+          </div>
+        `;
+      } else if (this.talksFilter === 'featured') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">⭐</div>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">No Featured Talk Selected</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">No talk is currently marked as the spotlight featured talk.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
+          </div>
+        `;
+      } else if (this.talksFilter === 'start-page') {
+        this.editorEventsContainer.innerHTML = `
+          <div class="folder-card" style="text-align: center; padding: 48px; border: 1px dashed var(--border-subtle); margin-top: 8px;">
+            <div style="font-size: 36px; margin-bottom: 12px;">📌</div>
+            <h3 style="color: var(--text-primary); margin-bottom: 6px;">No Start Page Talks Selected</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 16px;">No talks are currently selected for the handpicked Start Page.</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.managerApp.setTalksFilter('all')">Show All Talks</button>
           </div>
         `;
       } else if (this.talksFilter === 'incomplete') {

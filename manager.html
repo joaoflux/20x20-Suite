@@ -1901,6 +1901,28 @@
           <button type="button" class="filter-pill editor-filter-btn active" id="btn-filter-all" data-filter="all">
             All <span class="filter-pill-count" id="count-filter-all">(0)</span>
           </button>
+          <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-visible" data-filter="visible" title="Filter visible talks published in the archive">
+            <span class="filter-pill-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </span>Visible <span class="filter-pill-count" id="count-filter-visible">(0)</span>
+          </button>
+          <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-hidden" data-filter="hidden" title="Filter hidden / invisible talks">
+            <span class="filter-pill-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </span>Hidden <span class="filter-pill-count" id="count-filter-hidden">(0)</span>
+          </button>
+          <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-featured" data-filter="featured" title="Filter the spotlight featured talk">
+            ⭐ Featured <span class="filter-pill-count" id="count-filter-featured">(0)</span>
+          </button>
+          <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-start-page" data-filter="start-page" title="Filter talks selected for the handpicked Start Page">
+            📌 Start Page <span class="filter-pill-count" id="count-filter-start-page">(0)</span>
+          </button>
           <button type="button" class="filter-pill editor-filter-btn" id="btn-filter-incomplete" data-filter="incomplete" title="Filter talks with missing audio or fewer than 20 slides">
             ⚠️ Incomplete <span class="filter-pill-count" id="count-filter-incomplete">(0)</span>
           </button>

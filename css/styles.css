@@ -6104,12 +6104,64 @@ body.is-fullscreen .player-view {
 }
 
 tr.talk-row-hidden {
-  opacity: 0.45;
+  opacity: 0.55;
   background-color: rgba(0, 0, 0, 0.25);
 }
 
 tr.talk-row-hidden .table-input {
   color: var(--text-muted);
+}
+
+.th-icon-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.filter-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.talk-visibility-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.talk-visibility-btn.is-visible {
+  color: var(--text-primary);
+}
+
+.talk-visibility-btn.is-visible:hover {
+  color: var(--primary);
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-subtle);
+}
+
+.talk-visibility-btn.is-hidden {
+  color: #f87171;
+  background-color: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.talk-visibility-btn.is-hidden:hover {
+  color: #fca5a5;
+  background-color: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.55);
 }
 
 .btn-remove-item {
